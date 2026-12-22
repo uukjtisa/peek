@@ -16,6 +16,12 @@ Built by **[Niccc2007](https://github.com/uukjtisa)**. Free and open source, alw
 
 </div>
 
+<div align="center">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/memory-dark.svg"><img src="docs/screenshots/memory-light.svg" width="640" alt="Memory with the same 8 pages open: Peek 546 MB, Brave 639, Edge 1,068, Chrome 1,207"></picture>
+
+<sub>All four on the same PC, fresh from install. [How this was measured](#how-light-it-is)</sub>
+</div>
+
 ![Peek showing a GitHub page, with four tabs in its one thin bar](docs/screenshots/main.png)
 
 ---
@@ -37,18 +43,33 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 ---
 
 > [!WARNING]
-> **Early development.** There are no bookmarks and no import from other browsers yet. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
+> **Early development.** Peek has **one profile** for now: everyone who uses it on the same Windows account shares the same
+> logins, tabs and settings. There are no bookmarks yet either. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
 
 ## What it does
 
-Peek started as a quick way to look at an HTML page without starting a big browser. It is about 1 MB, because it
+Peek started as a quick way to look at an HTML page without starting a big browser. It is about 3 MB, because it
 draws only its own window and uses WebView2, the Chromium engine that Windows 11 already has.
 
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
 - **Tabs you can throw around.** Drag to rearrange, pull one out into its own window, drop it back in. Every tab has a
   close button and a speaker to mute it. Right-click one to pin, duplicate, move or close several.
-- **Ad blocking** with uBlock Origin Lite, and a list of sites to leave alone.
-- **Chromium extensions,** from the Chrome Web Store or a folder, managed at `peek://extensions`.
+- **Tab groups that stay.** Right-click a tab to start one, then drag tabs in and out. Click its name to fold it. A
+  closed group is kept, even after a restart, until you delete it.
+- **Accounts.** Peek saves your logins, fills them in, and warns about leaked, reused and weak passwords. Bring them in
+  from Chrome, Edge, Brave or Firefox. If you want, it keeps them in step with your phone through a free Bitwarden account.
+- **Floating players.** A site's mini player opens in its own small window that stays on top.
+- **The shield** at `peek://shield`: Off, Light, Strong or Aggressive, for every site or just one. It stops ads, trackers,
+  pop-ups and clicks that send your tab to an ad. Point at anything to hide it, or let Peek catch a bad click and remember it.
+  The blocking engine is uBlock Origin Lite.
+- **Settings** at `peek://settings`, with a backup file that holds no passwords.
+- **Chromium extensions,** from the Chrome Web Store or a folder. Keep the ones you use in the bar; the rest wait in a list.
+- **A home screen you can shape.** Seven styles, from a dock to a terminal, live backgrounds, pinned sites and a proper
+  search bar with Google, DuckDuckGo, Bing or Brave.
+- **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
+- **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
+  that tells you how fast that is for your country and the world,
+  and a check that shows whether a bad connection is your PC, router or provider. It measures only while it is open.
 - **PDF, pictures, sound, video and text** open in a tab. Downloads are listed at `peek://downloads`.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
@@ -61,13 +82,14 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 
 The same 8 pages open in each browser, fresh from install with nothing changed:
 
-| | RAM | Processes |
-|---|---|---|
-| **Peek 0.4.1** | **491 MB** | 15 |
-| Brave 159 | 641 MB | 15 |
-| Edge 159 | 1,025 MB | 40 |
-| Chrome 150 | 1,172 MB | 44 |
+| | RAM | Processes | Idle processor | Opens a page in |
+|---|---|---|---|---|
+| **Peek 0.10** | **546 MB** | 17 | 0.7% | 0.71 s |
+| Brave 159 | 639 MB | 15 | 0.5% | 0.56 s |
+| Edge 159 | 1,068 MB | 40 | 1.2% | 0.54 s |
+| Chrome 150 | 1,207 MB | 45 | 2.2% | 0.63 s |
 
+Peek is the lightest, and the slowest of the four to start, by less than a fifth of a second.
 Peek and Brave block ads from the start, which is much of the difference: ads bring their own processes. Chrome and
 Edge don't until you add a blocker.
 
@@ -76,11 +98,12 @@ Edge don't until you add a blocker.
 One Windows 11 PC with 16 GB, December 2026. New profile, default settings, the middle of three rounds with the order
 changed each time. Pages: Wikipedia, GitHub, BBC News, Hacker News, python.org, MDN, The Guardian and Stack Overflow,
 read 20 seconds after the last one opened. RAM is the memory only that browser is using, added up over all its
-processes. Counting memory that is reserved but not in use, Brave was lowest at 849 MB, then Peek at 952, Edge at 1,486
-and Chrome at 1,669. Your pages and PC will differ.
+processes. Counting memory that is reserved but not in use, Brave was lowest at 858 MB, then Peek at 1,030, Edge at 1,536
+and Chrome at 1,723. "Opens a page in" is from starting the program to a local page saying it has loaded, the middle of
+seven starts, with a profile used once before. Your pages and PC will differ.
 </details>
 
-With 12 tabs and one in use, **Save memory** takes Peek from 513 MB to 188 MB.
+With 12 tabs and one in use, **Save memory** took Peek 0.8 from 513 MB to 188 MB.
 
 A tab out of sight is frozen after 5 minutes. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
 let go after 10. A picture stays and shows the moment you come back, while the page loads behind it at the same scroll
@@ -91,6 +114,10 @@ servers, and tabs that are playing or have something typed in them are never let
 
 1. Download `peek.exe` from [the latest release](https://github.com/uukjtisa/peek/releases/latest).
 2. Put it where you want it to live, and open it. There is no installer.
+
+Peek updates itself. It downloads a new version quietly, checks its fingerprint against the one published with it, and puts
+it in when you close Peek. Your tabs, logins and settings stay. You can put it off, skip a version, or turn it off at
+`peek://about`.
 
 Windows may warn you, because the exe isn't signed: choose **More info**, then **Run anyway**. The release lists its
 SHA-256 if you want to check the file. Peek is built and tested on Windows 11, 64-bit. Windows 10 should work with the
@@ -122,7 +149,7 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+N, Ctrl+O, Ctrl+J | new window, open a file, downloads |
 | F7, F8, F9 | stay on top, phone size, hide the bar |
 | F11, F12 | full screen, developer tools |
-| Ctrl+Shift+Del | forget logins |
+| Ctrl+Shift+Del, Ctrl+, | accounts, settings |
 
 ## When something fails
 
@@ -132,11 +159,21 @@ failed, and memory use. It never holds what you typed, passwords, page contents,
 **Copy report** hides site and file names unless you tick the box on the Log page. Paste it into an
 [issue](https://github.com/uukjtisa/peek/issues) if you want help.
 
+## Your saved accounts
+
+They are encrypted for your Windows login and stay on your PC. Showing, copying or exporting a password asks for your
+Windows PIN, fingerprint or face. The leak check sends the first 5 characters of a scrambled code to
+[Have I Been Pwned](https://haveibeenpwned.com/Passwords), never a password. Phone sync is off until you sign in. It encrypts
+everything on your PC first, in Bitwarden's own format, and your master password is used once and never saved. Peek isn't
+made or endorsed by Bitwarden. Like any browser's, these passwords are only as safe as your Windows account: a harmful
+program running as you could reach them.
+
 ## What it keeps, and what it contacts
 
 Your tabs, recent pages, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
-nothing to its maker. On its own it contacts the Chrome Web Store, for the ad blocker and for extension updates every
-two days. Words typed in the bar are searched on Google. The WebView2 engine is Microsoft's, and has its own
+nothing to its maker. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
+public DNS which provider you use, only while you have it open. Your speed is rated on your PC, from a table inside Peek. On its own it contacts the Chrome Web Store, for the shield's engine and for extension updates every
+two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
 [privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
 
 ## Limits
@@ -146,8 +183,8 @@ badge, and switching to another tab, opening one in the background, and window t
 of each extension with a small script in front; your folder is never changed. To an extension, every tab is still a
 window of its own, so some extensions won't work fully. Only one extension can capture tab sound.
 
-Peek doesn't save passwords. In engine version 159, a sign-in window that closes while a password is being saved stops
-the whole engine, so saving is off.
+Saved accounts fill in on the page itself, not inside a frame from another site. The engine's own password saving stays
+off, because in version 159 it can stop the whole engine; Peek does this part itself.
 
 Sites can't turn your password into a passkey by themselves in Peek. That request crashes the engine (seen in version 159),
 so Peek declines it. Passkeys you ask for are left alone.
@@ -166,7 +203,10 @@ scripts\build.bat
 ## Credits
 
 - [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) by Microsoft.
+- [RedDot](https://github.com/uukjtisa/reddot) by Niccc2007 (GPL-3.0).
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) by Raymond Hill (GPL-3.0).
+- [Tracker Radar](https://github.com/duckduckgo/tracker-blocklists) by DuckDuckGo (CC BY-NC-SA 4.0), downloaded for Aggressive.
+- [Speedtest open data](https://github.com/teamookla/ookla-open-data) by Ookla (CC BY-NC-SA 4.0), behind the speed ratings.
 
 Licences are in [THIRD-PARTY.md](THIRD-PARTY.md).
 
