@@ -18,6 +18,7 @@ struct Shared {
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr;   // last: the one used most recently
     std::vector<Page> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; int downloads = 0;
+    int engineRun = 0;                     // every tab reports a dead engine; only the first report for a run counts
     ULONGLONG sleepMs = 5 * 60 * 1000, dropMs = 10 * 60 * 1000;
 
     bool begin(const std::wstring& cls, const std::wstring& data, const std::vector<std::wstring>& open, bool phone, const std::wstring& extension);
@@ -30,6 +31,12 @@ struct Shared {
     void receive(const std::wstring& message);
     Window* openUrl(const std::wstring& url, bool reload);   // brings an open page forward instead of opening it twice
     void refreshAll();
+    // Something failed: logs it with Peek's state and shows a card. The same kind shows once a minute at most.
+    void failed(const std::string& kind, const std::wstring& title, const std::wstring& body, const std::wstring& detail);
+    std::wstring state() const;                                  // versions, tabs and memory, no site names
+    void copyReport(const std::wstring& run, bool names);
+    void showLog(const std::wstring& run, const Tab* to);
+    std::map<std::string, ULONGLONG> failedAt;
     void serve(ICoreWebView2WebResourceRequestedEventArgs* a);   // peek:// pages
     void tellPages(const Tab* only = nullptr);                   // their current data
     void extensionSays(const std::wstring& news);                // "tab?u=..." or "behind?u=...", see Extensions::bridge

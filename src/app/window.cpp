@@ -1,6 +1,7 @@
 #include "app/window.h"
 #include "app/version.h"
 #include "browser/address.h"
+#include "common/log.h"
 #include "common/text.h"
 #include "ui/flyout.h"
 #include "ui/flyout_tags.h"
@@ -17,6 +18,7 @@
 
 static const int kWide[] = { 360, 390, 412 }, kTall[] = { 800, 844, 915 };
 
+void Window::say(const std::wstring& s) { note("told", s); hint(h_, s, top() + 14); }
 bool Window::create(const RECT* at) {
     HINSTANCE in = GetModuleHandleW(nullptr); static ATOM once = 0; std::wstring cls = s_.windowClass + L".w";
     if (!once) { WNDCLASSEXW w{ sizeof w }; w.lpszClassName = cls.c_str(); w.lpfnWndProc = proc; w.hInstance = in; w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.hIcon = LoadIconW(in, MAKEINTRESOURCEW(1)); once = RegisterClassExW(&w); }
@@ -78,7 +80,9 @@ std::vector<int> Window::barExtensions() const { auto b = ext_.buttons(); std::s
 // What a page of Peek's own asked for.
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     int i = ext_.find(id);
-    if (what == L"hello") s_.tellPages(t.get()); else if (what == L"on" || what == L"off") ext_.enable(i, what == L"on"); else if (what == L"remove") askRemove(id); else if (what == L"reload") ext_.reload(i);
+    if (what != L"log" && what != L"hello") note("page-button", what);
+    if (what == L"log") s_.showLog(id, t.get()); else if (what == L"logcopy" || what == L"logcopyfull") s_.copyReport(id, what == L"logcopyfull"); else if (what == L"logfolder") ShellExecuteW(h_, L"explore", logFolder().c_str(), nullptr, nullptr, SW_SHOWNORMAL); else if (what == L"logdelete") { logDeleteOld(); s_.showLog(L"", t.get()); }
+    else if (what == L"hello") s_.tellPages(t.get()); else if (what == L"on" || what == L"off") ext_.enable(i, what == L"on"); else if (what == L"remove") askRemove(id); else if (what == L"reload") ext_.reload(i);
     else if (what == L"options" && i >= 0) s_.openUrl(L"chrome-extension://" + id + L"/" + ext_.all()[i].options, false); else if (what == L"folder") addFolder(); else if (what == L"store") s_.openUrl(L"https://chromewebstore.google.com/category/extensions", false);
     else if (what == L"update") { say(L"Checking for updates\u2026"); s_.lookForUpdates(true); }
     else if (what == L"open" || what == L"reveal") { for (auto& d : store_.downloads) if (d->path == id && d->state == 1) { openPath(id, what == L"reveal"); break; } }   // only files on the list
@@ -206,7 +210,7 @@ void Window::tabActions(int i, POINT at) {
 }
 void Window::reopen() { if (s_.closed.empty()) return; auto p = s_.closed.back(); s_.closed.pop_back(); addTab(p.url, p.title, true); }
 void Window::moveOn(int step) { int n = (int)tabs_.size(); select((cur_ + step + n) % n); }
-void Window::dropView(const TabPtr& t) { if (t->ctl) t->ctl->Close(); t->ctl.Reset(); t->view.Reset(); t->suspended = false; t->loading = false; t->loud = false; }
+void Window::dropView(const TabPtr& t) { if (t->ctl) note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"view closed"); if (t->ctl) t->ctl->Close(); t->ctl.Reset(); t->view.Reset(); t->suspended = false; t->loading = false; t->loud = false; }
 void Window::navigate(const TabPtr& t, const std::wstring& url) {
     bool was = t->url.empty(); t->url = url; if (was) t->title = L""; t->icon.Reset(); t->ghost.clear(); t->shown.Reset(); t->waking = false; t->future.clear();
     if (t->view) { if (FAILED(t->view->Navigate(url.c_str()))) say(L"That address can't be opened."); showView(t, indexOf(t.get()) == cur_); } else ensureView(t);
@@ -221,8 +225,9 @@ void Window::ensureView(const TabPtr& t) {
 }
 void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) {
     if (FAILED(hr) || !c) {   // a previous Peek may still be letting go of the profile
+        { wchar_t x[40]; swprintf_s(x, L"no view (%08lX)", (unsigned long)hr); logLine(Level::Warn, "tab", L"tab " + std::to_wstring(t->id) + L" " + x); }
         t->loading = false; if (++engineTries_ < 40) SetTimer(h_, kEngine, 250, nullptr); else say(L"The page engine didn't start. Close Peek and open it again."); refresh(); return; }
-    engineTries_ = 0; t->ctl = c; c->get_CoreWebView2(&t->view); wire(t); t->waking = !t->ghost.empty();
+    engineTries_ = 0; t->ctl = c; c->get_CoreWebView2(&t->view); wire(t); note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"view ready"); t->waking = !t->ghost.empty();
     if (t->waking) after(6000, [t] { if (t->win) t->win->wake(t); });   // however slow the page is
     HWND in = nullptr; c->get_ParentWindow(&in); if (in != h_) c->put_ParentWindow(h_);   // dragged to another window while it was starting
     bool front = t == current(); showView(t, front); s_.attachExtensions(t->view.Get());
@@ -233,14 +238,21 @@ void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) 
 void Window::wire(const TabPtr& t) {
     std::weak_ptr<Tab> weak = t; Shared* shared = &s_; auto* v = t->view.Get();
     ComPtr<ICoreWebView2Settings> s; v->get_Settings(&s); ComPtr<ICoreWebView2Settings4> s4;
-    if (SUCCEEDED(s.As(&s4))) { s4->put_IsPasswordAutosaveEnabled(TRUE); s4->put_IsGeneralAutofillEnabled(TRUE); }
+    if (SUCCEEDED(s.As(&s4))) { s4->put_IsPasswordAutosaveEnabled(FALSE); s4->put_IsGeneralAutofillEnabled(TRUE); }   // password saving stays off: engine 159.0.4402.72 dies when a sign-in window closes with a password waiting to be saved
     v->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>([weak](ICoreWebView2* w, ICoreWebView2SourceChangedEventArgs*) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; w->get_Source(&u); if (u.str() != L"about:blank" || !k->url.empty()) k->url = u.str(); W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
     v->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; a->get_Uri(&u); if (u.str() == L"about:blank" && k->url.empty()) return S_OK;
         if (W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
+        k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logUrl(u.str()));
         bool was = k->url.empty(); k->loading = true; k->url = u.str(); if (was) W.showView(k, k == W.current()); W.refresh(); return S_OK; }).Get(), nullptr);
     v->add_FrameNavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([shared](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) { auto& store_ = shared->store; CoText u; a->get_Uri(&u); if (store_.sawOrigin(u.str())) store_.saveOrigins(); return S_OK; }).Get(), nullptr);
+    // Engine bug, seen in 159.0.4402.72: a site asking to turn a password into a passkey by itself ("conditional" create)
+    // stops the whole engine, right after a password. Say no the way the standard
+    // allows, and say up front that it isn't offered. Passkeys a person asks for still work.
+    v->AddScriptToExecuteOnDocumentCreated(L"(()=>{const C=self.CredentialsContainer,P=self.PublicKeyCredential;if(!C||!C.prototype.create)return;const make=C.prototype.create;"
+        L"C.prototype.create={create(o){if(o&&o.mediation==='conditional')return Promise.reject(new DOMException('The operation is not allowed.','NotAllowedError'));return make.apply(this,arguments)}}.create;"
+        L"if(P&&P.getClientCapabilities){const caps=P.getClientCapabilities.bind(P);P.getClientCapabilities={async getClientCapabilities(){return{...await caps(),conditionalCreate:false}}}.getClientCapabilities}})()", nullptr);
     v->AddScriptToExecuteOnDocumentCreated(ext_.bridge().c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([t](HRESULT, LPCWSTR) {
         // Only now may the first page load: before this, an extension's own page would miss the bridge.
         auto todo = std::move(t->onView); t->onView.clear(); if (!t->view) return S_OK; if (!todo.empty()) for (auto& f : todo) f(); else if (!t->url.empty()) t->view->Navigate(t->url.c_str()); return S_OK; }).Get());
@@ -250,7 +262,8 @@ void Window::wire(const TabPtr& t) {
     v->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([weak](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) {
         CoText src, j; a->get_Source(&src); auto k = weak.lock(); if (!k || !k->win || !startsWith(src.str(), L"peek://")) return S_OK; a->get_WebMessageAsJson(&j); Json m; if (Json::parse(toUtf8(j.str()), m)) k->win->pageAsked(k, m[L"do"].text, m[L"id"].text); return S_OK; }).Get(), nullptr);
     v->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* a) {
-        auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; k->loading = false; BOOL ok; a->get_IsSuccess(&ok); if (ok && !k->url.empty()) { W.store_.visited({ k->url, k->title }); W.later(); } if (k == W.current()) SetTimer(W.h_, kBadge, 800, nullptr); W.refresh(); return S_OK; }).Get(), nullptr);
+        auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; k->loading = false; BOOL ok; a->get_IsSuccess(&ok); COREWEBVIEW2_WEB_ERROR_STATUS why; a->get_WebErrorStatus(&why); int code = 0; ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2)))) a2->get_HttpStatusCode(&code);
+        logLine(ok ? Level::Info : Level::Warn, "page", L"tab " + std::to_wstring(k->id) + L" " + (ok ? L"loaded" : L"failed, error " + std::to_wstring((int)why)) + L" in " + std::to_wstring(GetTickCount64() - k->went) + L" ms, status " + std::to_wstring(code) + L" " + logUrl(k->url)); if (ok && !k->url.empty()) { W.store_.visited({ k->url, k->title }); W.later(); } if (k == W.current()) SetTimer(W.h_, kBadge, 800, nullptr); W.refresh(); return S_OK; }).Get(), nullptr);
     ComPtr<ICoreWebView2_2> v2; if (SUCCEEDED(t->view.As(&v2))) v2->add_DOMContentLoaded(Callback<ICoreWebView2DOMContentLoadedEventHandler>([weak](ICoreWebView2* w, ICoreWebView2DOMContentLoadedEventArgs*) {
         auto k = weak.lock(); if (!k || !k->win || !k->waking) return S_OK;
         // Scroll as soon as the page is tall enough, for up to three seconds, unless the user scrolls first.
@@ -259,20 +272,24 @@ void Window::wire(const TabPtr& t) {
     v->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>([weak](ICoreWebView2* w, IUnknown*) {
         auto k = weak.lock(); if (!k || !k->win || k->url.empty()) return S_OK; auto& W = *k->win; CoText x; w->get_DocumentTitle(&x); k->title = x.str(); for (auto& r : W.store_.recent) if (samePage(r.url, k->url)) r.title = k->title; W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
     v->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>([weak](ICoreWebView2*, IUnknown*) { auto k = weak.lock(); if (k && k->win) k->win->refresh(); return S_OK; }).Get(), nullptr);
-    v->add_WindowCloseRequested(Callback<ICoreWebView2WindowCloseRequestedEventHandler>([weak](ICoreWebView2*, IUnknown*) { auto k = weak.lock(); if (k && k->win) PostMessageW(k->win->h_, WM_APP + 2, 0, (LPARAM)k.get()); return S_OK; }).Get(), nullptr);
+    v->add_WindowCloseRequested(Callback<ICoreWebView2WindowCloseRequestedEventHandler>([weak](ICoreWebView2*, IUnknown*) { auto k = weak.lock(); if (k) note("tab", L"tab " + std::to_wstring(k->id) + L" " + L"asked to close itself"); if (k && k->win) PostMessageW(k->win->h_, WM_APP + 2, 0, (LPARAM)k.get()); return S_OK; }).Get(), nullptr);
     v->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* a) {
         auto k = weak.lock(); if (k && k->win) k->win->onNewWindow(k, a); return S_OK; }).Get(), nullptr);
     v->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([weak](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* a) {
         COREWEBVIEW2_PROCESS_FAILED_KIND kind; a->get_ProcessFailedKind(&kind); auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win;
-        if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) PostMessageW(W.s_.hub, kEngineGone, 0, 0);
-        else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) { if (k == W.current()) W.say(L"This page crashed. Press F5 to load it again."); k->loading = false; W.refresh(); }
+        std::wstring d = L"kind " + std::to_wstring((int)kind); ComPtr<ICoreWebView2ProcessFailedEventArgs2> a2; ComPtr<ICoreWebView2ProcessFailedEventArgs3> a3; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2)))) { COREWEBVIEW2_PROCESS_FAILED_REASON r; int e = 0; CoText what; a2->get_Reason(&r); a2->get_ExitCode(&e); a2->get_ProcessDescription(&what); wchar_t x[80]; swprintf_s(x, L", reason %d, exit code %08X, ", (int)r, (unsigned)e); d += x + what.str(); }
+        if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a3)))) { CoText file; a3->get_FailureSourceModulePath(&file); if (file.p && *file.p) d += L", in " + file.str(); }
+        logLine(Level::Fail, "engine", L"tab " + std::to_wstring(k->id) + L" saw a process fail: " + d + L" " + logUrl(k->url));
+        if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) PostMessageW(W.s_.hub, kEngineGone, W.s_.engineRun, 0);
+        else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) W.s_.failed("page-stuck", L"A page isn't answering", L"It may recover by itself. If not, reload it with F5 or close its tab.", d);
+        else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) { k->loading = false; W.refresh(); W.s_.failed("page-crash", L"A page crashed", L"Press F5 in its tab to load it again. The rest of Peek is fine.", d); }
         return S_OK; }).Get(), nullptr);
     v->add_ContainsFullScreenElementChanged(Callback<ICoreWebView2ContainsFullScreenElementChangedEventHandler>([weak](ICoreWebView2* w, IUnknown*) {
         BOOL f; w->get_ContainsFullScreenElement(&f); auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; if (k != W.current()) return S_OK; if (f && !W.full_) { W.pageFull_ = true; W.setFull(true); } else if (!f && W.pageFull_) { W.setFull(false); } return S_OK; }).Get(), nullptr);
     ComPtr<ICoreWebView2_4> v4; if (SUCCEEDED(t->view.As(&v4))) v4->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>([shared, weak](ICoreWebView2* w, ICoreWebView2DownloadStartingEventArgs* a) {
-        ComPtr<ICoreWebView2DownloadOperation> op; a->get_DownloadOperation(&op); shared->downloads++; auto done = std::make_shared<bool>(false);
+        ComPtr<ICoreWebView2DownloadOperation> op; a->get_DownloadOperation(&op); shared->downloads++; note("download", L"starts"); auto done = std::make_shared<bool>(false);
         auto file = std::make_shared<Saved>(); auto& list = shared->store.downloads; list.insert(list.begin(), file);
-        op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>([shared, done, file](ICoreWebView2DownloadOperation* o, IUnknown*) { CoText path; o->get_ResultFilePath(&path); file->path = path.str(); COREWEBVIEW2_DOWNLOAD_STATE x; o->get_State(&x); if (x != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS && !*done) { *done = true; shared->downloads--; file->state = x == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED ? 1 : 2; shared->store.saveDownloads(); shared->tellPages(); } return S_OK; }).Get(), nullptr);
+        op->add_StateChanged(Callback<ICoreWebView2StateChangedEventHandler>([shared, done, file](ICoreWebView2DownloadOperation* o, IUnknown*) { CoText path; o->get_ResultFilePath(&path); file->path = path.str(); COREWEBVIEW2_DOWNLOAD_STATE x; o->get_State(&x); if (x != COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS && !*done) { *done = true; shared->downloads--; note("download", x == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED ? L"finished" : L"stopped"); file->state = x == COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED ? 1 : 2; shared->store.saveDownloads(); shared->tellPages(); } return S_OK; }).Get(), nullptr);
         CoText path; a->get_ResultFilePath(&path); file->path = path.str();
         shared->tellPages();
         // The address was a download, not a page: a tab opened only for it goes back to a new tab.
@@ -301,6 +318,7 @@ void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventAr
     ComPtr<ICoreWebView2NewWindowRequestedEventArgs3> a3; ComPtr<ICoreWebView2FrameInfo> from; CoText src; a->QueryInterface(IID_PPV_ARGS(&a3)); if (a3) a3->get_OriginalSourceFrameInfo(&from); if (from) from->get_Source(&src);
     bool fromExtension = !src.p || !*src.p || startsWith(src.str(), L"chrome-extension:");
     if (startsWith(u.str(), L"peek:") && !fromExtension) return;
+    note("popup", L"tab " + std::to_wstring(k->id) + L" " + (user ? L"clicked open " : L"opens by itself ") + logUrl(u.str()));
     if (!user && src.p && *src.p && !startsWith(src.str(), L"chrome-extension:")) { say(L"Pop-up blocked: " + shortAddress(u.str()).substr(0, 60)); return; }
     ComPtr<ICoreWebView2Deferral> wait; a->GetDeferral(&wait); ComPtr<ICoreWebView2NewWindowRequestedEventArgs> args = a;
     bool behind = GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) >= 0; if (GetAsyncKeyState(VK_MBUTTON) & 1) behind = true; if (s_.takeBehind(u.str())) behind = true;
@@ -326,13 +344,13 @@ void Window::sleepTabs() {
             Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t, drop](HRESULT, LPCWSTR r) {   // the tab may have changed windows, or closed, by the time its page answers
                 if (!t->win || t == t->win->current() || !t->ctl) return S_OK; if (r && !wcscmp(r, L"true")) { t->seen = GetTickCount64(); return S_OK; }
                 if (drop) { t->win->letGo(t); return S_OK; }
-                ComPtr<ICoreWebView2_3> v3; if (SUCCEEDED(t->view.As(&v3))) v3->TrySuspend(Callback<ICoreWebView2TrySuspendCompletedHandler>([t](HRESULT, BOOL ok) { if (ok && t->win && t != t->win->current()) { t->suspended = true; t->win->refresh(); } return S_OK; }).Get());
+                ComPtr<ICoreWebView2_3> v3; if (SUCCEEDED(t->view.As(&v3))) v3->TrySuspend(Callback<ICoreWebView2TrySuspendCompletedHandler>([t](HRESULT, BOOL ok) { if (ok && t->win && t != t->win->current()) { note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"frozen"); t->suspended = true; t->win->refresh(); } return S_OK; }).Get());
                 return S_OK; }).Get());
     }
 }
 // The engine draws nothing for a hidden page, so it is shown off the edge of the window for a moment to be pictured.
 void Window::letGo(const TabPtr& t) {
-    t->leaving = true; auto view = t->view;
+    note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"being let go"); t->leaving = true; auto view = t->view;
     auto finish = [t] { if (!t->leaving) return; t->leaving = false; if (!t->win || t == t->win->current()) return; t->win->dropView(t); t->win->refresh(); };
     after(4000, finish);   // a page that can't be pictured is let go without one
     t->ctl->put_Bounds(aside(pageRect())); t->ctl->put_IsVisible(TRUE); t->suspended = false;
@@ -483,12 +501,12 @@ void Window::press(Part p, int i) {
 // ---- menus ----
 void Window::moreMenu() {
     if (menuJustClosed(kMoreMenu)) return;
-    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 12, 0xE894, L"Close all tabs", L"" }, {}, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 6, 0xE74D, L"Forget logins\u2026", L"Ctrl+Shift+Del" }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" } };
+    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 12, 0xE894, L"Close all tabs", L"" }, {}, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 14, 0xE9F9, L"Log", L"" }, { 6, 0xE74D, L"Forget logins\u2026", L"Ctrl+Shift+Del" }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" } };
     if (!storeId(current()->url).empty()) r.insert(r.begin(), { { 11, 0xE896, L"Add this extension to Peek", L"" }, {} });
     showMenu(h_, kMoreMenu, bar_.below(Part::More, 0, true), true, 290, r, [this](int id) {
         switch (id) { case 1: setPhone(!phone_); moreMenu(); break; case 2: setPin(!pinned_); moreMenu(); break;   // switches leave the menu open
             case 13: { auto& on = store_.number[L"saver"]; on = on != 1; store_.saveNumbers(); moreMenu(); break; }
-            case 3: setHidden(!hidden_); break; case 4: if (current()->view) current()->view->OpenDevToolsWindow(); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: forgetLogins(); break; case 7: setDefault(); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
+            case 3: setHidden(!hidden_); break; case 4: if (current()->view) current()->view->OpenDevToolsWindow(); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: forgetLogins(); break; case 7: setDefault(); break; case 14: s_.openUrl(L"peek://log/", false); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
 }
 void Window::tabMenu() {
     if (menuJustClosed(kTabMenu)) return;
@@ -616,8 +634,8 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
     case WM_NCRBUTTONUP: if (w == HTCAPTION) { HMENU sys = GetSystemMenu(h, FALSE); int c = TrackPopupMenu(sys, TPM_RETURNCMD, p.x, p.y, 0, h, nullptr); if (c) PostMessageW(h, WM_SYSCOMMAND, c, 0); return 0; } break;
     case WM_NCACTIVATE: return DefWindowProcW(h, m, w, -1);
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { (LONG)(500 * s), (LONG)(260 * s) }; return 0;
-    case WM_SIZE: if (tabs_.empty()) return 0; if (w == SIZE_MINIMIZED) { showView(current(), false); return 0; } if (current()->ctl) { BOOL vis; current()->ctl->get_IsVisible(&vis); if (!vis && !blank()) showView(current(), true); } layout(); refresh(); InvalidateRect(h, nullptr, FALSE); later(); return 0;
-    case WM_MOVE: if (!tabs_.empty() && current()->ctl) current()->ctl->NotifyParentWindowPositionChanged(); later(); break;
+    case WM_SIZE: placeCard(h); if (tabs_.empty()) return 0; if (w == SIZE_MINIMIZED) { showView(current(), false); return 0; } if (current()->ctl) { BOOL vis; current()->ctl->get_IsVisible(&vis); if (!vis && !blank()) showView(current(), true); } layout(); refresh(); InvalidateRect(h, nullptr, FALSE); later(); return 0;
+    case WM_MOVE: placeCard(h); if (!tabs_.empty() && current()->ctl) current()->ctl->NotifyParentWindowPositionChanged(); later(); break;
     case WM_DPICHANGED: { auto* r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); bar_.relayout(); return 0; }
     case WM_SETTINGCHANGE: if (refreshTheme()) { darkFrame(h); InvalidateRect(h, nullptr, FALSE); InvalidateRect(bar_.hwnd(), nullptr, FALSE); } break;
     case WM_SETFOCUS: if (!tabs_.empty() && !blank() && !bar_.editing() && current()->ctl) current()->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); return 0;
@@ -641,11 +659,11 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
             tabs_.clear(); closeEmpty(); return 0;
         }
         if (s_.downloads > 0) { askThen(L"Stop the download?", L"A download is still running. Closing Peek stops it.", L"Close Peek", [this] { s_.downloads = 0; PostMessageW(h_, WM_CLOSE, 0, 0); }); return 0; }
-        s_.saveAll(); ShowWindow(h, SW_HIDE);
+        s_.saveAll(); note("state", s_.state()); logGoodbye(); ShowWindow(h, SW_HIDE);
         // Everything is saved. If the engine is busy (compiling ad filters), don't keep the next launch waiting for it.
         std::thread([] { Sleep(1500); TerminateProcess(GetCurrentProcess(), 0); }).detach();
         ext_.release(); for (auto& t : tabs_) dropView(t); engine_.drop(); DestroyWindow(h); return 0;
-    case WM_QUERYENDSESSION: s_.saveAll(); return TRUE;
+    case WM_QUERYENDSESSION: s_.saveAll(); logGoodbye(); return TRUE;
     case WM_DESTROY: PostMessageW(s_.hub, kWindowGone, 0, (LPARAM)this); return 0;
     }
     return DefWindowProcW(h, m, w, l);

@@ -37,12 +37,11 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 ---
 
 > [!WARNING]
-> **Early development.** There are no bookmarks and no import from other browsers yet, and signing in to
-> Google hasn't been tested. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
+> **Early development.** There are no bookmarks and no import from other browsers yet. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
 
 ## What it does
 
-Peek started as a quick way to look at an HTML page without starting a big browser. It is under 1 MB, because it
+Peek started as a quick way to look at an HTML page without starting a big browser. It is about 1 MB, because it
 draws only its own window and uses WebView2, the Chromium engine that Windows 11 already has.
 
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
@@ -110,6 +109,14 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | F11, F12 | full screen, developer tools |
 | Ctrl+Shift+Del | forget logins |
 
+## When something fails
+
+Peek shows a card with **See log**, **Copy report** and **Open folder**. The log is also at `peek://log`, in the ⋯ menu.
+It stays on your PC, one file per run, for the last 10 runs. It holds the sites you visited and when, what loaded or
+failed, and memory use. It never holds what you typed, passwords, page contents, or the part of an address after `?`.
+**Copy report** hides site and file names unless you tick the box on the Log page. Paste it into an
+[issue](https://github.com/uukjtisa/peek/issues) if you want help.
+
 ## What it keeps, and what it contacts
 
 Your tabs, recent pages, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
@@ -123,6 +130,12 @@ WebView2 has no browser toolbar and ignores some extension calls, so Peek stands
 badge, and switching to another tab, opening one in the background, and window types. To do that it runs its own copy
 of each extension with a small script in front; your folder is never changed. To an extension, every tab is still a
 window of its own, so some extensions won't work fully. Only one extension can capture tab sound.
+
+Peek doesn't save passwords. In engine version 159, a sign-in window that closes while a password is being saved stops
+the whole engine, so saving is off.
+
+Sites can't turn your password into a passkey by themselves in Peek. That request crashes the engine (seen in version 159),
+so Peek declines it. Passkeys you ask for are left alone.
 
 The ad blocker can't catch trackers disguised as part of the site itself.
 

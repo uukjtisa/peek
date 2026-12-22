@@ -78,7 +78,7 @@ std::wstring toUrl(const std::wstring& typed, const std::wstring& cwd) {
     std::wstring low = lower(s);
     if (startsWith(low, L"view-source:")) return s;
     if (startsWith(low, L"peek-extension://")) return L"chrome" + s.substr(4);
-    for (auto page : { L"extensions", L"downloads" }) for (auto scheme : { L"peek://", L"chrome://", L"edge://", L"brave://" }) if (low == std::wstring(scheme) + page || low == std::wstring(scheme) + page + L"/") return std::wstring(L"peek://") + page + L"/";
+    for (auto page : { L"extensions", L"downloads", L"log" }) for (auto scheme : { L"peek://", L"chrome://", L"edge://", L"brave://" }) if (low == std::wstring(scheme) + page || low == std::wstring(scheme) + page + L"/") return std::wstring(L"peek://") + page + L"/";
     size_t sch = s.find(L"://");
     if (sch != std::wstring::npos && sch > 0) {
         bool ok = iswalpha(s[0]) != 0;

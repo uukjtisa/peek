@@ -3,7 +3,7 @@
 ## A new surface in ten lines
 1. Draw with `Canvas` (`src/ui/canvas.h`), in 96-dpi units.
 2. Take every colour from `theme()`. `[M]` No colour value outside `src/ui/theme.cpp`.
-3. A list of choices is `showMenu`. A yes/no question is `ask`. A short message is `hint`. Don't make a fourth kind.
+3. A list of choices is `showMenu`. A yes/no question is `ask`. A short message is `hint`. Something that failed is `card`. Don't make a fifth kind.
 4. Text is Segoe UI Variable: 13 for everything, 14 semibold for a heading, 18 semibold for a question's title.
 5. Icons are Segoe Fluent Icons at 14, or 10 for the window buttons.
 6. Corners: 4 for controls, 3 for the small squares. Windows rounds the floating windows.
@@ -18,6 +18,7 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Extension buttons sit left of the phone button. The ad blocker's shield is first: accent when blocking, grey when the site is allowed.
 - Close button: on every tab of 58 or wider, and under the mouse from 36. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
 - Speaker: left of the close button, or in place of the page icon on tabs narrower than 84. Grey when muted.
+- The failure card: 360 wide, in the window's lower right corner, a red edge, up to three buttons with the main one first. It stays until closed and never takes the keyboard.
 - Pinned tabs come first, 36 wide with only an icon, and full width while open.
 - A menu choice that doesn't apply right now is shown faint, not hidden, so the others keep their place.
 - A dragged tab follows the mouse and is drawn on top; the others ease into place.

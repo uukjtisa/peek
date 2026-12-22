@@ -3,10 +3,17 @@
 #include "app/version.h"
 #include "app/shared.h"
 #include "app/window.h"
+#include "common/log.h"
 #include "common/text.h"
 #include <shellapi.h>
 #include <shlobj.h>
 
+// Peek itself crashed: one line with where, as an offset into the exe. No memory dump, which could hold a password.
+static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
+    auto base = (ULONG_PTR)GetModuleHandleW(nullptr); wchar_t b[160]; swprintf_s(b, L"Peek crashed: %08lX at peek.exe+%llX, called from", e->ExceptionRecord->ExceptionCode, (unsigned long long)((ULONG_PTR)e->ExceptionRecord->ExceptionAddress - base)); std::wstring s = b;
+    void* up[12]; USHORT n = CaptureStackBackTrace(0, 12, up, nullptr); for (USHORT i = 0; i < n; i++) { swprintf_s(b, L" +%llX", (unsigned long long)((ULONG_PTR)up[i] - base)); s += b; }
+    logLine(Level::Fail, "peek", s); return EXCEPTION_CONTINUE_SEARCH;
+}
 static void print(const std::wstring& s) {
     HANDLE o = GetStdHandle(STD_OUTPUT_HANDLE); DWORD n;
     if (!o || o == INVALID_HANDLE_VALUE) { if (!AttachConsole(ATTACH_PARENT_PROCESS)) { MessageBoxW(nullptr, s.c_str(), L"Peek", 0); return; } o = GetStdHandle(STD_OUTPUT_HANDLE); }
@@ -46,6 +53,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         return 1;
     }
 own:
+    SetUnhandledExceptionFilter(crashed);
     OleInitialize(nullptr); int code = 0;
     {
         Shared peek{ .drag = TabDrag(peek) }; if (!peek.begin(cls, data, c.open, c.phone, c.addExtension)) return 1;

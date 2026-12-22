@@ -1,6 +1,7 @@
 #include "browser/extensions.h"
 #include "browser/address.h"
 #include "browser/crx.h"
+#include "common/log.h"
 #include "common/text.h"
 #include "ui/theme.h"
 #include <bcrypt.h>
@@ -80,7 +81,7 @@ void Extensions::addLive(const std::wstring& folder, bool announce, int tries) {
     if (loading_) { loads_.push_back([=, this] { addLive(folder, announce, tries); }); return; }
     loading_ = true; bool fresh; std::wstring run = folder; if (folder.find(kBlocker) == std::wstring::npos && prepare(folder, fresh)) run = runFolder(folder);
     HRESULT hr = profile_->AddBrowserExtension(run.c_str(), Callback<ICoreWebView2ProfileAddBrowserExtensionCompletedHandler>([this, folder, announce, tries](HRESULT h, ICoreWebView2BrowserExtension* x) {
-        nextLoad();
+        nextLoad(); { wchar_t c[60]; swprintf_s(c, L" try %d (%08lX)", tries + 1, (unsigned long)h); logLine(FAILED(h) ? Level::Warn : Level::Info, "extension", L"load " + logUrl(L"file://" + folder.substr(folder.find_last_of(L'\\'))) + c); }
         if (FAILED(h) || !x) {
             if (tries < 3) after(700, [=, this] { addLive(folder, announce, tries + 1); });
             else if (say) { wchar_t code[16]; swprintf_s(code, L" (%08lX)", (unsigned long)h); say(L"That extension couldn't be added." + std::wstring(code)); }
@@ -164,6 +165,7 @@ void Extensions::press(int i, HWND over, ICoreWebView2* page, const std::wstring
 void Extensions::click(ComPtr<ICoreWebView2> page, std::wstring id, std::wstring name, std::wstring url, int tries) {
     inWorker(page.Get(), id, std::wstring(L"(async()=>{const t=await ") + kFindTab + L"(chrome.tabs.query.bind(chrome.tabs)," + jsonQuote(url) + L");if(!t)return 'notab';if(!chrome.action.onClicked.hasListeners())return 'none';chrome.action.onClicked.dispatch(t);return 'ok'})()", true,
         [=, this](const std::wstring& r) {
+            if (r == L"ok") note("extension", name + L" button pressed"); else logLine(Level::Warn, "extension", name + L" button: " + (r.empty() ? L"no answer" : r) + L", try " + std::to_wstring(tries + 1));
             if (r == L"ok" || !profile_) return;
             // Its worker may still be starting and not listening yet. Nothing was pressed, so trying again is safe.
             if (tries < 12) { after(200, [=, this] { click(page, id, name, url, tries + 1); }); return; }

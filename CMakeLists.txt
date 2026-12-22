@@ -10,7 +10,7 @@ if(NOT EXISTS "${WEBVIEW2}/include/WebView2.h")
   message(FATAL_ERROR "WebView2 SDK missing. Run scripts/get-webview2.ps1 first.")
 endif()
 
-add_library(core STATIC src/common/text.cpp src/browser/address.cpp src/browser/crx.cpp src/app/command_line.cpp src/ui/bar_layout.cpp)
+add_library(core STATIC src/common/log.cpp src/common/text.cpp src/browser/address.cpp src/browser/crx.cpp src/app/command_line.cpp src/ui/bar_layout.cpp)
 target_include_directories(core PUBLIC src)
 target_compile_definitions(core PUBLIC UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_compile_options(core PUBLIC /W4 /utf-8 /permissive- /guard:cf)

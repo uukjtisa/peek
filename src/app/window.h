@@ -6,6 +6,8 @@
 #include <memory>
 
 struct Tab {
+    int id = ++count; static inline int count = 0;   // for the log
+    ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
     std::wstring url, title; Picture icon;
     ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> view;
@@ -46,7 +48,8 @@ public:
     void setPhone(bool on);
     void raise();
     void refresh();
-    void say(const std::wstring& s) { hint(h_, s, top() + 14); }
+    void say(const std::wstring& s);
+    void countTabs(int& all, int& awake, int& frozen, int& ghosts) const { for (auto& t : tabs_) { all++; if (t->suspended) frozen++; else if (t->ctl) awake++; else if (!t->ghost.empty()) ghosts++; } }
     void editAddress();
     void engineReady();
     void dropViews() { for (auto& t : tabs_) dropView(t); }

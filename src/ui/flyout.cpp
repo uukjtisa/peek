@@ -111,6 +111,34 @@ LRESULT CALLBACK askProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
+struct Card { HWND h = nullptr, owner = nullptr; std::wstring title, body; std::vector<std::wstring> buttons; std::function<void(int)> pick; int hot = -2; float height = 0; } note_;
+D2D1_RECT_F cardButton(int i, float h) {   // -1 is the close button
+    if (i < 0) return D2D1::RectF(328, 10, 352, 34);
+    float x = 16; for (int k = 0; k < i; k++) x += Canvas::measure(note_.buttons[k]) + 24 + 8;
+    return D2D1::RectF(x, h - 46, x + Canvas::measure(note_.buttons[i]) + 24, h - 16);
+}
+void endCard() { if (!note_.h) return; HWND h = note_.h; note_ = {}; DestroyWindow(h); }
+LRESULT CALLBACK cardProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (h != note_.h) return DefWindowProcW(h, m, w, l);
+    float s = scaleOf(h); auto at = [&] { float x = GET_X_LPARAM(l) / s, y = GET_Y_LPARAM(l) / s; for (int i = -1; i < (int)note_.buttons.size(); i++) { auto b = cardButton(i, note_.height); if (x >= b.left && x < b.right && y >= b.top && y < b.bottom) return i; } return -2; };
+    switch (m) {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_MOUSEMOVE: { int i = at(); if (i != note_.hot) { note_.hot = i; InvalidateRect(h, nullptr, FALSE); } TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); return 0; }
+    case WM_MOUSELEAVE: note_.hot = -2; InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_LBUTTONUP: { int i = at(); if (i == -2) return 0; auto f = note_.pick; if (i == -1 || i == 0) endCard(); if (i >= 0 && f) f(i); return 0; }   // copying or opening the folder leaves the card up
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+        Canvas c(h); auto& t = theme(); c.clear(t.pop); c.box(0, 0, 4, c.height(), t.danger);
+        c.text(note_.title, 16, 12, 304, 22, t.text, { 14, true }); c.text(note_.body, 16, 38, 328, 300, t.dim, { 13, false, Align::Left, true });
+        auto x = cardButton(-1, note_.height); if (note_.hot == -1) c.box(x.left, x.top, 24, 24, t.hover, 4); c.icon(0xE8BB, x.left, x.top, 24, 24, t.text, 9);
+        for (int i = 0; i < (int)note_.buttons.size(); i++) { auto b = cardButton(i, note_.height); float bw = b.right - b.left, bh = b.bottom - b.top;
+            if (i == 0) c.box(b.left, b.top, bw, bh, t.accent, 4, note_.hot == 0 ? .88f : 1); else { if (note_.hot == i) c.box(b.left, b.top, bw, bh, t.hover, 4); c.ring(b.left, b.top, bw, bh, t.line, 4, 1); }
+            c.text(note_.buttons[i], b.left, b.top, bw, bh, i ? t.text : t.onAccent, { 13, false, Align::Center }); }
+        return 0; }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
 HWND toast = nullptr; std::wstring toastText;
 LRESULT CALLBACK toastProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (m == WM_TIMER) { DestroyWindow(h); return 0; }
@@ -156,4 +184,15 @@ void hint(HWND owner, const std::wstring& text, float top) {
     int w = (int)((Canvas::measure(text) + 30) * s), h = (int)(34 * s);
     toast = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"PeekHint", L"", WS_POPUP, o.x + (r.right - w) / 2, o.y + (int)(top * s), w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
     cornered(toast); SetTimer(toast, 1, 2600, nullptr); ShowWindow(toast, SW_SHOWNOACTIVATE);
+}
+void placeCard(HWND owner) {
+    if (!note_.h || note_.owner != owner) return;
+    float s = scaleOf(owner); RECT r; GetClientRect(owner, &r); POINT o{ r.right, r.bottom }; ClientToScreen(owner, &o); int w = (int)(360 * s), h = (int)(note_.height * s);
+    SetWindowPos(note_.h, nullptr, o.x - w - (int)(16 * s), o.y - h - (int)(16 * s), w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+}
+void card(HWND owner, const std::wstring& title, const std::wstring& body, std::vector<std::wstring> buttons, std::function<void(int)> pick) {
+    registerOnce(L"PeekCard", cardProc, CS_DROPSHADOW); endCard(); float bh; Canvas::measure(body, { 13, false, Align::Left, true }, 328, &bh);
+    note_.owner = owner; note_.title = title; note_.body = body; note_.buttons = std::move(buttons); note_.pick = std::move(pick); note_.height = 38 + bh + 14 + 46;
+    note_.h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekCard", title.c_str(), WS_POPUP, 0, 0, 10, 10, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+    cornered(note_.h); placeCard(owner); ShowWindow(note_.h, SW_SHOWNOACTIVATE);
 }

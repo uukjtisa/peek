@@ -1,6 +1,7 @@
 #include "app/command_line.h"
 #include "browser/address.h"
 #include "browser/crx.h"
+#include "common/log.h"
 #include "common/text.h"
 #include "ui/bar_layout.h"
 #include <windows.h>
@@ -43,6 +44,11 @@ int main() {
     IS(toUrl(L"chrome://extensions"), L"peek://extensions/"); IS(toUrl(L"peek://downloads"), L"peek://downloads/"); IS(shortAddress(L"peek://extensions/"), L"peek://extensions"); IS(toUrl(L"peek-extension://abc/p.html"), L"chrome-extension://abc/p.html"); IS(shortAddress(L"chrome-extension://abc/p.html"), L"peek-extension://abc/p.html"); IS(peekName(L"https://a.b"), L"https://a.b");
     CHECK(canShow(L"C:\\a.b\\x.PDF")); CHECK(canShow(L"y.webp")); CHECK(!canShow(L"C:\\a.pdf\\setup")); CHECK(!canShow(L"z.exe")); CHECK(!canShow(L"z.csv")); CHECK(!canShow(L"z.htm.scr")); CHECK(!canShow(L""));
     CHECK(isLocalSite(L"http://127.0.0.1:8912/")); CHECK(isLocalSite(L"https://localhost/x")); CHECK(!isLocalSite(L"file:///C:/x.html")); CHECK(!isLocalSite(L"http://127.0.0.1.evil.com/"));
+    // the log must never carry a login
+    IS(logUrl(L"https://accounts.google.com/signin/oauth?code=4/SECRET&state=x#tok"), L"<https://accounts.google.com/signin/oauth>"); IS(logUrl(L"https://bob:pw@a.b/x"), L"<https://a.b/x>");
+    IS(logUrl(L"https://a.b/reset/9f8a7b6c5d4e3f2a1b0c9d8e/go"), L"<https://a.b/reset/~/go>"); IS(logUrl(L"data:text/html,secret"), L"<data:>"); IS(logUrl(L"https://a.b"), L"<https://a.b>"); CHECK(logUrl(L"javascript:alert('pw')").find(L"pw") == std::wstring::npos);
+    IS(logMask(L"go <https://bank.com/me> then <https://x.org/> and <https://bank.com/you>\n<file:///C:/Users/bob/cv.pdf> <http://127.0.0.1:80/a> <peek://log/>"), L"go <https://site-1> then <https://site-2> and <https://site-1>\n<file-1.pdf> <http://127.0.0.1:80> <peek://log/>"); IS(logMask(L"a < b > c"), L"a < b > c");
+    { std::wstring d = dir + L"\\Logs"; logStart(d); note("test", L"one\ntwo " + logUrl(L"https://a.b/?q=hidden")); auto kept = logRead(logName()); CHECK(kept.find("one two <https://a.b/>") != std::string::npos && kept.find("hidden") == std::string::npos); CHECK(logRead(L"..\\busy.txt").empty()); logGoodbye(); logDeleteOld(); CHECK(logRuns().size() == 1); }
     // command line
     auto c = parseCommandLine({ L"--phone", L"plain.html", L"github.com" }, dir); CHECK(c.phone && c.open.size() == 2 && c.error.empty());
     CHECK(!parseCommandLine({ L"--nope" }, dir).error.empty()); CHECK(!parseCommandLine({ L"--add-extension" }, dir).error.empty());

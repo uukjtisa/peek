@@ -30,6 +30,12 @@ body:
     validations:
       required: true
   - type: textarea
+    id: report
+    attributes:
+      label: Peek's report
+      description: In Peek, open the menu, Log, then Copy report, and paste it here. Site names are hidden unless you ticked the box.
+      render: text
+  - type: textarea
     id: more
     attributes:
       label: Anything else

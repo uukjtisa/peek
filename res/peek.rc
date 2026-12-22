@@ -5,6 +5,7 @@
 10 RCDATA "pages/extensions.html"
 11 RCDATA "pages/downloads.html"
 12 RCDATA "pages/page.css"
+13 RCDATA "pages/log.html"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM
@@ -18,8 +19,8 @@ BEGIN
       VALUE "ProductName", "Peek"
       VALUE "CompanyName", "Niccc2007"
       VALUE "OriginalFilename", "peek.exe"
-      VALUE "FileVersion", "0.3.1"
-      VALUE "ProductVersion", "0.3.1"
+      VALUE "FileVersion", "0.4.1"
+      VALUE "ProductVersion", "0.4.1"
     END
   END
   BLOCK "VarFileInfo"

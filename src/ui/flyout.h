@@ -1,4 +1,4 @@
-// The three things that float above the page: a menu, a yes/no question and a short message.
+// What floats above the page: a menu, a yes/no question, a short message, and a card for something that failed.
 #pragma once
 #include "ui/canvas.h"
 #include <functional>
@@ -19,4 +19,7 @@ bool menuOpen();
 bool menuJustClosed(int tag);
 void closeMenu();
 void ask(HWND owner, const std::wstring& title, const std::wstring& body, const std::wstring& verb, std::function<void()> yes);
+// Stays until it is closed, in the window's lower right corner, and never takes the keyboard. `pick` gets the button.
+void card(HWND owner, const std::wstring& title, const std::wstring& body, std::vector<std::wstring> buttons, std::function<void(int)> pick);
+void placeCard(HWND owner);   // after its window moved
 void hint(HWND owner, const std::wstring& text, float top);
