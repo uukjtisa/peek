@@ -162,10 +162,11 @@ void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::v
     registerOnce(L"PeekMenu", menuProc, CS_DROPSHADOW); closeMenu();
     float s = scaleOf(owner), total = 2 * kPad; for (auto& r : rows) total += rowH(r);
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mi);
-    int w = (int)(width * s), h = (std::min)((int)(total * s + .5f), (std::max)((int)(80 * s), (int)(mi.rcWork.bottom - at.y - 8 * s)));
+    int w = (int)(width * s), low = mi.rcWork.bottom - (int)(8 * s), high = mi.rcWork.top + (int)(8 * s), h = (std::min)((int)(total * s + .5f), low - high);
+    int y = at.y + h <= low ? at.y : at.y - h >= high ? at.y - h : low - h;   // near the bottom of the screen it opens upwards, whole
     int x = std::clamp((int)(fromRight ? at.x - w : at.x), (int)mi.rcWork.left + 4, (std::max)((int)mi.rcWork.left + 4, (int)mi.rcWork.right - w - 4));
     menu.owner = owner; menu.tag = tag; menu.hot = -1; menu.scroll = 0; menu.total = total; menu.rows = std::move(rows); menu.pick = std::move(pick);
-    menu.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, x, at.y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+    menu.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, x, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
     cornered(menu.h); ShowWindow(menu.h, SW_SHOW); SetForegroundWindow(menu.h); SetFocus(menu.h);
 }
 void ask(HWND owner, const std::wstring& title, const std::wstring& body, const std::wstring& verb, std::function<void()> yes) {

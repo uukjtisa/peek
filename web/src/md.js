@@ -14,7 +14,7 @@ md.block.ruler.before('fence', 'mathblock', (s, a, b, quiet) => {
   if (quiet) return true; const k = s.push('math', '', 0); k.content = x; k.block = true; k.map = [a, n + 1]; s.line = n + 1; return true; }, { alt: ['paragraph', 'blockquote', 'list'] });
 const esc = md.utils.escapeHtml;
 md.renderer.rules.math = (t, i) => t[i].block ? '<div class="math" data-block="1"' + at(t[i]) + '>' + esc(t[i].content) + '</div>' : '<span class="math">' + esc(t[i].content) + '</span>';
-md.renderer.rules.fence = (t, i) => { const k = t[i], l = k.info.trim().split(/\s+/)[0]; return l.toLowerCase() === 'mermaid' ? '<div class="mermaid"' + at(k) + '>' + esc(k.content) + '</div>' : '<pre data-lang="' + esc(l) + '"' + at(k) + '><code>' + esc(k.content) + '</code></pre>'; };
+md.renderer.rules.fence = (t, i) => { const k = t[i], l = k.info.trim().split(/\s+/)[0]; return l.toLowerCase() === 'mermaid' ? '<div class="diagram"' + at(k) + '>' + esc(k.content) + '</div>' : '<pre data-lang="' + esc(l) + '"' + at(k) + '><code>' + esc(k.content) + '</code></pre>'; };
 const at = k => k.map ? ' data-line="' + (k.map[0] + 1) + '"' : '';
 md.core.ruler.push('lines', s => { for (const k of s.tokens) if (k.map && k.nesting >= 0 && k.type !== 'inline') k.attrSet('data-line', String(k.map[0] + 1)); });
 // - [ ] and - [x]

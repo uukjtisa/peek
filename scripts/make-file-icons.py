@@ -44,3 +44,13 @@ if __name__ == "__main__":
         frames = [(little if n <= 32 else big).resize((n, n), Image.LANCZOS) for n in (256, 64, 48, 40, 32, 24, 20, 16)]
         frames[0].save(HERE / "files" / f"{k}.ico", append_images=frames[1:], sizes=[f.size for f in frames])
     print(len(KINDS), "icons")
+
+    # The same signs as small pictures: for Peek's own pages, and for files, in tabs and on the home screen.
+    out = HERE / "marks"; out.mkdir(exist_ok=True)
+    PAGES = {"shield": ("#0f766e", "\uEA18"), "settings": ("#5b6b7f", "\uE713"), "accounts": ("#7c5cff", "\uE77B"), "monitoring": ("#d9303e", "\uE9D9"), "extensions": ("#2f7fe0", "\uEA86"),
+             "downloads": ("#0f9d76", "\uE896"), "log": ("#c98a00", "\uE9F9"), "about": ("#e2477f", "\uE946")}
+    for k, (colour, sign) in PAGES.items():
+        im = Image.new("RGBA", (S, S)); d = ImageDraw.Draw(im); d.rounded_rectangle((32, 32, S - 32, S - 32), 230, fill=colour)
+        middle(d, sign, ImageFont.truetype(SIGNS, 620), (32, 32, S - 32, S - 32)); im.resize((64, 64), Image.LANCZOS).save(out / f"{k}.png")
+    for k in KINDS: draw(k, True).resize((64, 64), Image.LANCZOS).save(out / f"file-{k}.png")
+    eye = Image.open(HERE / "peek.ico"); eye.size = (64, 64); eye.convert("RGBA").save(out / "home.png")

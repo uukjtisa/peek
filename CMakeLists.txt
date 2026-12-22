@@ -17,7 +17,7 @@ target_compile_options(core PUBLIC /W4 /utf-8 /permissive- /guard:cf)
 target_link_libraries(core PUBLIC shlwapi propsys bcrypt)
 
 # The resource compiler doesn't report what a .rc file pulls in, so a changed page would not reach the exe.
-file(GLOB PAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/res/pages/* ${CMAKE_SOURCE_DIR}/res/view/* ${CMAKE_SOURCE_DIR}/res/view/lib/* ${CMAKE_SOURCE_DIR}/res/builtin/* ${CMAKE_SOURCE_DIR}/res/fonts/*)
+file(GLOB PAGES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/res/pages/* ${CMAKE_SOURCE_DIR}/res/marks/* ${CMAKE_SOURCE_DIR}/res/view/* ${CMAKE_SOURCE_DIR}/res/view/lib/* ${CMAKE_SOURCE_DIR}/res/builtin/* ${CMAKE_SOURCE_DIR}/res/fonts/*)
 set_source_files_properties(res/peek.rc PROPERTIES OBJECT_DEPENDS "${PAGES}")
 add_executable(peek WIN32 src/app/main.cpp src/app/shared.cpp src/app/window.cpp src/app/tab_drag.cpp src/app/icons.cpp src/app/monitor.cpp src/app/updater.cpp src/app/keeper.cpp src/app/shield.cpp src/app/settings.cpp src/app/thumbs.cpp src/app/file_types.cpp src/app/viewer.cpp src/net/http.cpp src/net/network.cpp src/browser/engine.cpp src/browser/extensions.cpp
   src/ui/theme.cpp src/ui/canvas.cpp src/ui/flyout.cpp src/ui/group_card.cpp src/ui/tab_list.cpp src/ui/shield_panel.cpp src/ui/bar.cpp res/peek.rc)

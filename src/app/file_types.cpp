@@ -7,7 +7,8 @@ namespace {
 struct Kind { const wchar_t* id; const wchar_t* name; int icon; const wchar_t* types; };
 // PeekHTML came first and once stood for everything, so it keeps its name.
 const Kind kKinds[] = { { L"PeekHTML", L"Web page", 30, L".html .htm .xhtml .mhtml" }, { L"PeekPDF", L"PDF", 31, L".pdf" }, { L"PeekPicture", L"Picture", 32, L".png .jpg .jpeg .jfif .gif .webp .avif .svg" },
-    { L"PeekVideo", L"Video", 33, L".mp4 .webm" }, { L"PeekSound", L"Sound", 34, L".mp3" }, { L"PeekText", L"Text", 35, L".txt" }, { L"PeekData", L"Data", 36, L".json .xml" } };
+    { L"PeekVideo", L"Video", 33, L".mp4 .m4v .webm .ogv .mov" }, { L"PeekSound", L"Sound", 34, L".mp3 .m4a .aac .flac .wav .ogg .opus" }, { L"PeekText", L"Text", 35, L".txt .log .srt .vtt .lrc" }, { L"PeekData", L"Data", 36, L".json .xml .csv .yaml .yml .toml .ini" },
+    { L"PeekMarkdown", L"Markdown", 37, L".md .markdown" }, { L"PeekBook", L"Book", 38, L".epub .cbz" } };
 const std::wstring kClasses = L"Software\\Classes\\", kCap = L"Software\\Peek\\Capabilities";
 void set(const std::wstring& k, const wchar_t* n, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, k.c_str(), n, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2)); }
 std::wstring get(const std::wstring& k, const wchar_t* n) { wchar_t b[1024]; DWORD z = sizeof b; return RegGetValueW(HKEY_CURRENT_USER, k.c_str(), n, RRF_RT_REG_SZ, nullptr, b, &z) ? L"" : b; }
@@ -23,7 +24,7 @@ void registerFileTypes() {
 }
 bool refreshFileTypes() {
     if (lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) != lower(command())) return false;
-    if (get(kClasses + L"PeekPDF\\DefaultIcon", nullptr) != self() + L",-31") registerFileTypes(); return true;
+    if (get(kClasses + L"PeekBook\\DefaultIcon", nullptr) != self() + L",-38") registerFileTypes(); return true;
 }
 std::vector<std::wstring> oldIconTypes() {
     std::vector<std::wstring> o; for (auto& k : kKinds) if (k.id != kKinds[0].id) for (auto& e : split(k.types, L' ')) {

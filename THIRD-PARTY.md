@@ -57,3 +57,5 @@ for the shield's Aggressive level. Source: https://github.com/duckduckgo/tracker
 ## Already on your PC
 
 **Microsoft Edge WebView2 Runtime**, under Microsoft's own terms.
+
+**In the viewers:** CodeMirror and Lezer (the editor), markdown-it with its footnote and emoji plugins, DOMPurify, KaTeX and its fonts (math), and Mermaid (diagrams), with the packages they use. Almost all are MIT; every licence is in `web/LICENCES.txt`.

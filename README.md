@@ -48,7 +48,7 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 
 ## What it does
 
-Peek started as a quick way to look at an HTML page without starting a big browser. It is about 3 MB, because it
+Peek started as a quick way to look at an HTML page without starting a big browser. It is under 6 MB, because it
 draws only its own window and uses WebView2, the Chromium engine that Windows 11 already has.
 
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
@@ -70,7 +70,10 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
   and a check that shows whether a bad connection is your PC, router or provider. It measures only while it is open.
-- **PDF, pictures, sound, video and text** open in a tab. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
+- **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
+  diagrams), pictures you can crop and draw on, a video player with chapters, subtitles and previews, a music player that
+  moves with the beat, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
+- **PDFs** open in a tab too, and web pages on your PC get an Edit button. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
 
@@ -150,6 +153,8 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | F7, F8, F9 | stay on top, phone size, hide the bar |
 | F11, F12 | full screen, developer tools |
 | Ctrl+Shift+Del, Ctrl+, | accounts, settings |
+| Ctrl+E, Ctrl+S | edit the open file, save it |
+| Space, ←, → | play or pause, back or forward 5 seconds, turn a page |
 
 ## When something fails
 
@@ -171,7 +176,7 @@ program running as you could reach them.
 ## What it keeps, and what it contacts
 
 Your tabs, recent pages, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
-nothing to its maker. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
+nothing to its maker. Unsaved writing, and where you stopped in a book or a video, are kept there too. A Markdown file can load pictures from the web, as it does on GitHub. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
 public DNS which provider you use, only while you have it open. Your speed is rated on your PC, from a table inside Peek. On its own it contacts the Chrome Web Store, for the shield's engine and for extension updates every
 two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
 [privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
