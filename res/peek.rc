@@ -1,6 +1,13 @@
 #include <winver.h>
 #include "../src/app/version.h"
 1 ICON "peek.ico"
+30 ICON "files/web.ico"
+31 ICON "files/pdf.ico"
+32 ICON "files/picture.ico"
+33 ICON "files/video.ico"
+34 ICON "files/sound.ico"
+35 ICON "files/text.ico"
+36 ICON "files/data.ico"
 1 24 "peek.manifest"
 10 RCDATA "pages/extensions.html"
 11 RCDATA "pages/downloads.html"
@@ -30,8 +37,8 @@ BEGIN
       VALUE "ProductName", "Peek"
       VALUE "CompanyName", "Niccc2007"
       VALUE "OriginalFilename", "peek.exe"
-      VALUE "FileVersion", "0.10.8"
-      VALUE "ProductVersion", "0.10.8"
+      VALUE "FileVersion", "0.10.9"
+      VALUE "ProductVersion", "0.10.9"
     END
   END
   BLOCK "VarFileInfo"

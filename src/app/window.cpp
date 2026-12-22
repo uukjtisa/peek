@@ -1,4 +1,5 @@
 #include "app/window.h"
+#include "app/file_types.h"
 #include "app/version.h"
 #include "browser/address.h"
 #include "common/log.h"
@@ -805,12 +806,7 @@ RECT Window::onScreen(RECT b) const {
 // Lists Peek with Windows, then opens Settings. Windows only lets the person make the final choice.
 void Window::setDefault() {
     askThen(L"Open files with Peek?", L"Windows Settings opens next. There you choose Peek for .html, .pdf, pictures or any type listed. You can switch each one back there any time.", L"Continue", [this] {
-        wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH); std::wstring cmd = L"\"" + std::wstring(exe) + L"\" \"%1\"", icon = std::wstring(exe) + L",0";
-        auto set = [](const std::wstring& k, const wchar_t* n, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, k.c_str(), n, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2)); };
-        set(L"Software\\Classes\\PeekHTML", nullptr, L"Web page"); set(L"Software\\Classes\\PeekHTML\\DefaultIcon", nullptr, icon); set(L"Software\\Classes\\PeekHTML\\shell\\open\\command", nullptr, cmd);
-        std::wstring cap = L"Software\\Peek\\Capabilities"; set(cap, L"ApplicationName", L"Peek"); set(cap, L"ApplicationDescription", L"A small browser for pages and mockups"); set(cap, L"ApplicationIcon", icon);
-        for (auto e : { L".html", L".htm", L".xhtml", L".mhtml", L".pdf", L".svg", L".png", L".jpg", L".jpeg", L".gif", L".webp", L".avif", L".webm", L".mp4", L".mp3", L".txt", L".json", L".xml" }) set(cap + L"\\FileAssociations", e, L"PeekHTML"); for (auto e : { L"http", L"https" }) set(cap + L"\\URLAssociations", e, L"PeekHTML");
-        set(L"Software\\RegisteredApplications", L"Peek", cap); SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+        registerFileTypes();
         ShellExecuteW(h_, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); });
 }
 

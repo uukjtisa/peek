@@ -1,6 +1,7 @@
 #include "app/shared.h"
 #include "app/window.h"
 #include "app/thumbs.h"
+#include "app/file_types.h"
 #include <functional>
 #include <thread>
 #include "ui/theme.h"
@@ -68,6 +69,9 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
     front->start(true); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
+    // Each kind of file has its own icon since 0.10.9. Windows leaves types chosen before that on the web page icon, so say so once.
+    if (refreshFileTypes() && store.number[L"iconsaid"] != 1) if (auto old = oldIconTypes(); !old.empty()) { store.number[L"iconsaid"] = 1; store.saveNumbers(); std::wstring list; for (auto& e : old) list += (list.empty() ? L"" : L", ") + e; last->after(5000, [this, list] {
+        if (last) card(last->hwnd(), L"Files have their own icons now", L"Windows asks you to choose Peek once more for " + list + L". Until then they show the web page icon.", { L"Open Settings", L"Later" }, [this](int i) { closeCard(); if (i == 0) ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); }, true); }); }
     if (logEndedBadly()) failed("last-run", L"Peek stopped unexpectedly last time", L"Your tabs are back. The log of that run may show why.", L"no goodbye in the run before this one");
     return true;
 }

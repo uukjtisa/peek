@@ -1,0 +1,32 @@
+#include "app/file_types.h"
+#include "common/text.h"
+#include <windows.h>
+#include <shlobj.h>
+
+namespace {
+struct Kind { const wchar_t* id; const wchar_t* name; int icon; const wchar_t* types; };
+// PeekHTML came first and once stood for everything, so it keeps its name.
+const Kind kKinds[] = { { L"PeekHTML", L"Web page", 30, L".html .htm .xhtml .mhtml" }, { L"PeekPDF", L"PDF", 31, L".pdf" }, { L"PeekPicture", L"Picture", 32, L".png .jpg .jpeg .jfif .gif .webp .avif .svg" },
+    { L"PeekVideo", L"Video", 33, L".mp4 .webm" }, { L"PeekSound", L"Sound", 34, L".mp3" }, { L"PeekText", L"Text", 35, L".txt" }, { L"PeekData", L"Data", 36, L".json .xml" } };
+const std::wstring kClasses = L"Software\\Classes\\", kCap = L"Software\\Peek\\Capabilities";
+void set(const std::wstring& k, const wchar_t* n, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, k.c_str(), n, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2)); }
+std::wstring get(const std::wstring& k, const wchar_t* n) { wchar_t b[1024]; DWORD z = sizeof b; return RegGetValueW(HKEY_CURRENT_USER, k.c_str(), n, RRF_RT_REG_SZ, nullptr, b, &z) ? L"" : b; }
+std::wstring self() { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); return e; }
+std::wstring command() { return L"\"" + self() + L"\" \"%1\""; }
+}
+void registerFileTypes() {
+    auto exe = self(); for (auto& k : kKinds) {
+        auto at = kClasses + k.id; set(at, nullptr, k.name); set(at + L"\\DefaultIcon", nullptr, exe + L",-" + std::to_wstring(k.icon)); set(at + L"\\shell\\open\\command", nullptr, command());
+        for (auto& e : split(k.types, L' ')) set(kCap + L"\\FileAssociations", e.c_str(), k.id); }
+    set(kCap, L"ApplicationName", L"Peek"); set(kCap, L"ApplicationDescription", L"A small browser for pages and mockups"); set(kCap, L"ApplicationIcon", exe + L",0"); for (auto e : { L"http", L"https" }) set(kCap + L"\\URLAssociations", e, L"PeekHTML");
+    set(L"Software\\RegisteredApplications", L"Peek", kCap); SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+}
+bool refreshFileTypes() {
+    if (lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) != lower(command())) return false;
+    if (get(kClasses + L"PeekPDF\\DefaultIcon", nullptr) != self() + L",-31") registerFileTypes(); return true;
+}
+std::vector<std::wstring> oldIconTypes() {
+    std::vector<std::wstring> o; for (auto& k : kKinds) if (k.id != kKinds[0].id) for (auto& e : split(k.types, L' ')) {
+        auto at = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + e; if (get(at + L"\\UserChoice", L"ProgId") == L"PeekHTML") o.push_back(e); }
+    return o;
+}
