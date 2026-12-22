@@ -10,6 +10,7 @@ struct Tab {
     int id = ++count; static inline int count = 0;   // for the log
     ULONGLONG turn = 0; static inline ULONGLONG turns = 0;   // the order tabs were looked at, for closing one
     ULONGLONG twinAt = 0; std::weak_ptr<Tab> twin;   // it just opened a page of its own site in a new tab: see the click trap in wire()
+    bool again = false;   // only here to fetch a file once more
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
@@ -83,6 +84,7 @@ public:
     void blockerReady(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
     void focusPage(); void closeTab(int i);
+    void ensureView(const TabPtr& t);
 private:
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
     HWND h_ = nullptr; Bar bar_; std::vector<TabPtr> tabs_; int cur_ = 0;
@@ -96,7 +98,7 @@ private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT on(UINT, WPARAM, LPARAM);
         void select(int i, bool focus = true); void closeAll(bool sure = false); void moveOn(int step); void reopen();
-    void ensureView(const TabPtr& t); void viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c); void wire(const TabPtr& t); void showView(const TabPtr& t, bool on);
+     void viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c); void wire(const TabPtr& t); void showView(const TabPtr& t, bool on);
     void sleepTabs(); void letGo(const TabPtr& t); void wake(const TabPtr& t); bool jump(const TabPtr& t, bool back); static RECT aside(RECT r) { OffsetRect(&r, -20000, 0); return r; } void dropView(const TabPtr& t); void layout(); RECT pageRect() const; void later();
     void press(Part p, int i); void mute(const TabPtr& t, bool on); bool key(UINT vk); void moreMenu(); void tabMenu(); void tabActions(int i, POINT at); void groupsMenu(); void askDeleteGroup(int id); void groupActions(int id, POINT at); void newGroup(const TabPtr& t, POINT at); void joinGroup(const TabPtr& t, int id); void leaveGroup(const TabPtr& t); void foldGroup(int id, bool on); void closeGroup(int id); void moveGroup(int id, float left); void moveGroupTo(int id, int at); void groupToWindow(int id); void goHome(const TabPtr& t); int barPlace(int ext) const; void runExtension(int ext); void extensionList(); void restFocus(); void moveTo(const TabPtr& t, Window* w); int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile(); void openPath(const std::wstring& path, bool reveal);
     void setPin(bool on); void setHidden(bool on); void setFull(bool on); void reveal(bool on); void pollEdge();

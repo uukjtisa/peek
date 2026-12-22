@@ -50,7 +50,8 @@ struct Shared {
     void updateAsked(const std::wstring& what); void homeAsked(Tab* from, const std::wstring& what, const std::wstring& id); void addToHome(const std::wstring& title, const std::wstring& url);
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring
-    std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news); void keptBy(const std::wstring& news);
+    std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from
+    void keptBy(const std::wstring& news);
     void tellPages(const Tab* only = nullptr);
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
     void extensionSays(const std::wstring& news);                // "tab?u=..." or "behind?u=...", see Extensions::bridge

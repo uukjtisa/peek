@@ -89,7 +89,7 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
     auto w = widths(n, active, room, pinned, shape, least);
     auto small = [&](int i) { return (i < pinned && i != active) || folded(shape, i); };
     if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = folded(shape, i) ? 0 : kPinned; if (active >= 0 && active < n) k[active] = held.active; for (int i = 0; i < n; i++) if (i != active && !small(i) && loud(shape, i)) k[i] = std::max(k[i], kSoundMin); if (total(k) <= room + .5f) w = k; }
-    float all = shape.list ? kAll : 0; room -= all; bool over = n > 0 && total(w) > room + .5f;
+    float all = shape.list ? kAll : 0; room -= all; const bool partly = shape.shown > 0 && shape.shown < n; bool over = n > 0 && total(w) > room + .5f - (partly ? kSpare : 0);
     if (over) { room -= kAll - all; all = kAll; 
         // The open tab comes with its group's name. When both don't fit, the name becomes a dot.
         float beside = 0; if (active >= 0 && active < n) for (auto& c : shape.chips) if (!c.folded && active >= c.first && active < c.first + c.count) { if (room - c.w - kGap < std::min(kActiveShare, shape.active)) c.w = std::min(c.w, kDot); beside = c.w + kGap; }
@@ -111,8 +111,9 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
         auto cost = [&](int i, int j) { return ends[j] - starts[i] + name(i); };
         a = std::clamp(from < 0 ? shape.start : from, 0, n - 1); if (folded(shape, a)) a = shape.chips[of[a]].first;
         if (from < 0 && active >= 0 && active < n) { a = std::min(a, active); while (a < active && cost(a, active) > room + .5f) a++; }
-        b = a + 1; if (from < 0 && active >= a && active < n) b = active + 1; while (b < n && cost(a, b) <= room + .5f) b++;
-        while (a > 0 && cost(a - 1, b - 1) <= room + .5f) a--; if (folded(shape, a)) a = shape.chips[of[a]].first;
+        b = a + 1; if (from < 0 && active >= a && active < n) b = active + 1; auto fits = [&](int i, int j) { return cost(i, j) <= room + .5f - (partly && j - i + 1 > shape.shown ? kSpare : 0); }; while (b < n && fits(a, b)) b++;
+        while (a > 0 && fits(a - 1, b - 1)) a--; if (folded(shape, a)) a = shape.chips[of[a]].first;
+        if (partly && a == 0 && b == n) { Shape loose = given; loose.shown = 0; return arrange(width, n, active, ext, from, held, pinned, loose); }   // everything fits after all
         extra = name(a); if (extra + ends[b - 1] - starts[a] > room + .5f) extra = 0;
         if (active >= a && active < b) { float more = std::clamp(room - extra - (ends[b - 1] - starts[a]), 0.f, std::max(0.f, shape.active - w[active])); l.tabs[active].w += more; for (int i = active; i < n; i++) { ends[i] += more; if (i > active) { l.tabs[i].x += more; starts[i] += more; } } for (auto& c : chips) if (c.x > l.tabs[active].x) c.x += more; }
     }

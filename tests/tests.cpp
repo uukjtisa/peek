@@ -152,6 +152,9 @@ int main() {
     // a tab that plays keeps room for its icon, mute and close, however many tabs there are
     for (float w = 576; w < 1700; w += 37) for (int n : { 3, 8, 15, 25 }) { bar::Shape s; s.active = 170; s.loud = { 1, 2 }; auto q = bar::arrange(w, n, 0, 2, -1, {}, 0, s); CHECK(q.tabs[1].w >= bar::kSoundMin - .1f && q.tabs[2].w >= bar::kSoundMin - .1f && q.close.x + q.close.w <= w + .5f && q.strip.x + q.strip.w <= q.add.x + .5f && q.fits(0));
         if (q.last == n && q.first == 0) CHECK(q.tabs[n - 1].x + q.tabs[n - 1].w <= q.strip.x + q.strip.w + .5f); }
+    // a hand wobbling at the edge of fitting: tabs don't come and go, asking again changes nothing, and the open tab always shows
+    { int before = 0, now = 0; for (int n : { 4, 6, 9 }) for (float at = 600; at < 1300; at += 11) for (int mode = 0; mode < 2; mode++) { bar::Shape s; s.active = 170; s.chips = { { 1, 2, 90, false } }; int f = -1, l = -1; for (int step = 0; step < 24; step++) { if (!mode) s.shown = 0; auto q = bar::arrange(at + (step * 5 % 9 - 4), n, n - 1, 3, -1, {}, 0, s); CHECK(q.fits(n - 1)); if (step > 2 && (q.first != f || q.last != l)) (mode ? now : before)++; f = q.first; l = q.last; s.start = f; s.shown = l - f; auto r = bar::arrange(at + (step * 5 % 9 - 4), n, n - 1, 3, f, {}, 0, s); CHECK(r.first == f && r.last == l && r.fits(n - 1)); } }
+      CHECK(before > 100 && now * 5 < before); }
     // bar layout
     auto l = bar::arrange(1120, 4, 0, 0, -1); CHECK(l.last == 4 && l.all.w == 0 && l.tabs.size() == 4 && l.tabs[0].w > l.tabs[1].w); CHECK(l.close.x + l.close.w == 1120); CHECK(l.drag.w >= bar::kDragMin);
     l = bar::arrange(1120, 1, 0, 0, -1); CHECK(l.tabs[0].w == bar::kActive);

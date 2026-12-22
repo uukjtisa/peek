@@ -1,5 +1,8 @@
 #include "app/shared.h"
 #include "app/window.h"
+#include "app/thumbs.h"
+#include <functional>
+#include <thread>
 #include "ui/theme.h"
 #include "app/version.h"
 #include "browser/address.h"
@@ -173,6 +176,7 @@ void Shared::downloadAsked(const std::wstring& what) {
     if (what == L"ask" || what == L"folder") { n[L"dlask"] = what == L"ask"; store.saveNumbers(); }
     else if (what == L"ext-own" || what == L"ext-ask") { n[L"dlextask"] = what == L"ext-ask"; store.saveNumbers(); ext.askFirst(what == L"ext-ask");
         if (last) last->after(2000, [this] { for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"chrome-extension://") && t->url.find(kBlocker) == std::wstring::npos) t->view->Navigate(t->url.c_str()); }); }   // their open pages belonged to the copy that was just replaced
+    else if (what == L"pics" || what == L"nopics") { n[L"dlnopics"] = what == L"nopics"; store.saveNumbers(); } else if (what == L"cards" || what == L"list") { n[L"dlcards"] = what == L"cards"; store.saveNumbers(); }
     else if (what == L"pick") {
         ComPtr<IFileOpenDialog> d; ComPtr<IShellItem> now, got; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return; DWORD o = 0; d->GetOptions(&o); d->SetOptions(o | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Save downloads in");
         if (SUCCEEDED(SHCreateItemFromParsingName(downloadFolder().c_str(), nullptr, IID_PPV_ARGS(&now)))) d->SetFolder(now.Get()); if (FAILED(d->Show(last ? last->hwnd() : nullptr)) || FAILED(d->GetResult(&got))) return;
@@ -182,11 +186,16 @@ void Shared::downloadAsked(const std::wstring& what) {
 // A download an extension started. The engine tells Peek only about those a page starts, so the bridge in each extension does it.
 void Shared::savedBy(const std::wstring& news) {
     auto path = param(news, L"p"), how = param(news, L"s"); if (path.size() < 4 || path.size() > 1000 || path[1] != L':') return; int state = how == L"complete" ? 1 : how == L"in_progress" ? 0 : 2; auto& all = store.downloads;
-    auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); if (k == all.end()) k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, state })); else if ((*k)->state != 1 || state == 1) (*k)->state = state; else return;
-    if (last && last->count()) (*k)->cameFrom(L"page", last->current()->url); (*k)->cameFrom(L"link", param(news, L"r")); (*k)->cameFrom(L"file", param(news, L"u")); (*k)->cameFrom(L"file", param(news, L"f"));
+    auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); if (k == all.end()) k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, state, {}, time(nullptr) })); else if ((*k)->state != 1 || state == 1) (*k)->state = state; else return;
+    // Never the tab in front: an extension may write its file long after its page was left. RedDot says where it started (keptBy).
+    (*k)->cameFrom(L"link", param(news, L"r")); (*k)->cameFrom(L"file", param(news, L"u")); (*k)->cameFrom(L"file", param(news, L"f"));
     if (state) store.saveDownloads(); tellPages();
 }
 // RedDot's own record of a file it saved: the page it came from, and files it wrote straight into a folder picked in its settings, which are never browser downloads.
+// Gets a file again from the address it came from. A tab behind the others opens it, so the site sees the logins it saw the first time.
+void Shared::fetchAgain(const std::wstring& path) {
+    for (auto& d : store.downloads) if (d->path == path && last) for (auto& f : d->from) if (f.kind == L"file") { againUrl = f.url; againFrom = d->from; auto t = last->addTab(f.url, path.substr(path.find_last_of(L'\\') + 1), false); t->again = true; last->ensureView(t); last->say(L"Downloading it again\u2026"); return; }
+}
 void Shared::keptBy(const std::wstring& news) {
     auto path = param(news, L"p"), link = param(news, L"l"); bool folder = param(news, L"d") == L"1"; std::replace(path.begin(), path.end(), L'/', L'\\'); if (path.size() < 2 || path.size() > 1000 || path.find(L"..\\") != std::wstring::npos) return; for (wchar_t c : path) if (c < 32) return;
     auto& all = store.downloads; auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); bool whole = path[1] == L':';
@@ -196,22 +205,37 @@ void Shared::keptBy(const std::wstring& news) {
             auto exists = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }; std::vector<std::wstring> roots = { downloadFolder() }; size_t cut = path.find(L'\\'); auto label = lower(path.substr(0, cut)), rest = cut == std::wstring::npos ? path : path.substr(cut + 1);
             for (auto* id : { &FOLDERID_Downloads, &FOLDERID_Desktop, &FOLDERID_Videos, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Documents, &FOLDERID_Profile }) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &p))) roots.push_back(p); CoTaskMemFree(p); }
             for (auto& r : roots) { if (exists(r + L"\\" + path)) { path = r + L"\\" + path; break; } if (lower(r.substr(r.find_last_of(L'\\') + 1)) == label && exists(r + L"\\" + rest)) { path = r + L"\\" + rest; break; } } }
-        k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3 })); }
+        k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3, {}, time(nullptr) })); }
     (*k)->cameFrom(L"video", link); store.saveDownloads(); tellPages();
+}
+// Size, and when: written down since 0.10.8, for older ones the file's own time.
+static std::wstring facts(const Saved& d) {
+    WIN32_FILE_ATTRIBUTE_DATA f; unsigned long long size = 0; long long at = d.at;
+    if (d.state != 0 && GetFileAttributesExW(d.path.c_str(), GetFileExInfoStandard, &f)) { size = (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow; if (!at) at = (long long)((((unsigned long long)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime) - 116444736000000000ull) / 10000000); }
+    return L",\"size\":" + std::to_wstring(size) + L",\"at\":" + std::to_wstring(at);
 }
 void Shared::tellPages(const Tab* only) {
     std::wstring j = L"{\"extensions\":["; bool first = true; auto yes = [](bool b) { return b ? L"true" : L"false"; };
     for (auto& e : ext.all()) { j += first ? L"{" : L",{"; first = false; j += L"\"id\":" + jsonQuote(e.id) + L",\"name\":" + jsonQuote(e.name) + L",\"version\":" + jsonQuote(e.version) + L",\"about\":" + jsonQuote(e.about) + L",\"access\":" + jsonQuote(e.access) + L",\"folder\":" + jsonQuote(e.folder) + L",\"on\":" + yes(e.enabled) + L",\"missing\":" + yes(e.missing) + L",\"store\":" + yes(ext.fromStore(e)) + L",\"icon\":" + yes(e.icon != nullptr) + L",\"options\":" + yes(!e.options.empty()) + L"}"; }
     j += L"],\"downloads\":["; first = true;
-    for (auto& d : store.downloads) { const wchar_t* s = d->state == 0 ? L"running" : d->state == 2 ? L"stopped" : d->state == 3 ? L"kept" : GetFileAttributesW(d->path.c_str()) == INVALID_FILE_ATTRIBUTES ? L"gone" : L"done"; j += first ? L"{" : L",{"; first = false; j += L"\"path\":" + jsonQuote(d->path) + L",\"state\":\"" + s + L"\",\"shows\":" + yes(canShow(d->path)) + L",\"from\":["; for (size_t i = 0; i < d->from.size(); i++) j += (i ? L",[" : L"[") + jsonQuote(d->from[i].kind) + L"," + jsonQuote(d->from[i].url) + L"]"; j += L"]}"; }
-    j += L"],\"dl\":{\"ask\":" + std::wstring(yes(store.number[L"dlask"] == 1)) + L",\"ext\":" + yes(store.number[L"dlextask"] == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L"}}";
+    for (auto& d : store.downloads) { const wchar_t* s = d->state == 0 ? L"running" : d->state == 2 ? L"stopped" : d->state == 3 ? L"kept" : GetFileAttributesW(d->path.c_str()) == INVALID_FILE_ATTRIBUTES ? L"gone" : L"done"; j += first ? L"{" : L",{"; first = false; j += L"\"path\":" + jsonQuote(d->path) + L",\"state\":\"" + s + L"\",\"shows\":" + yes(canShow(d->path)) + facts(*d) + L",\"from\":["; for (size_t i = 0; i < d->from.size(); i++) j += (i ? L",[" : L"[") + jsonQuote(d->from[i].kind) + L"," + jsonQuote(d->from[i].url) + L"]"; j += L"]}"; }
+    ULARGE_INTEGER free{}, all{}; std::wstring room = GetDiskFreeSpaceExW(downloadFolder().c_str(), &free, &all, nullptr) ? L",\"free\":" + std::to_wstring(free.QuadPart) + L",\"all\":" + std::to_wstring(all.QuadPart) : L"";
+    j += L"],\"dl\":{\"ask\":" + std::wstring(yes(store.number[L"dlask"] == 1)) + L",\"ext\":" + yes(store.number[L"dlextask"] == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"pics\":" + yes(store.number[L"dlnopics"] != 1) + L",\"cards\":" + yes(store.number[L"dlcards"] == 1) + room + L"}}";
     for (auto& w : windows) w->tellPages(j, only);
 }
 void Shared::serve(ICoreWebView2WebResourceRequestedEventArgs* a) {
     ComPtr<ICoreWebView2WebResourceRequest> r; CoText u; a->get_Request(&r); r->get_Uri(&u); std::wstring url = u.str().substr(0, u.str().find_first_of(L"?#")), type = L"text/html; charset=utf-8"; int id = 0; std::string body;
     if (url == L"peek://extensions/") id = 10; else if (url == L"peek://downloads/") id = 11; else if (url == L"peek://log/") id = 13; else if (url == L"peek://monitoring/") id = 14; else if (url == L"peek://home/") id = 15; else if (url == L"peek://about/") id = 17; else if (url == L"peek://accounts/") id = 19; else if (url == L"peek://shield/") id = 20; else if (url == L"peek://settings/") id = 21; else if (url == L"peek://about/Fraunces.ttf") { id = 18; type = L"font/ttf"; }
-    else if (url == L"peek://home/icon") { wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)); if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) body = icons.png(toUrl(d)); type = L"image/png"; } else if (url == L"peek://extensions/page.css" || url == L"peek://downloads/page.css" || url == L"peek://log/page.css") { id = 12; type = L"text/css"; } else if (url == L"peek://extensions/nav.js" || url == L"peek://downloads/nav.js" || url == L"peek://log/nav.js") { id = 24; type = L"text/javascript; charset=utf-8"; }
+    else if (url == L"peek://home/icon" || url == L"peek://downloads/icon") { wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)); if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) body = icons.png(toUrl(d)); type = L"image/png"; } else if (url == L"peek://extensions/page.css" || url == L"peek://downloads/page.css" || url == L"peek://log/page.css") { id = 12; type = L"text/css"; } else if (url == L"peek://extensions/nav.js" || url == L"peek://downloads/nav.js" || url == L"peek://log/nav.js") { id = 24; type = L"text/javascript; charset=utf-8"; }
     else if (startsWith(url, L"peek://extensions/icon/")) { int i = ext.find(url.substr(23)); if (i >= 0) readFile(ext.all()[i].iconFile, body); type = L"image/png"; }
+    if (url == L"peek://downloads/pic" || url == L"peek://downloads/long") {   // a file on the list, looked at on another thread
+        wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)), path; if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) for (auto& k : store.downloads) if (k->path == d && k->state == 1) path = d;
+        ComPtr<ICoreWebView2Deferral> wait; if (!path.empty() && SUCCEEDED(a->GetDeferral(&wait))) {
+            struct Held { ComPtr<ICoreWebView2WebResourceRequestedEventArgs> a; ComPtr<ICoreWebView2Deferral> wait; }; auto* held = new Held{ a, wait }; bool pic = url.back() == L'c';
+            std::thread([this, held, path, pic, to = hub] { auto k = lookAtFile(path, pic); auto* go = new std::function<void()>([this, held, k = std::move(k)] {
+                ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)k.png.data(), (UINT)k.png.size())); ComPtr<ICoreWebView2WebResourceResponse> out; std::wstring head = L"Content-Type: image/png\r\nCache-Control: no-store\r\nX-Seconds: " + std::to_wstring(k.seconds);
+                if (engine.environment() && SUCCEEDED(engine.environment()->CreateWebResourceResponse(k.png.empty() ? nullptr : s.Get(), 200, L"OK", head.c_str(), &out))) held->a->put_Response(out.Get()); held->wait->Complete(); delete held; });
+                if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach(); return; } }
     if (id) if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA)) body.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f));
     if (id == 17) { size_t at = body.find("/*version*/'0'"); if (at != std::string::npos) body.replace(at, 14, "'" + toUtf8(PEEK_VERSION) + "'"); }
     if (id == 15) {   // the home screen carries its data, so its first picture is already right

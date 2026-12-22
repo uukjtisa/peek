@@ -70,7 +70,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
   and a check that shows whether a bad connection is your PC, router or provider. It measures only while it is open.
-- **PDF, pictures, sound, video and text** open in a tab. Downloads are listed at `peek://downloads`.
+- **PDF, pictures, sound, video and text** open in a tab. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
 

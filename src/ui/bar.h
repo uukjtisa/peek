@@ -58,7 +58,7 @@ public:
 private:
     HWND hwnd_ = nullptr, edit_ = nullptr, tip_ = nullptr; HFONT font_ = nullptr; HBRUSH tabBrush_ = nullptr;
     BarModel m_; bar::Layout l_; Part hot_ = Part::None, down_ = Part::None; int hotI_ = 0, downI_ = 0, flash_ = -1; float turn_ = 0; bool tracking_ = false;
-    bool list_ = false; int dragged_ = -1; float dragLeft_ = 0; struct Spot { const void* id; float x, w; }; std::vector<Spot> shown_; int near_ = 0;   // where each piece is drawn while it slides: tabs, group names, and the two buttons after them
+    bool list_ = false; int dragged_ = -1; float dragLeft_ = 0; struct Spot { const void* id; float x, w; }; std::vector<Spot> shown_; int near_ = 0; int shownNow_ = 0;   // where each piece is drawn while it slides: tabs, group names, and the two buttons after them
     std::vector<Spot> spots() const; Spot drawn(const void* id, float x, float w) const; void slide(); float shownLeft(int i) const; float chipLeft(int g) const; float chipWidth(const BarGroup& g) const; bar::Shape shape() const;
     int heldGroup_ = 0; float inGroup_ = 0; POINT groupAt_{}; bool groupMoves_ = false; std::vector<float> rowWidths() const; std::vector<bar::Chip> chipsNow() const;
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it

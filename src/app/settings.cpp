@@ -8,7 +8,7 @@
 #include <algorithm>
 #include <commdlg.h>
 
-static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"saver", L"noupdate" };   // what a backup holds, besides the home screen and the shield
+static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate" };   // what a backup holds, besides the home screen and the shield
 static int engineOf(const std::wstring& data) { std::string s; Json j; return readFile(data + L"\\home.json", s) && Json::parse(s, j) ? (int)j[L"S"][L"eng"].number : 0; }
 std::wstring Shared::settingsJson() const {
     auto n = [&](const wchar_t* k) { auto i = store.number.find(k); return i == store.number.end() ? 0 : i->second; }; auto yes = [](bool b) { return b ? L"true" : L"false"; };

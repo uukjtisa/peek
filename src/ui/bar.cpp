@@ -51,6 +51,7 @@ POINT Bar::below(Part p, int i, bool rightEdge) const {
 void Bar::relayout(bool keep) {
     RECT r; GetClientRect(hwnd_, &r); if (l_.tabs.size() == m_.tabs.size() && dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first;
     if (carries) l_ = bar::floating(r.right / scaleOf(hwnd_)); else l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : near_, held_, (int)std::count_if(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.pinned; }), shape());
+    if (!carries && !edit_) shownNow_ = l_.last - l_.first;
     placeEdit(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 float Bar::chipWidth(const BarGroup& g) const {
@@ -59,7 +60,7 @@ float Bar::chipWidth(const BarGroup& g) const {
 }
 // The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
 bar::Shape Bar::shape() const {
-    bar::Shape s; s.start = near_; s.list = list_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
+    bar::Shape s; s.start = near_; s.list = list_; s.shown = shownNow_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
     if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
     return s;
 }
@@ -79,10 +80,11 @@ void Bar::remember() { if (l_.tabs.empty()) return; auto now = spots(); for (aut
 float Bar::chipLeft(int g) const { auto& c = m_.groups[g]; auto& k = l_.chips[g]; if (dragged_ >= 0 && !c.folded && c.first < (int)l_.tabs.size() && c.first != dragged_ && l_.fits(c.first)) return shownLeft(c.first) - k.w - bar::kGap; return drawn((const void*)(INT_PTR)c.id, k.x, k.w).x; }
 void Bar::set(BarModel m) {
     if (m.tabs.size() > m_.tabs.size()) held_ = {};
-    bool same = m.active == m_.active && m.tabs.size() == m_.tabs.size(); if (dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first; l_.tabs.clear(); m_ = std::move(m);
+    bool same = m.active == m_.active && m.tabs.size() == m_.tabs.size(); const bool inView = l_.fits(m_.active);   // only scrolling the row by hand may leave the open tab out
+    if (dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first; l_.tabs.clear(); m_ = std::move(m);
     bool busy = std::any_of(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.loading; });
     if (busy) SetTimer(hwnd_, 1, 33, nullptr); else KillTimer(hwnd_, 1);
-    relayout(!same);
+    relayout(!same || inView);
 }
 void Bar::flash(int i) { flash_ = i; SetTimer(hwnd_, 2, 900, nullptr); InvalidateRect(hwnd_, nullptr, FALSE); }
 void Bar::hoverMaximise(bool on) { if (on) hover(Part::Maximise, 0); else if (hot_ == Part::Maximise) hover(Part::None, 0); }

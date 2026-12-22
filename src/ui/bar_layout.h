@@ -8,7 +8,7 @@ constexpr float kActive = 380, kActiveMin = 150, kTab = 136, kTabMin = 34, kDrag
 constexpr float kCloseMin = 58, kCloseHover = 40;   // a close button always shows, or only under the mouse. It never takes more than half a tab
 constexpr float kSoundMin = 82;   // a tab that plays never gets thinner: its icon, a mute button and a close button
 // A narrow window: Forward and the pin go into the menu, and the open tab gets their room.
-constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
+constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300, kSpare = 18;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
 struct Span { float x = 0, w = 0; bool has(float p) const { return p >= x && p < x + w; } };
 struct Layout {
     Span back, forward, reload, strip, all, add, drag, pin, more, minimise, maximise, close;
@@ -21,10 +21,10 @@ struct Layout {
 struct Held { float active = 0, tab = 0; };   // widths to keep while the mouse is closing tabs; 0 = none
 // A tab group: its first tab, how many, how wide its name is. Folded, only the name shows.
 struct Chip { int first = 0, count = 0; float w = 0; bool folded = false; };
-struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; };   // `active`: what the open tab's text needs
+struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; int shown = 0; };   // `active`: what the open tab's text needs
 // How many extension buttons fit: the list and the shield always, others while the tabs keep a fair share.
 int extensionRoom(float width);
-// `from`: the first tab to show; -1 keeps the open tab in view and otherwise stays near `shape.start`. `shape.list`: the list is open, so its button stays. `shape.edit`: an address is being typed. `loud`: tabs that play sound.
+// `from`: the first tab to show; -1 keeps the open tab in view and otherwise stays near `shape.start`. `shape.list`: the list is open, so its button stays. `shape.edit`: an address is being typed. `loud`: tabs that play sound. `shown`: how many tabs show now; one more needs kSpare of extra room, so a hand resizing at the edge doesn't make tabs come and go.
 Layout arrange(float width, int tabs, int active, int extensions, int from, Held held = {}, int pinned = 0, const Shape& shape = {});
 Layout floating(float width);   // a floating player: its name, which moves the window, back to its tab (in `add`), and close
 // Where a held tab lands: its place among the others, and the group it joins (an index into `chips`, -1 for none).
