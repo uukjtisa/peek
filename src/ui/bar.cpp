@@ -35,7 +35,7 @@ Part Bar::hit(POINT pt, int* index) const {
     if (l_.strip.has(x)) {
         for (int i = 0; i < (int)l_.chips.size(); i++) if (l_.chips[i].has(x)) { *index = i; return Part::Group; }
         for (int i = l_.first; i < l_.last && i < (int)l_.tabs.size(); i++) if (l_.tabs[i].has(x)) {
-            *index = i; auto& t = l_.tabs[i]; if (i < (int)m_.tabs.size() && m_.tabs[i].sound && !(i == m_.active && edit_) && x >= t.x + soundLeft(i) && x < t.x + soundLeft(i) + 21) return Part::Sound;
+            *index = i; auto& t = l_.tabs[i]; if (i < (int)m_.tabs.size() && m_.tabs[i].sound && soundButton(i) && !(i == m_.active && edit_) && x >= t.x + soundLeft(i) && x < t.x + soundLeft(i) + 21) return Part::Sound;
             return closable(i) && x >= t.x + closeLeft(i) - 1 && x < t.x + t.w - 2 ? Part::CloseTab : Part::Tab;
         }
         return Part::Drag;
@@ -159,9 +159,8 @@ void Bar::paint() {
         if (!carries) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
         for (auto& g : m_.groups) if (!g.folded && i >= g.first && i < g.first + g.count) c.box(s.x + 5, bar::kHeight - 6, s.w - 10, 2, groupColor(g.color), 1);
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
-        bool heard = b.sound && !(a && edit_), beside = heard && soundLeft(i) > 6;
-        if (heard && !beside) { }   // the speaker sits here instead, drawn below
-        else if (b.loading) c.spinner(x, y + 6, 16, turn_);
+        bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);
+        if (b.loading) c.spinner(x, y + 6, 16, turn_);
         else if (b.icon) c.picture(b.icon, x, y + 6, 16, o);
         else if (b.url.empty()) c.icon(0xE710, x, y + 6, 16, 16, t.dim, 10);
         else { std::wstring n = b.title.empty() ? b.address : b.title; c.box(x, y + 6, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
@@ -171,7 +170,8 @@ void Bar::paint() {
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
             c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
-        if (heard) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
+        if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
+        if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
         if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, t.line, 3); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? t.text : t.dim, 9); }
         if ((a && edit_) || flash_ == i) c.ring(s.x, y, s.w, bar::kButtonH, t.accent);
         c.unclip();

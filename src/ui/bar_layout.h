@@ -5,8 +5,8 @@
 namespace bar {
 constexpr float kHeight = 36, kButton = 32, kButtonH = 28, kCaption = 44, kGap = 3, kAll = 48, kLine = 33;
 constexpr float kActive = 380, kActiveMin = 150, kTab = 136, kTabMin = 34, kDragMin = 40, kPinned = 36, kActiveShare = 200;   // the open tab gives way down to this so the others keep a close button
-constexpr float kCloseMin = 58, kCloseHover = 36;   // a close button always shows, or only under the mouse
-constexpr float kSoundMin = 84;   // room for a speaker beside the close button; narrower, it takes the icon's place
+constexpr float kCloseMin = 58, kCloseHover = 40;   // a close button always shows, or only under the mouse. It never takes more than half a tab
+constexpr float kSoundMin = 84;   // room for a mute button beside the close button; narrower, the speaker is only a mark on the icon
 // A narrow window: Forward and the pin go into the menu, and the open tab gets their room.
 constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
 struct Span { float x = 0, w = 0; bool has(float p) const { return p >= x && p < x + w; } };

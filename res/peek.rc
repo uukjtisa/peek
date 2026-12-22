@@ -30,8 +30,8 @@ BEGIN
       VALUE "ProductName", "Peek"
       VALUE "CompanyName", "Niccc2007"
       VALUE "OriginalFilename", "peek.exe"
-      VALUE "FileVersion", "0.10.5"
-      VALUE "ProductVersion", "0.10.5"
+      VALUE "FileVersion", "0.10.6"
+      VALUE "ProductVersion", "0.10.6"
     END
   END
   BLOCK "VarFileInfo"

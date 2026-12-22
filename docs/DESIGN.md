@@ -16,8 +16,8 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 
 ## Added after the mock
 - Right of the tabs: extensions kept in the bar, the extension list, the ad blocker's shield (accent when blocking, grey when the site is allowed), stay on top, the menu. Phone size is only in the menu (F8).
-- Close button: on every tab of 58 or wider, and under the mouse from 36. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
-- Speaker: left of the close button, or in place of the page icon on tabs narrower than 84. Grey when muted.
+- Close button: on every tab of 58 or wider, and under the mouse from 40. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
+- Speaker: a mute button left of the close button. On tabs narrower than 84 it is only a small mark on the page icon, so a click opens the tab. Grey when muted.
 - The failure card: 360 wide, in the window's lower right corner, a red edge, up to three buttons with the main one first. It stays until closed and never takes the keyboard.
 - Pinned tabs come first, 36 wide with only an icon, and full width while open.
 - A menu choice that doesn't apply right now is shown faint, not hidden, so the others keep their place.
