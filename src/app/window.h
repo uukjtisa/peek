@@ -9,8 +9,10 @@ struct Tab {
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
     std::wstring url, title; Picture icon;
     ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> view;
-    bool loading = false, creating = false, suspended = false, loud = false, muted = false; ULONGLONG seen = 0;
+    bool loading = false, creating = false, suspended = false, loud = false, muted = false, pinned = false; ULONGLONG seen = 0;
     std::vector<std::function<void()>> onView;
+    // What is left of a tab that was let go: a picture, where it was scrolled to, and its back/forward list.
+    std::vector<BYTE> ghost; Picture shown; double scroll = 0; std::vector<std::wstring> past, future; bool waking = false, leaving = false;
 };
 using TabPtr = std::shared_ptr<Tab>;
 
@@ -33,6 +35,7 @@ public:
     void release(const TabPtr& t);
     void adopt(const TabPtr& t, int at);
     void reorder(int from, int to);
+    int slotFor(const TabPtr& t, int want) const;          // pinned tabs stay together on the left
     void settle();                                         // after a drag: focus the page, save
     void closeEmpty();
     bool overBar(POINT screen, float margin) const;
@@ -65,12 +68,12 @@ private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT on(UINT, WPARAM, LPARAM);
     TabPtr current() const { return tabs_[cur_]; }
-    void select(int i, bool focus = true); void closeTab(int i); void closeAll(); void moveOn(int step);
+    void select(int i, bool focus = true); void closeTab(int i); void closeAll(); void moveOn(int step); void reopen();
     void navigate(const TabPtr& t, const std::wstring& url);
     void ensureView(const TabPtr& t); void viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c); void wire(const TabPtr& t); void showView(const TabPtr& t, bool on);
-    void sleepTabs(); void dropView(const TabPtr& t);
+    void sleepTabs(); void letGo(const TabPtr& t); void wake(const TabPtr& t); bool jump(const TabPtr& t, bool back); static RECT aside(RECT r) { OffsetRect(&r, -20000, 0); return r; } void dropView(const TabPtr& t); void after(UINT ms, std::function<void()> f);
     void layout(); RECT pageRect() const; void later();
-    void press(Part p, int i); void mute(const TabPtr& t, bool on); bool key(UINT vk); void moreMenu(); void tabMenu(); void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile(); void openPath(const std::wstring& path, bool reveal);
+    void press(Part p, int i); void mute(const TabPtr& t, bool on); bool key(UINT vk); void moreMenu(); void tabMenu(); void tabActions(int i, POINT at); void pin(const TabPtr& t, bool on); void closeWhere(const TabPtr& keep, const std::function<bool(int)>& which); void moveTo(const TabPtr& t, Window* w); int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile(); void openPath(const std::wstring& path, bool reveal);
     void setPin(bool on); void setHidden(bool on); void setFull(bool on); void reveal(bool on); void pollEdge();
     void forgetLogins(); void setDefault(); void addFolder(); std::vector<int> barExtensions() const; void newWindow();
     void paint(); int recentAt(POINT p) const; float top() const; bool blank() const { return tabs_.empty() || current()->url.empty(); }

@@ -42,6 +42,7 @@ int main() {
     IS(originOf(L"HTTPS://u@Ex.com:8/a?b"), L"https://ex.com:8"); IS(originOf(L"chrome-extension://abc/x"), L""); IS(originOf(L"file:///D:/a"), L"");
     IS(toUrl(L"chrome://extensions"), L"peek://extensions/"); IS(toUrl(L"peek://downloads"), L"peek://downloads/"); IS(shortAddress(L"peek://extensions/"), L"peek://extensions"); IS(toUrl(L"peek-extension://abc/p.html"), L"chrome-extension://abc/p.html"); IS(shortAddress(L"chrome-extension://abc/p.html"), L"peek-extension://abc/p.html"); IS(peekName(L"https://a.b"), L"https://a.b");
     CHECK(canShow(L"C:\\a.b\\x.PDF")); CHECK(canShow(L"y.webp")); CHECK(!canShow(L"C:\\a.pdf\\setup")); CHECK(!canShow(L"z.exe")); CHECK(!canShow(L"z.csv")); CHECK(!canShow(L"z.htm.scr")); CHECK(!canShow(L""));
+    CHECK(isLocalSite(L"http://127.0.0.1:8912/")); CHECK(isLocalSite(L"https://localhost/x")); CHECK(!isLocalSite(L"file:///C:/x.html")); CHECK(!isLocalSite(L"http://127.0.0.1.evil.com/"));
     // command line
     auto c = parseCommandLine({ L"--phone", L"plain.html", L"github.com" }, dir); CHECK(c.phone && c.open.size() == 2 && c.error.empty());
     CHECK(!parseCommandLine({ L"--nope" }, dir).error.empty()); CHECK(!parseCommandLine({ L"--add-extension" }, dir).error.empty());
@@ -65,6 +66,9 @@ int main() {
     // closing with the mouse: widths hold, so the next close button lands where the last one was
     { auto a = bar::arrange(1120, 9, 8, 0, -1); bar::Held k{ a.tabs[8].w, a.tabs[0].w }; auto b = bar::arrange(1120, 8, 7, 0, -1, k); CHECK(b.tabs[2].x == a.tabs[2].x && b.tabs[2].w == a.tabs[2].w); CHECK(bar::arrange(1120, 8, 7, 0, -1).tabs[2].w > b.tabs[2].w);
       auto d = bar::arrange(560, 9, 8, 0, -1, k); CHECK(d.close.x + d.close.w <= 560.5f); CHECK(a.tabs[0].w >= bar::kCloseMin - .1f); CHECK(bar::arrange(1120, 12, 0, 2, -1).tabs[5].w >= bar::kCloseHover - 2); }   // held widths that no longer fit are dropped
+    // pinned tabs: icon-sized unless open, and they leave room for the rest
+    { auto a = bar::arrange(1120, 8, 5, 0, -1, {}, 3); CHECK(a.tabs[0].w == bar::kPinned && a.tabs[2].w == bar::kPinned && a.tabs[3].w > bar::kCloseMin); auto b = bar::arrange(1120, 8, 1, 0, -1, {}, 3); CHECK(b.tabs[1].w > 150 && b.tabs[0].w == bar::kPinned);
+      for (float w : { 500.f, 700.f, 1500.f }) for (int k = 0; k < 6; k++) { auto q = bar::arrange(w, 6, k, 2, -1, { 200, 60 }, 6 - k); CHECK(q.close.x + q.close.w <= w + .5f && q.drag.w >= bar::kDragMin - .5f); } }
     // dragging: a tab passes a neighbour once it covers half of it, and holding still never flips it back
     { std::vector<float> w{ 380, 136, 136, 136 }; CHECK(bar::slot(w, 0, 0) == 0); CHECK(bar::slot(w, 0, 60) == 0); CHECK(bar::slot(w, 0, 80) == 1); CHECK(bar::slot(w, 0, 900) == 3); CHECK(bar::slot(w, 0, -50) == 0); CHECK(bar::slot({ 380 }, -1, 500) == 1); CHECK(bar::slot({}, -1, 5) == 0);
       std::vector<float> after{ 136, 380, 136, 136 }; for (float x = -20; x < 700; x += 7) { int a = bar::slot(w, 0, x), b = bar::slot(after, 1, x); if (a != b) { CHECK(!"slot depends on where the tab already is"); break; } } }

@@ -59,6 +59,13 @@ Picture loadPicture(const std::vector<BYTE>& b, UINT size) {
     if (!s || FAILED(wic()->CreateDecoderFromStream(s.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &d))) return nullptr;
     return decode(d.Get(), size);
 }
+Picture loadImage(const std::vector<BYTE>& b) {
+    if (b.empty() || !wic()) return nullptr;
+    ComPtr<IStream> s; s.Attach(SHCreateMemStream(b.data(), (UINT)b.size())); ComPtr<IWICBitmapDecoder> d; UINT w = 0, h = 0; ComPtr<IWICBitmapFrameDecode> f;
+    if (!s || FAILED(wic()->CreateDecoderFromStream(s.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &d)) || FAILED(d->GetFrame(0, &f)) || FAILED(f->GetSize(&w, &h))) return nullptr;
+    ComPtr<IWICFormatConverter> c; Picture out; if (FAILED(wic()->CreateFormatConverter(&c)) || FAILED(c->Initialize(f.Get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return nullptr;
+    wic()->CreateBitmapFromSource(c.Get(), WICBitmapCacheOnLoad, &out); return out;
+}
 Picture loadPicture(const std::wstring& file, UINT size) {
     ComPtr<IWICBitmapDecoder> d;
     if (!wic() || FAILED(wic()->CreateDecoderFromFilename(file.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &d))) return nullptr;
@@ -102,6 +109,10 @@ void Canvas::icon(wchar_t g, float x, float y, float w, float h, const D2D1_COLO
 void Canvas::picture(const Picture& p, float x, float y, float size, float o) {
     ComPtr<ID2D1Bitmap> b;
     if (on_ && p && SUCCEEDED(rt()->CreateBitmapFromWicBitmap(p.Get(), nullptr, &b))) rt()->DrawBitmap(b.Get(), D2D1::RectF(x, y, x + size, y + size), o);
+}
+void Canvas::image(const Picture& p, float x, float y) {
+    ComPtr<ID2D1Bitmap> b; UINT w = 0, h = 0; if (!on_ || !p || FAILED(p->GetSize(&w, &h)) || FAILED(rt()->CreateBitmapFromWicBitmap(p.Get(), nullptr, &b))) return;
+    float s = scaleOf(hwnd_); rt()->DrawBitmap(b.Get(), D2D1::RectF(x, y, x + w / s, y + h / s));
 }
 void Canvas::spinner(float x, float y, float size, float turn) {
     if (!on_) return;

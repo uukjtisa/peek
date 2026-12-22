@@ -17,7 +17,7 @@ int closedTag = 0; ULONGLONG closedAt = 0;
 float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
 int rowAt(float y) {
     y += menu.scroll - kPad;
-    for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 ? i : -1; y -= k; }
+    for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 && !menu.rows[i].off ? i : -1; y -= k; }
     return -1;
 }
 void choose(int i) {
@@ -41,7 +41,7 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)menu.rows.size();
         if (step) for (int k = 0, i = menu.hot; k < n; k++) {
             i = i < 0 && step < 0 ? n - 1 : (i + step + n) % n;
-            if (menu.rows[i].id > 0) {
+            if (menu.rows[i].id > 0 && !menu.rows[i].off) {
                 menu.hot = i; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
                 RECT r; GetClientRect(h, &r); float view = r.bottom / s - 2 * kPad;
                 menu.scroll = std::clamp(menu.scroll, (std::max)(0.f, y + kRow - view), (std::max)(0.f, y)); break;
@@ -52,7 +52,7 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_PAINT: {
         Canvas c(h); auto& t = theme(); c.clear(t.pop); float y = kPad - menu.scroll;
         for (int i = 0; i < (int)menu.rows.size(); i++) {
-            auto& r = menu.rows[i]; float k = rowH(r), o = r.dim ? .55f : 1;
+            auto& r = menu.rows[i]; float k = rowH(r), o = r.off ? .38f : r.dim ? .55f : 1;
             if (r.id == 0) c.line(kPad, y + 4.5f, c.width() - kPad, y + 4.5f, t.line);
             else if (r.id < 0) c.text(r.text, 14, y, c.width() - 28, k, t.dim);
             else {
@@ -60,7 +60,7 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 float x = 14;
                 if (r.picture) { c.picture(r.picture, x, y + 8, 16, o); x += 26; }
                 else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
-                else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.on ? t.accent : t.text); x += 26; }
+                else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
                 float rw = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right), c.width() * .4f) + 1;
                 c.text(r.text, x, y, c.width() - x - 14 - (rw ? rw + 12 : 0), k, t.text, {}, o);
                 if (rw) c.text(r.right, c.width() - 14 - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);

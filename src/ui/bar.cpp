@@ -48,7 +48,7 @@ POINT Bar::below(Part p, int i, bool rightEdge) const {
 }
 void Bar::relayout(bool keep) {
     RECT r; GetClientRect(hwnd_, &r);
-    l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : l_.scroll, held_);
+    l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : l_.scroll, held_, (int)std::count_if(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.pinned; }));
     placeEdit(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 void Bar::set(BarModel m) {
@@ -68,7 +68,7 @@ int Bar::slotFor(POINT p, float in, int dragged) const {
 }
 void Bar::hold() {
     if (held_.tab > 0 || m_.active >= (int)l_.tabs.size()) return;
-    held_.active = l_.tabs[m_.active].w; for (int i = 0; i < (int)l_.tabs.size(); i++) if (i != m_.active) { held_.tab = l_.tabs[i].w; break; }
+    held_.active = l_.tabs[m_.active].w; for (int i = 0; i < (int)l_.tabs.size(); i++) if (i != m_.active && !m_.tabs[i].pinned) { held_.tab = l_.tabs[i].w; break; }
 }
 void Bar::letGo() {
     if (held_.tab <= 0) return;
@@ -127,7 +127,7 @@ void Bar::paint() {
         if (s.x + s.w < l_.strip.x || s.x > l_.strip.x + l_.strip.w) continue;
         if (i == dragged_) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
         if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
-        bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
+        bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundLeft(i) > 6;
         if (heard && !beside) { }   // the speaker sits here instead, drawn below
         else if (b.loading) c.spinner(x, y + 6, 16, turn_);
@@ -218,7 +218,7 @@ LRESULT Bar::on(UINT m, WPARAM w, LPARAM l) {
     case WM_CAPTURECHANGED: if (dragLost) dragLost((HWND)l); return 0;
     case WM_LBUTTONUP: { if (GetCapture() == h && dragDrop) { ClientToScreen(h, &p); dragDrop(p); return 0; } Part k = hit(p, &i), d = down_; down_ = Part::None; if (k == d && i == downI_ && k != Part::None && press) { if (k == Part::CloseTab) hold(); press(k, i); } return 0; }
     case WM_MBUTTONUP: if (hit(p, &i) == Part::Tab || hit(p, &i) == Part::CloseTab) if (closeTab) { hold(); closeTab(i); } return 0;
-    case WM_RBUTTONUP: if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
+    case WM_RBUTTONUP: if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
     case WM_MOUSEWHEEL: l_.scroll = std::clamp(l_.scroll - GET_WHEEL_DELTA_WPARAM(w) * .8f, 0.f, l_.scrollMax); relayout(false); return 0;
     case WM_TIMER: if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;

@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 struct Saved { std::wstring path; int state = 0; };   // a download: 0 running, 1 done, 2 stopped
-struct Page { std::wstring url, title; };
+struct Page { std::wstring url, title; bool pinned = false; };
 struct SavedWindow { std::vector<Page> tabs; int active = 0, x = 0, y = 0, w = 0, h = 0; bool max = false; };
 struct Store {
     std::wstring folder; std::vector<Page> recent; std::vector<std::shared_ptr<Saved>> downloads;   // newest first

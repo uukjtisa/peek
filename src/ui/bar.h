@@ -5,7 +5,7 @@
 #include <functional>
 
 enum class Part { None, Drag, Back, Forward, Reload, Tab, CloseTab, Sound, AllTabs, Add, Extension, Phone, Pin, More, Minimise, Maximise, Close };
-struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ Picture icon; };
+struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false; Picture icon; };
 struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; };   // a glyph replaces the picture
 struct BarModel {
     std::vector<BarTab> tabs; int active = 0; std::vector<BarExtension> extensions;
@@ -20,6 +20,7 @@ public:
     std::function<void()> dragCancel;                 // Esc
     std::function<void(int)> closeTab;                // middle click
     std::function<void(int)> extensionMenu;           // right click
+    std::function<void(int, POINT)> tabMenu;          // right click on a tab; screen point
     std::function<void(const std::wstring&)> go;      // Enter in the address
     std::function<bool(UINT vk)> key;                 // shortcuts while the address has focus
     std::function<void()> left;                       // editing ended
@@ -49,7 +50,7 @@ private:
     int dragged_ = -1; float dragLeft_ = 0; std::vector<std::pair<const void*, float>> shown_;   // where each tab is drawn while they slide
     void slide(); float shownLeft(int i) const;
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it
-    bool closable(int i) const { return l_.tabs[i].w >= bar::kCloseHover || i == m_.active; }
+    bool closable(int i) const { return i == m_.active || (l_.tabs[i].w >= bar::kCloseHover && !(i < (int)m_.tabs.size() && m_.tabs[i].pinned)); }
     float soundLeft(int i) const { auto& t = l_.tabs[i]; return i == m_.active || t.w >= bar::kSoundMin ? closeLeft(i) - 22 : 6; }
     float closeLeft(int i) const { auto& t = l_.tabs[i]; return t.w - (i == m_.active || t.w >= bar::kCloseMin ? 25 : 20); }
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);

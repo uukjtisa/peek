@@ -11,6 +11,7 @@
 using Picture = Microsoft::WRL::ComPtr<IWICBitmap>;
 Picture loadPicture(const std::vector<BYTE>& bytes, UINT size = 32);
 Picture loadPicture(const std::wstring& file, UINT size = 32);
+Picture loadImage(const std::vector<BYTE>& bytes);     // at its own size
 float scaleOf(HWND h);
 
 enum class Align { Left, Center, Right };
@@ -29,6 +30,7 @@ public:
     void text(const std::wstring& s, float x, float y, float w, float h, const D2D1_COLOR_F& c, TextStyle st = {}, float opacity = 1);
     void icon(wchar_t glyph, float x, float y, float w, float h, const D2D1_COLOR_F& c, float size = 14);
     void picture(const Picture& p, float x, float y, float size, float opacity = 1);
+    void image(const Picture& p, float x, float y);      // pixel for pixel
     void spinner(float x, float y, float size, float turn);
     void clip(float x, float y, float w, float h);
     void unclip();

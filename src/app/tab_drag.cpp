@@ -58,7 +58,7 @@ void TabDrag::move(POINT p) {
         } else { follow(p); return; }
     }
     if (!holder_->overBar(p, kLeave)) { tearOff(p); return; }
-    int now = holder_->indexOf(tab_.get()), want = holder_->bar().slotFor(p, inTab_, now); if (want != now) holder_->reorder(now, want);
+    int now = holder_->indexOf(tab_.get()), want = holder_->slotFor(tab_, holder_->bar().slotFor(p, inTab_, now)); if (want != now) holder_->reorder(now, want);
     holder_->bar().drag(want, holder_->bar().tabLeft(p, inTab_));
 }
 void TabDrag::drop(POINT p) {

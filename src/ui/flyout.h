@@ -7,7 +7,7 @@ struct Row {
     int id = 0;                 // 0 = separator, -1 = heading
     wchar_t icon = 0;
     std::wstring text, right;
-    bool on = false, dim = false, current = false;
+    bool on = false, dim = false, current = false, off = false;   // off: shown, but can't be picked now
     Picture picture;
     wchar_t letter = 0;         // drawn on a coloured square when there is no picture
     std::wstring colorKey;

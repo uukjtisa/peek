@@ -10,6 +10,7 @@ std::wstring shortAddress(const std::wstring& url);
 // True when two addresses are the same page, so opening it again brings it forward.
 bool samePage(const std::wstring& a, const std::wstring& b);
 // Plain http to anything but this PC.
+bool isLocalSite(const std::wstring& url);   // served by this PC
 bool notSecure(const std::wstring& url);
 // "https://host:port" for web pages, "" for everything else.
 std::wstring originOf(const std::wstring& url);

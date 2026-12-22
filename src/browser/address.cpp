@@ -149,6 +149,7 @@ bool samePage(const std::wstring& a, const std::wstring& b) {
     };
     return key(a) == key(b);
 }
+bool isLocalSite(const std::wstring& url) { return isLoopback(hostOf(url)); }
 bool notSecure(const std::wstring& url) { return startsWith(lower(url), L"http://") && !isLoopback(hostOf(url)); }
 std::wstring storeId(const std::wstring& url) {
     std::wstring h = hostOf(url);

@@ -1,2 +1,2 @@
 #pragma once
-enum MenuTag { kMoreMenu = 1, kTabMenu, kExtensionsMenu, kShieldMenu };
+enum MenuTag { kMoreMenu = 1, kTabMenu, kExtensionsMenu, kShieldMenu, kTabActions };

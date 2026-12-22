@@ -18,5 +18,7 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Extension buttons sit left of the phone button. The ad blocker's shield is first: accent when blocking, grey when the site is allowed.
 - Close button: on every tab of 58 or wider, and under the mouse from 36. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
 - Speaker: left of the close button, or in place of the page icon on tabs narrower than 84. Grey when muted.
+- Pinned tabs come first, 36 wide with only an icon, and full width while open.
+- A menu choice that doesn't apply right now is shown faint, not hidden, so the others keep their place.
 - A dragged tab follows the mouse and is drawn on top; the others ease into place.
 - Peek's own pages (`res/pages`) share `page.css`, which repeats the theme's colours. Cards have 8 corners, controls 4.

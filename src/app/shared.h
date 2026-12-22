@@ -18,7 +18,7 @@ struct Shared {
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr;   // last: the one used most recently
     std::vector<Page> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; int downloads = 0;
-    ULONGLONG sleepMs = 5 * 60 * 1000, dropMs = 30 * 60 * 1000;
+    ULONGLONG sleepMs = 5 * 60 * 1000, dropMs = 10 * 60 * 1000;
 
     bool begin(const std::wstring& cls, const std::wstring& data, const std::vector<std::wstring>& open, bool phone, const std::wstring& extension);
     bool translate(MSG& m);

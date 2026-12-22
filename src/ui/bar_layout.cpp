@@ -3,8 +3,8 @@
 
 namespace bar {
 // Shrinks like CSS flexbox: in proportion to the starting width, never below the minimum.
-static std::vector<float> widths(int n, int active, float room) {
-    std::vector<float> w(n); std::vector<bool> fixed(n, false);
+static std::vector<float> widths(int n, int active, float room, int pinned) {
+    std::vector<float> w(n); std::vector<bool> fixed(n, false); for (int i = 0; i < pinned && i < n; i++) if (i != active) { w[i] = kPinned; fixed[i] = true; }
     auto want = [&](int i) { return i == active ? kActive : kTab; };
     auto least = [&](int i) { return i == active ? kActiveMin : kTabMin; };
     room -= kGap * std::max(0, n - 1);
@@ -25,7 +25,7 @@ int slot(const std::vector<float>& w, int dragged, float left) {
     for (int i = 0; i < (int)w.size(); i++) { if (i == dragged) continue; if (x + w[i] / 2 < left) at++; x += w[i] + kGap; }
     return at;
 }
-Layout arrange(float width, int n, int active, int ext, float scroll, Held held) {
+Layout arrange(float width, int n, int active, int ext, float scroll, Held held, int pinned) {
     Layout l; float x = 4;
     auto put = [&](Span& s, float w) { s = { x, w }; x += w; };
     put(l.back, kButton); put(l.forward, kButton); put(l.reload, kButton); x += 4;
@@ -34,13 +34,15 @@ Layout arrange(float width, int n, int active, int ext, float scroll, Held held)
     int shown = std::max(0, std::min(ext, (int)((width - x - fixedMid - fixedRight - kActiveMin - kButton) / kButton)));
     float room = width - x - fixedMid - fixedRight - shown * kButton;
     auto total = [&](const std::vector<float>& w) { float t = kGap * std::max(0, n - 1); for (float v : w) t += v; return t; };
-    auto w = widths(n, active, room);
-    if (held.tab > 0) { std::vector<float> k(n, held.tab); if (active >= 0 && active < n) k[active] = held.active; if (total(k) <= room + .5f) w = k; }
+    auto w = widths(n, active, room, pinned);
+    auto small = [&](int i) { return i < pinned && i != active; };
+    if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = kPinned; if (active >= 0 && active < n) k[active] = held.active; if (total(k) <= room + .5f) w = k; }
     float all = 0;
-    if (total(w) > room + .5f) { l.overflow = true; all = 44; room -= all; w = widths(n, active, room); if (active >= 0 && active < n) w[active] = std::clamp(room, 0.f, w[active]); }
+    if (total(w) > room + .5f) { l.overflow = true; all = 44; room -= all; w = widths(n, active, room, pinned); if (active >= 0 && active < n) w[active] = std::clamp(room, 0.f, w[active]); }
     if (held.tab <= 0 && n > 1 && active >= 0 && active < n && w[active] > kActiveShare) {
-        float other = w[active ? 0 : 1], spare = w[active] - kActiveShare, wish = (kCloseMin - other) * (n - 1);
-        if (wish > 0) { float take = std::min(spare, wish); for (int i = 0; i < n; i++) if (i != active) w[i] += take / (n - 1); w[active] -= take; }
+        int others = 0; float other = 0; for (int i = 0; i < n; i++) if (i != active && !small(i)) { others++; other = w[i]; }
+        float spare = w[active] - kActiveShare, wish = (kCloseMin - other) * others;
+        if (others && wish > 0) { float take = std::min(spare, wish); for (int i = 0; i < n; i++) if (i != active && !small(i)) w[i] += take / others; w[active] -= take; }
     }
     float sum = total(w);
     l.strip = { x, std::max(0.f, std::min(sum, room)) };
