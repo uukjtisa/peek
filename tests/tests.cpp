@@ -1,7 +1,15 @@
+#include "net/standards.h"
+#include "shield/rules.h"
+#include "app/store.h"
+#include "vault/accounts.h"
+#include "vault/crypto.h"
+#include "vault/sync.h"
+#include "net/release.h"
 #include "app/command_line.h"
 #include "browser/address.h"
 #include "browser/crx.h"
 #include "common/log.h"
+#include "net/verdict.h"
 #include "common/text.h"
 #include "ui/bar_layout.h"
 #include <windows.h>
@@ -49,6 +57,82 @@ int main() {
     IS(logUrl(L"https://a.b/reset/9f8a7b6c5d4e3f2a1b0c9d8e/go"), L"<https://a.b/reset/~/go>"); IS(logUrl(L"data:text/html,secret"), L"<data:>"); IS(logUrl(L"https://a.b"), L"<https://a.b>"); CHECK(logUrl(L"javascript:alert('pw')").find(L"pw") == std::wstring::npos);
     IS(logMask(L"go <https://bank.com/me> then <https://x.org/> and <https://bank.com/you>\n<file:///C:/Users/bob/cv.pdf> <http://127.0.0.1:80/a> <peek://log/>"), L"go <https://site-1> then <https://site-2> and <https://site-1>\n<file-1.pdf> <http://127.0.0.1:80> <peek://log/>"); IS(logMask(L"a < b > c"), L"a < b > c");
     { std::wstring d = dir + L"\\Logs"; logStart(d); note("test", L"one\ntwo " + logUrl(L"https://a.b/?q=hidden")); auto kept = logRead(logName()); CHECK(kept.find("one two <https://a.b/>") != std::string::npos && kept.find("hidden") == std::string::npos); CHECK(logRead(L"..\\busy.txt").empty()); logGoodbye(); logDeleteOld(); CHECK(logRuns().size() == 1); }
+    // where a connection breaks
+    { auto p = [](int back, double ms) { return Pings{ 10, back, ms, true }; }; PathReading ok{ true, p(10, 2), p(10, 9), p(10, 15), 8 };
+      CHECK(judgePath(ok).kind == L"good"); auto r = ok; r.adapter = false; CHECK(judgePath(r).title.find(L"isn't connected") != std::wstring::npos);
+      r = ok; r.router = p(0, 0); r.isp = {}; CHECK(judgePath(r).kind == L"good" && judgePath(r).router == L"quiet");          // a router that ignores pings is not a fault
+      r = ok; r.isp = p(5, 9); CHECK(judgePath(r).kind == L"good" && judgePath(r).isp == L"quiet"); r = ok; r.dnsMs = -1; CHECK(judgePath(r).kind == L"bad" && judgePath(r).title.find(L"names") != std::wstring::npos);
+      r = ok; r.router = p(6, 80); r.internet = p(5, 90); CHECK(judgePath(r).title.find(L"router") != std::wstring::npos); r = ok; r.internet = p(0, 0); CHECK(judgePath(r).title.find(L"ISP") != std::wstring::npos); r = ok; r.router = p(0, 0); r.isp = {}; r.internet = p(0, 0); CHECK(judgePath(r).title.find(L"past this PC") != std::wstring::npos); }
+    CHECK(middle({ 3, 1, 2 }) == 2 && middle({ 4, 1, 2, 3 }) == 2.5 && middle({}) == 0);
+    { std::vector<double> v(40, 1250000.0); for (int i = 0; i < 6; i++) v[i] = 1000; auto r = judgeSpeed(v, 100); CHECK(r.mbps > 99 && r.mbps < 101 && r.spread < .01); for (size_t i = 0; i < v.size(); i += 2) v[i] = 100000; CHECK(judgeSpeed(v, 100).spread > .5); CHECK(judgeSpeed({}, 100).mbps == 0); }
+    CHECK(dnsQuestion(0x1234, "a.bc") == std::string("\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x01" "a\x02" "bc\x00\x00\x01\x00\x01", 22)); CHECK(dnsQuestion(1, "a..b").empty());
+    // the open tab fits its text; tab groups
+    { bar::Shape s; s.active = 170; auto a = bar::arrange(1120, 3, 0, 0, -1, {}, 0, s); CHECK(a.tabs[0].w == 170 && a.tabs[1].w == bar::kTab); a = bar::arrange(1120, 7, 0, 0, -1, {}, 0, s); CHECK(a.tabs[0].w == 170 && a.tabs[1].w < bar::kTab && a.tabs[1].w > bar::kCloseMin); }
+    { bar::Shape s; s.chips = { { 1, 2, 60, false }, { 4, 3, 50, true } }; auto a = bar::arrange(1600, 8, 0, 0, -1, {}, 0, s); CHECK(a.chips.size() == 2 && a.tabs[1].x == a.chips[0].x + 60 + bar::kGap); CHECK(a.tabs[4].w == 0 && a.tabs[6].w == 0 && a.tabs[7].x == a.chips[1].x + 50 + bar::kGap);
+      for (float w = 574; w < 2400; w += 53) for (int n = 7; n < 30; n += 4) { auto q = bar::arrange(w, n, 0, 2, -1, {}, 0, s); CHECK(q.close.x + q.close.w <= w + .5f && q.drag.w >= (w < bar::kTight ? bar::kDragTight : bar::kDragMin) - .5f && q.tabs[0].x >= q.strip.x - .5f); } }
+    { std::vector<float> w(6, 100.f); std::vector<bar::Chip> g = { { 1, 3, 60, false } };   // a, [name] b c d, e, f
+      auto is = [&](int d, float x, int was, int at, int group) { auto r = bar::dropTab(w, g, d, x, was); return r.at == at && r.group == group; };
+      CHECK(is(0, 0, -1, 0, -1)); CHECK(is(5, 230, -1, 2, 0));               // f into the middle joins
+      CHECK(is(5, 440, -1, 4, 0)); CHECK(is(5, 470, -1, 4, -1));            // over the last member joins, just past it doesn't
+      CHECK(is(3, 372, 0, 3, 0)); CHECK(is(3, 400, 0, 3, -1)); CHECK(is(3, 424, 0, 4, -1));              // the last member pulled right leaves
+      CHECK(is(1, 98, 0, 1, 0)); CHECK(bar::dropTab(w, g, 1, 60, 0).group == -1);   // the first one pulled left of the name leaves
+      g = { { 1, 3, 60, true } }; auto r = bar::dropTab({ 100, 0, 0, 0, 100, 100 }, g, 5, 150, -1); CHECK(r.group == -1 && (r.at == 1 || r.at == 4));   // never into a folded group
+      g = { { 1, 1, 60, false } }; CHECK(bar::dropTab(w, g, 1, 170, 0).group == 0); CHECK(bar::dropTab(w, g, 1, 400, 0).group == -1); }
+    { std::vector<float> w(6, 100.f); std::vector<bar::Chip> g = { { 0, 2, 60, false }, { 3, 2, 60, false } };   // [A] a b, c, [B] d e, f
+      CHECK(bar::dropGroup(w, g, 0, 0) == 0); CHECK(bar::dropGroup(w, g, 0, 70) == 1); CHECK(bar::dropGroup(w, g, 0, 200) == 1); CHECK(bar::dropGroup(w, g, 0, 260) == 3); CHECK(bar::dropGroup(w, g, 0, 900) == 4); CHECK(bar::dropGroup(w, g, 1, 0) == 0); CHECK(bar::dropGroup(w, g, 1, 150) == 2); }
+    // the developer tools' welcome page
+    { std::string s = R"({"a":1,"devtools":{"preferences":{"closeable-tabs":"{\"security\":true,\"welcome\":true}","panel-selected-tab":"\"welcome\""}},"welcome":true})"; Json j; CHECK(quietDevTools(s) && Json::parse(s, j) && j[L"welcome"].flag);
+      auto& p = j[L"devtools"][L"preferences"]; CHECK(p[L"closeable-tabs"].text == L"{\"security\":true,\"welcome\":false}" && p[L"panel-selected-tab"].text == L"\"elements\""); CHECK(!quietDevTools(s)); }
+    { std::string s = R"({"a":1})"; Json j; CHECK(quietDevTools(s) && Json::parse(s, j) && j[L"a"].number == 1 && !j[L"devtools"][L"preferences"][L"closeable-tabs"].text.empty()); CHECK(!quietDevTools(s)); s = "not json"; CHECK(!quietDevTools(s) && s == "not json"); }
+    { auto f = bar::floating(300); CHECK(f.tabs.size() == 1 && f.tabs[0].w > 200 && !f.tabs[0].has(f.close.x) && f.close.x + f.close.w == 300 && f.add.w == 32 && f.add.x + f.add.w == f.close.x && f.more.w == 0); }
+    CHECK(sameOwner(L"https://a.shop.com/x", L"https://b.shop.com") && sameOwner(L"https://shop.com", L"https://www.shop.com/2") && !sameOwner(L"https://shop.com", L"https://ad.com") && !sameOwner(L"https://a.github.io", L"https://b.github.io") && !sameOwner(L"https://a.co.uk", L"https://b.co.uk"));
+    // only whole tabs show, the open one always, and the row moves as little as it can
+    { bar::Shape s; s.active = 170; s.chips = { { 3, 3, 50, false }, { 6, 2, 60, false }, { 9, 2, 55, true } }; int nr = 0; for (int go = 0; go < 2; go++) for (float w = go ? 560.f : 1500.f; go ? w < 1500 : w > 560; w += go ? 7 : -7) for (int on : { 0, 4, 8, 11 }) {
+        s.start = nr; auto q = bar::arrange(w, 12, on, 3, -1, {}, 0, s); bool whole = q.fits(on); for (int i = q.first; i < q.last; i++) if (q.tabs[i].w > 0 && (q.tabs[i].x < q.strip.x - .6f || q.tabs[i].x + q.tabs[i].w > q.strip.x + q.strip.w + .6f)) whole = false; for (auto& c : q.chips) if (c.w > 0 && (c.x < q.strip.x - .6f || c.x + c.w > q.strip.x + q.strip.w + .6f)) whole = false; CHECK(whole && q.drag.w >= (w < bar::kTight ? bar::kDragTight : bar::kDragMin) - .5f && q.close.x + q.close.w <= w + .5f && (q.last - q.first == 12 || q.all.w > 0)); nr = q.first; }
+      auto q = bar::arrange(620, 12, 4, 3, 2, {}, 0, s); CHECK(q.first <= 2); s.list = true; CHECK(bar::arrange(2400, 12, 4, 3, -1, {}, 0, s).all.w > 0); }
+    // the list of tabs: a b [c d] e (f g folded) h
+    { std::vector<bar::Chip> g = { { 2, 2, 50, false }, { 5, 2, 50, true } }; auto L = bar::listLines(8, g); CHECK(L.size() == 8 && L[2].head && L[3].tab == 2 && L[6].head && L[7].tab == 7); auto at = [&](bar::Line h, float line) { return bar::dropLine(8, g, h, line * bar::kLine); };
+      auto d = at({ 0, -1 }, 2.f); CHECK(d.at == 1 && d.group == 0); d = at({ 0, -1 }, 0); CHECK(d.at == 0 && d.group < 0); d = at({ 7, -1 }, 6.f); CHECK(d.at == 7 && d.group < 0 || d.at == 5); d = at({ 7, -1 }, 0); CHECK(d.at == 0);
+      d = at({ 3, 0 }, 4.f); CHECK(d.at == 3 && d.group == 0); d = at({ 3, 0 }, 4.45f); CHECK(d.group < 0 || d.at == 3); d = at({ 4, -1 }, 7.f); CHECK(d.at == 7 && d.group < 0);
+      d = at({ -1, 0, true }, 0); CHECK(d.at == 0); d = at({ -1, 0, true }, 5); CHECK(d.at == 6); CHECK(bar::stepGroup(8, g, 0, 1) == 3 && bar::stepGroup(8, g, 0, -1) == 1 && bar::stepGroup(8, g, 1, 1) == 6); }
+    // the shield: levels, and the orders that follow from them
+    { ShieldState s = readShield(""); CHECK(s.start == Guard::Strong && levelFor(s, L"http://localhost:8080/x") == Guard::Off && levelFor(s, L"https://www.site.org/a") == Guard::Strong && levelFor(s, L"peek://home/") == Guard::Off);
+      std::wstring by; setLevel(s, L"site.org", Guard::Aggressive); CHECK(levelFor(s, L"https://news.site.org/", &by) == Guard::Aggressive && by == L"site.org"); setLevel(s, L"news.site.org", Guard::Light); CHECK(levelFor(s, L"https://news.site.org/") == Guard::Light && levelFor(s, L"https://www.site.org/") == Guard::Aggressive); CHECK(levelFor(s, L"https://notsite.org/") == Guard::Strong);
+      setLevel(s, L"news.site.org", Guard::Aggressive); CHECK(!s.sites.count(L"news.site.org")); setLevel(s, L"bad host/\"", Guard::Off); CHECK(s.sites.size() == 3);
+      learn(s, { L"trap", L"site.org", L"ad.example", 2, true }); learn(s, { L"trap", L"site.org", L"ad.example", 0, false }); CHECK(s.learned.size() == 1 && learned(s, L"trap", L"site.org") && !learned(s, L"trap", L"other.org") && !learned(s, L"popup", L"site.org")); s.regions = { L"idn-0" }; s.lists = { L"https://lists.example/a.txt" }; s.cookies = true;
+      auto back = readShield(writeShield(s)); CHECK(back.sites == s.sites && back.learned.size() == 1 && back.learned[0].ad == L"ad.example" && back.learned[0].stopped == 2 && back.cookies && !back.social && back.lists == s.lists && back.regions == s.regions);
+      CHECK(engineModes(s) == L"{\"none\":[\"127.0.0.1\",\"localhost\"],\"basic\":[],\"optimal\":[],\"complete\":[\"all-urls\",\"site.org\"]}"); CHECK(engineRulesets(s).find(L"annoyances-cookies") != std::wstring::npos && engineRulesets(s).find(L"annoyances-social") == std::wstring::npos);
+      Radar r; std::string d = "{\"trackers\":{\"track.me\":{\"owner\":{\"name\":\"Me Inc\",\"displayName\":\"Me Ads (Me)\",\"ownedBy\":\"Me Holding\"},\"default\":\"block\"}"; for (int i = 0; i < 120; i++) d += ",\"t" + std::to_string(i) + ".net\":{\"owner\":{\"name\":\"T\"},\"default\":\"ignore\"}"; d += "},\"entities\":{\"Me Holding\":{\"domains\":[\"me.com\",\"track.me\"],\"displayName\":\"Me\"}},\"domains\":{\"me.com\":\"Me Holding\"}}";
+      CHECK(readRadar(d, r) && r.block.size() == 1 && companyOf(r, L"a.b.track.me") == L"Me Ads" && companyOf(r, L"cdn.me.com") == L"Me" && companyOf(r, L"x.y.other.org") == L"other.org" && !readRadar("{}", r));
+      Json j; CHECK(Json::parse(toUtf8(engineRules(s, r)), j) && j.items.size() == 3); auto& c = j.items[1][L"condition"]; CHECK(c[L"initiatorDomains"].items.size() == 1 && c[L"initiatorDomains"].items[0].text == L"site.org" && c[L"excludedInitiatorDomains"].items.size() == 4); CHECK(j.items[2][L"condition"][L"requestDomains"].items[0].text == L"ad.example");
+      ShieldState off; off.sites.clear(); CHECK(engineRules(off, r) == L"[]"); off.start = Guard::Aggressive; CHECK(Json::parse(toUtf8(engineRules(off, r)), j) && j.items.size() == 2 && j.items[0][L"condition"][L"requestDomains"].kind == Json::Null);
+      CHECK(trustedWindow(L"https://accounts.google.com/o/oauth2") && trustedWindow(L"about:blank") && !trustedWindow(L"https://google.com.ads.net/") && !trustedWindow(L"https://dulyhagglermounting.com/1")); }
+    // how a speed compares, from the table Peek ships
+    { std::string d; CHECK(readFile(L"res\\data\\speeds.json", d) || readFile(L"..\\res\\data\\speeds.json", d)); auto ph = standing(d, L"PH", Measure::Down, 114); CHECK(ph.known && ph.checked && std::abs(ph.percent - 50) < 2 && ph.word == L"Average" && ph.middle == 114); CHECK(standing(d, L"", Measure::Down, 129.68).word == L"Average");
+      CHECK(standing(d, L"PH", Measure::Down, 300).word == L"Very fast" && standing(d, L"PH", Measure::Down, 10).word == L"Very slow" && standing(d, L"PH", Measure::Down, 40).word == L"Slow" && standing(d, L"PH", Measure::Down, 200).word == L"Fast"); CHECK(standing(d, L"SG", Measure::Down, 114).word == L"Very slow");
+      CHECK(standing(d, L"PH", Measure::Ping, 3).percent > 90 && standing(d, L"PH", Measure::Ping, 90).word == L"Very slow" && standing(d, L"PH", Measure::Down, 1e6).percent == 99 && !standing(d, L"ZZ", Measure::Down, 50).known && !standing(d, L"PH", Measure::Down, 0).known && !standing("x", L"PH", Measure::Up, 5).known);
+      double was = 0; for (double v = 1; v < 900; v *= 1.2) { double k = standing(d, L"PH", Measure::Up, v).percent; CHECK(k >= was); was = k; } Json j; CHECK(Json::parse(toUtf8(standingsJson(d, L"PH", 114, 97, 8.5)), j) && j[L"here"].items.size() == 3 && j[L"world"].items[0].items[1].number > 40); }
+    // downloads remember where they came from
+    { Saved d{ L"C:\\a b.bin", 1 }; d.cameFrom(L"page", L"https://x.org/p?q=1"); d.cameFrom(L"file", L"https://x.org/p?q=1"); d.cameFrom(L"file", L"blob:https://x.org/1"); d.cameFrom(L"file", L"https://x.org/a\tb"); d.cameFrom(L"file", L"https://cdn.x.org/a.bin"); CHECK(d.from.size() == 2);
+      auto r = savedFrom(savedLine(d)); CHECK(r.path == d.path && r.state == 1 && r.from.size() == 2 && r.from[1].kind == L"file" && r.from[1].url == L"https://cdn.x.org/a.bin"); CHECK(savedFrom(L"C:\\old.bin").from.empty() && savedFrom(L"RedDot\\v.mp4").state == 3); }
+    // cryptography, against published and independent answers
+    { auto h = [](const Bytes& b) { return lower(toWide(hex(b))); }; CHECK(h(sha1("abc")) == L"a9993e364706816aba3e25717850c26c9cd0d89d"); CHECK(h(pbkdf2("password", "salt", 4096)) == L"c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134a");
+      CHECK(h(argon2id("password", "somesalt", 2, 65536, 1)) == L"09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7"); CHECK(h(argon2id("correct horse", "0123456789abcdef0123456789abcdef", 3, 1024, 4)) == L"0e61af3cdf123164a0d3ec630d6a6b1e078288211100a21f814685e3e82de5df"); CHECK(h(argon2id("x", "saltsalt", 1, 64, 2)) == L"9c7dcbd72893b499504e4e9cbc4a6edf8da87ccea3efaa87011747ac55b17ecd");
+      Bytes k; for (int i = 0; i < 32; i++) k += (char)i; CHECK(h(hkdfExpand(k, "enc")) == L"9c5639fac602366b486253191cb7900d7d8e3a1514676b118d5803a11dd97213"); Bytes b; CHECK(unbase64(base64(k), b) && b == k && unbase64(base64(k, true), b) && b == k && base64("a") == "YQ==" && !unbase64("a*b", b));
+      Bytes key = randomBytes(64); std::string p; for (size_t n : { 0, 1, 15, 16, 17, 300 }) { std::string xs(n, 'x'); CHECK(openText(key, lockText(key, xs), p) && p == xs); } auto z = lockText(key, "secret"); z[z.size() - 3] = z[z.size() - 3] == 'A' ? 'B' : 'A'; CHECK(!openText(key, z, p)); CHECK(!openText(key, "2.AAAA|BBBB", p)); }
+    // saved accounts: which site gets which
+    CHECK(sameSite(L"https://github.com/login", L"https://github.com/session")); CHECK(sameSite(L"https://example.com", L"https://accounts.example.com/x")); CHECK(!sameSite(L"https://accounts.example.com", L"https://example.com")); CHECK(!sameSite(L"https://example.com", L"https://notexample.com")); CHECK(!sameSite(L"https://example.com", L"https://example.com.evil.net"));
+    CHECK(!sameSite(L"https://github.io", L"https://evil.github.io")); CHECK(!sameSite(L"https://co.uk", L"https://bank.co.uk")); CHECK(!sameSite(L"", L"")); CHECK(sameSite(L"www.site.org", L"https://site.org/")); CHECK(nameFor(L"bbc.co.uk") == L"Bbc" && nameFor(L"github.com") == L"Github");
+    { std::vector<Account> a; CHECK(readCsv("\xEF\xBB\xBFname,url,username,password,note\r\ngithub.com,https://github.com/login,sam,\"p\"\"w,1\",\"two\nlines\"\r\n,android://x@app/,u,p,\r\n,https://b.org/,bob,Correct-Horse-9,\r\n", a)); CHECK(a.size() == 3 && a[0].name == L"Github" && a[0].pass == L"p\"w,1" && a[0].note == L"two\nlines" && a[1].pass.empty() && a[2].user == L"bob");
+      Vault v; auto r = mergeAccounts(v, a); CHECK(r.added == 2 && r.skipped == 1); a[2].pass = L"new-One-22x"; auto again = a; r = mergeAccounts(v, again); CHECK(r.already == 1 && r.updated == 1 && v.all.size() == 2 && v.all[1].note.find(L"Correct-Horse-9") != std::wstring::npos); Vault w; CHECK(readVault(writeVault(v), w) && w.all.size() == 2 && w.all[0].pass == v.all[0].pass && w.all[0].dirty);
+      std::vector<Account> b; CHECK(readCsv(writeCsv(v), b) && b.size() == 2 && b[0].pass == v.all[0].pass && b[0].note == v.all[0].note); CHECK(!readCsv("a,b,c\n1,2,3\n", b)); CHECK(readCsv("folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp\n,,login,X,,,0,https://x.io,me,pw1,\n,,note,N,secret,,0,,,,\n", b) && b.back().pass == L"pw1"); }
+    CHECK(isWeak(L"short1!") && isWeak(L"Password123") && isWeak(L"aaaaaaaaaaaa") && !isWeak(L"Otter-4417-lake") && !isWeak(L"correcthorsebattery"));
+    // updates
+    CHECK(compareVersions(L"0.8.0", L"v0.8") == 0 && compareVersions(L"0.10.0", L"0.9.9") > 0 && compareVersions(L"0.8.0", L"0.8.1") < 0);
+    { std::string good = R"({"tag_name":"v0.9.0","draft":false,"prerelease":false,"html_url":"https://github.com/uukjtisa/peek/releases/tag/v0.9.0","assets":[{"name":"peek.exe","size":2400000,"digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF","browser_download_url":"https://github.com/uukjtisa/peek/releases/download/v0.9.0/peek.exe"}]})";
+      auto with = [&](std::string a, std::string b) { auto s = good; s.replace(s.find(a), a.size(), b); Release r; return readRelease(s, r); }; Release r; CHECK(readRelease(good, r) && r.version == L"0.9.0" && r.size == 2400000 && r.sha256.substr(58) == L"abcdef");
+      CHECK(!with("\"draft\":false", "\"draft\":true")); CHECK(!with("sha256:", "md5:")); CHECK(!with("https://github.com/uukjtisa/peek/releases/download", "https://evil.example/uukjtisa/peek/releases/download")); CHECK(!with("peek.exe\",\"size", "other.exe\",\"size")); CHECK(!with("v0.9.0", "v0.9.0-beta")); CHECK(!readRelease("{\"message\":\"rate limit\"}", r)); }
+    CHECK(bar::extensionRoom(500) == 2 && bar::extensionRoom(1920) == 10 && bar::extensionRoom(1120) > 5);
     // command line
     auto c = parseCommandLine({ L"--phone", L"plain.html", L"github.com" }, dir); CHECK(c.phone && c.open.size() == 2 && c.error.empty());
     CHECK(!parseCommandLine({ L"--nope" }, dir).error.empty()); CHECK(!parseCommandLine({ L"--add-extension" }, dir).error.empty());
@@ -61,12 +145,16 @@ int main() {
     for (auto bad : { "", "{", "{\"a\":}", "[1,]", "{} x", "\"a", "{\"a\" 1}" }) CHECK(!Json::parse(bad, j));
     CHECK(!Json::parse(std::string(5000, '['), j)); CHECK(Json::parse(toUtf8(jsonQuote(L"a\"\\\n\u2028")), j)); IS(j.text, L"a\"\\\n\u2028");
     CHECK(Json::parse("{\"b\":[1,2.5,null,true],\"a\":{\"x\":\"q\\\"\"}}", j)); IS(jsonText(j), L"{\"a\":{\"x\":\"q\\\"\"},\"b\":[1,2.5,null,true]}");
+    // the smallest window: the open tab stays readable, a long group name gives way, and typing gets the row
+    for (float w : { 574.f, 620.f, 670.f }) for (int on : { 0, 1, 3 }) { bar::Shape s; s.active = 150; s.chips = { { 0, 3, 120, false } }; auto q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); auto& on_ = q.tabs[on]; CHECK(on_.w >= 140 && on_.x + on_.w <= q.all.x + .5f && on_.x >= q.strip.x - .5f && q.pin.w == 0 && q.forward.w == 0 && q.extensions.size() == 2);
+        if (on < 3 && q.first == 0) CHECK(q.chips[0].w >= bar::kDot && q.tabs[0].x >= q.chips[0].x + q.chips[0].w); s.edit = true; s.active = bar::kActive; q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); CHECK(q.tabs[on].w >= 270 && q.fits(on) && q.last - q.first == 1 && q.drag.w >= bar::kDragTight - .5f && q.drag.x + q.drag.w <= q.more.x + .5f && q.close.x + q.close.w <= w + .5f); }
+    CHECK(bar::arrange(1120, 3, 0, 2, -1).pin.w > 0); { bar::Shape s; s.edit = true; CHECK(bar::arrange(1120, 3, 0, 2, -1, {}, 0, s).add.w > 0); }
     // bar layout
-    auto l = bar::arrange(1120, 4, 0, 0, -1); CHECK(!l.overflow && l.tabs.size() == 4 && l.tabs[0].w > l.tabs[1].w); CHECK(l.close.x + l.close.w == 1120); CHECK(l.drag.w >= bar::kDragMin);
+    auto l = bar::arrange(1120, 4, 0, 0, -1); CHECK(l.last == 4 && l.all.w == 0 && l.tabs.size() == 4 && l.tabs[0].w > l.tabs[1].w); CHECK(l.close.x + l.close.w == 1120); CHECK(l.drag.w >= bar::kDragMin);
     l = bar::arrange(1120, 1, 0, 0, -1); CHECK(l.tabs[0].w == bar::kActive);
-    l = bar::arrange(560, 12, 7, 0, -1); CHECK(l.overflow && l.all.w > 0); CHECK(l.tabs[7].x >= l.strip.x - .5f && l.tabs[7].x + l.tabs[7].w <= l.strip.x + l.strip.w + .5f);
-    for (float w = 480; w < 2600; w += 37) for (int n = 1; n < 40; n += 3) for (int e = 0; e < 5; e++) { l = bar::arrange(w, n, n / 2, e, -1);
-        if (!(l.drag.w >= bar::kDragMin - .5f && l.close.x + l.close.w <= w + .5f && l.strip.x + l.strip.w <= l.add.x + .5f)) { CHECK(!"bar pieces overlap"); w = 9999; n = 99; break; } }
+    l = bar::arrange(560, 12, 7, 0, -1); CHECK(l.last - l.first < 12 && l.all.w > 0); CHECK(l.tabs[7].x >= l.strip.x - .5f && l.tabs[7].x + l.tabs[7].w <= l.strip.x + l.strip.w + .5f);
+    for (float w = 574; w < 2600; w += 37) for (int n = 1; n < 40; n += 3) for (int e = 0; e < 5; e++) { l = bar::arrange(w, n, n / 2, e, -1);
+        if (!(l.drag.w >= (w < bar::kTight ? bar::kDragTight : bar::kDragMin) - .5f && l.close.x + l.close.w <= w + .5f && l.strip.x + l.strip.w <= l.add.x + .5f)) { CHECK(!"bar pieces overlap"); w = 9999; n = 99; break; } }
     for (float w : { 0.f, 10.f, 300.f }) for (int n : { 0, 1, 9 }) bar::arrange(w, n, 0, 3, -1);   // before the first tab, and mid-resize
     ran++;
     // closing with the mouse: widths hold, so the next close button lands where the last one was
@@ -74,10 +162,10 @@ int main() {
       auto d = bar::arrange(560, 9, 8, 0, -1, k); CHECK(d.close.x + d.close.w <= 560.5f); CHECK(a.tabs[0].w >= bar::kCloseMin - .1f); CHECK(bar::arrange(1120, 12, 0, 2, -1).tabs[5].w >= bar::kCloseHover - 2); }   // held widths that no longer fit are dropped
     // pinned tabs: icon-sized unless open, and they leave room for the rest
     { auto a = bar::arrange(1120, 8, 5, 0, -1, {}, 3); CHECK(a.tabs[0].w == bar::kPinned && a.tabs[2].w == bar::kPinned && a.tabs[3].w > bar::kCloseMin); auto b = bar::arrange(1120, 8, 1, 0, -1, {}, 3); CHECK(b.tabs[1].w > 150 && b.tabs[0].w == bar::kPinned);
-      for (float w : { 500.f, 700.f, 1500.f }) for (int k = 0; k < 6; k++) { auto q = bar::arrange(w, 6, k, 2, -1, { 200, 60 }, 6 - k); CHECK(q.close.x + q.close.w <= w + .5f && q.drag.w >= bar::kDragMin - .5f); } }
+      for (float w : { 500.f, 700.f, 1500.f }) for (int k = 0; k < 6; k++) { auto q = bar::arrange(w, 6, k, 2, -1, { 200, 60 }, 6 - k); CHECK(q.close.x + q.close.w <= w + .5f && q.drag.w >= (w < bar::kTight ? bar::kDragTight : bar::kDragMin) - .5f); } }
     // dragging: a tab passes a neighbour once it covers half of it, and holding still never flips it back
-    { std::vector<float> w{ 380, 136, 136, 136 }; CHECK(bar::slot(w, 0, 0) == 0); CHECK(bar::slot(w, 0, 60) == 0); CHECK(bar::slot(w, 0, 80) == 1); CHECK(bar::slot(w, 0, 900) == 3); CHECK(bar::slot(w, 0, -50) == 0); CHECK(bar::slot({ 380 }, -1, 500) == 1); CHECK(bar::slot({}, -1, 5) == 0);
-      std::vector<float> after{ 136, 380, 136, 136 }; for (float x = -20; x < 700; x += 7) { int a = bar::slot(w, 0, x), b = bar::slot(after, 1, x); if (a != b) { CHECK(!"slot depends on where the tab already is"); break; } } }
+    { std::vector<float> w{ 380, 136, 136, 136 }; CHECK(bar::dropTab(w, {}, 0, 0, -1).at == 0); CHECK(bar::dropTab(w, {}, 0, 60, -1).at == 0); CHECK(bar::dropTab(w, {}, 0, 80, -1).at == 1); CHECK(bar::dropTab(w, {}, 0, 900, -1).at == 3); CHECK(bar::dropTab(w, {}, 0, -50, -1).at == 0); CHECK(bar::dropTab({ 380 }, {}, -1, 500, -1).at == 1); CHECK(bar::dropTab({}, {}, -1, 5, -1).at == 0);
+      std::vector<float> after{ 136, 380, 136, 136 }; for (float x = -20; x < 700; x += 7) { int a = bar::dropTab(w, {}, 0, x, -1).at, b = bar::dropTab(after, {}, 1, x, -1).at; if (a != b) { CHECK(!"slot depends on where the tab already is"); break; } } }
     // store packages: a hand-made CRX3
     std::string key = "not a real key", h(32, 0); BCryptHash(BCRYPT_SHA256_ALG_HANDLE, nullptr, 0, (PUCHAR)key.data(), (ULONG)key.size(), (PUCHAR)h.data(), 32);
     auto field = [](std::string tag, const std::string& v) { return tag + (char)v.size() + v; };

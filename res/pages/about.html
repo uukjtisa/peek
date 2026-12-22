@@ -1,0 +1,295 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>About Peek</title><style>
+/*
+ * Signature About page: the web implementation of references/contract.md.
+ * Copy this file, signature-about.js and assets/fonts/Fraunces.ttf (+ its OFL licence) into the
+ * app. Every class is prefixed sig- so the host app's styles cannot reach in (contract 11.6).
+ * Values are the contract's, not estimates: change the contract first, then this file.
+ */
+@font-face {
+  font-family: 'SigFraunces';
+  src: url('peek://about/Fraunces.ttf') format('truetype');
+  font-weight: 100 900;           /* variable, one wght axis: declare the range, then ask for 700 */
+  font-display: block;
+}
+
+/* ---- palette (contract 2). Defaults are the reference palette; the app maps its own. ---- */
+.sig-about {
+  --sig-surface: #1C1C1A; --sig-raised: #232320; --sig-high: #2A2A26; --sig-accent-dim: #31434B;
+  --sig-accent: #7FA8B8; --sig-on: #E8E6E1; --sig-fg2: #9A968D; --sig-fg3: #6B6860; --sig-line-soft: #232320;
+  --sig-lit: color-mix(in srgb, var(--sig-accent) 45%, #fff);      /* lerp(accent, white, .55) */
+  color: var(--sig-on);
+  padding-bottom: 24px;
+  -webkit-font-smoothing: antialiased;
+}
+.sig-about.sig-light {
+  --sig-surface: #FFFFFF; --sig-raised: #FAF9F6; --sig-high: #E4E1DA; --sig-accent-dim: #CBDDE4;
+  --sig-accent: #3E6E82; --sig-on: #22211E; --sig-fg2: #615D55; --sig-fg3: #8B867C; --sig-line-soft: #E9E6DF;
+  --sig-lit: color-mix(in srgb, var(--sig-accent) 75%, #000);      /* lerp(accent, black, .25) */
+}
+/* An app with only surface + accent sets sig-derive: high and accentDim come from contract 2. */
+.sig-about.sig-derive { --sig-high: color-mix(in srgb, #fff 5.5%, var(--sig-surface));
+  --sig-accent-dim: color-mix(in srgb, color-mix(in srgb, var(--sig-accent) 45%, #7B878C) 27%, var(--sig-surface)); }
+.sig-about.sig-derive.sig-light { --sig-high: color-mix(in srgb, #000 8%, var(--sig-surface));
+  --sig-accent-dim: color-mix(in srgb, color-mix(in srgb, var(--sig-accent) 45%, #7B878C) 22%, #fff); }
+
+/* ---- 3. signature card ---- */
+.sig-wrap { padding: 10px; box-sizing: border-box; }   /* full column width, edge to edge with the rows (contract 3) */
+.sig-card {
+  position: relative; overflow: hidden; box-sizing: border-box; container-type: inline-size;
+  border-radius: 22px; padding: 18px;
+  background: linear-gradient(to bottom right, var(--sig-high) 0%, var(--sig-accent-dim) 55%, var(--sig-surface) 100%);
+  border: 1px solid var(--sig-line-soft);
+}
+/* light pool (radius 62% of width) and the struck edges: 7% light on top, 18% shade below */
+.sig-card::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(circle 62cqw at 22% 30%, rgba(255, 255, 255, .055), transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), inset 0 -1px 0 rgba(0, 0, 0, .18);
+}
+.sig-wm { position: absolute; right: -28px; bottom: -24px; width: 158px; height: 158px; transform: rotate(-12deg);
+  color: var(--sig-on); opacity: .09; pointer-events: none; }
+.sig-hd { position: relative; display: flex; align-items: center; gap: 8px; }
+.sig-appicon { width: 20px; height: 20px; flex: none; display: block; }
+.sig-by { font-size: 9.5px; letter-spacing: .22em; font-weight: 700; color: var(--sig-fg2); line-height: 1.2; }
+
+/* the name: its own paint carries the glare (contract 3). The background is 4x the name's width
+   with the band (0.42 x width = 10.5% of it) centred, so base .34 / lit .46-.54 / base .66 land at
+   48.32 / 49.58-50.42 / 51.68. The positions move the band's start from -band to width + band
+   (73.667% to 12.333%), and at both ends the image still covers the whole name. A 3x image
+   leaves the first letters with no paint at the end of the sweep (contract 11.10). */
+.sig-name {
+  position: relative; display: inline-block; margin: 7px 0 -6px; padding: 2px 4px 6px 0;   /* room for the ink (11.5) */
+  font-family: 'SigFraunces', Georgia, serif; font-size: 37px; line-height: 37px; letter-spacing: .005em; font-weight: 700;
+  cursor: default; user-select: none; -webkit-user-select: none;
+  background: linear-gradient(90deg, var(--sig-on) 0 48.32%, var(--sig-lit) 49.58% 50.42%, var(--sig-on) 51.68% 100%) 12.333% 0 / 400% 100% no-repeat;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sig-glare 9000ms linear infinite;
+}
+.sig-name.sig-tap { animation: sig-glare-tap 1100ms linear; }
+@keyframes sig-glare { 0% { background-position: 73.667% 0; } 28.889%, 100% { background-position: 12.333% 0; } }
+@keyframes sig-glare-tap { from { background-position: 73.667% 0; } to { background-position: 12.333% 0; } }
+
+.sig-flo { position: relative; display: block; margin: 12px 0 10px; color: var(--sig-accent); overflow: visible; }
+.sig-card.sig-arrive .sig-flo { animation: sig-flo-in 1100ms cubic-bezier(.2, .85, .3, 1) 120ms backwards; }
+@keyframes sig-flo-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.sig-desc { position: relative; margin: 0; font-size: 12px; line-height: 17px; color: var(--sig-fg2); }
+
+/* ---- 4. section label ---- */
+.sig-label { padding: 7px 12px; font-size: 9.5px; letter-spacing: .9px; font-weight: 500; color: var(--sig-fg3);
+  text-transform: uppercase; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---- 6. about row ---- */
+.sig-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 0; padding: 10px 14px;
+  border: 0; border-radius: 0; background: transparent; color: var(--sig-on); text-align: left; font: inherit; cursor: pointer; }
+.sig-row:hover { background: color-mix(in srgb, var(--sig-on) 5%, transparent); }
+.sig-row:active { background: color-mix(in srgb, var(--sig-on) 9%, transparent); }
+.sig-row:focus-visible { outline: 2px solid var(--sig-accent); outline-offset: -2px; }
+.sig-ic { width: 17px; height: 17px; flex: none; color: var(--sig-fg2); }
+.sig-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sig-tt { font-size: 13px; font-weight: 400; line-height: 1.35; }
+.sig-st { font-size: 10.5px; color: var(--sig-fg3); line-height: 1.4; }
+.sig-go { color: var(--sig-fg3); font-size: 13px; }
+
+/* ---- 5. support card ---- */
+.sig-support { width: calc(100% - 20px); margin: 4px 10px; padding: 11px 12px; border-radius: 12px; gap: 11px; align-items: flex-start;
+  background: color-mix(in srgb, var(--sig-accent) 11%, transparent); }
+.sig-support:hover { background: color-mix(in srgb, var(--sig-accent) 15%, transparent); }
+.sig-support .sig-ic { color: var(--sig-accent); }
+.sig-support .sig-tt { font-weight: 600; }
+.sig-support .sig-body { margin-top: 2px; font-size: 10.5px; line-height: 15px; color: var(--sig-fg2); }
+.sig-support .sig-link { margin-top: 3px; font-size: 10.5px; color: var(--sig-accent); }
+
+/* ---- 7. credits ---- */
+.sig-credits { margin: 0 10px; padding: 4px 0; border-radius: 12px; border: 1px solid var(--sig-line-soft); background: var(--sig-raised); }
+.sig-cr { display: flex; align-items: center; gap: 10px; padding: 7px 12px; }
+.sig-cr .sig-tx b { font-size: 12.5px; font-weight: 500; }
+.sig-cr .sig-tx span { font-size: 10px; color: var(--sig-fg3); }
+.sig-lic { font-size: 9px; color: var(--sig-fg2); padding: 2px 7px; border-radius: 20px; border: 1px solid var(--sig-line-soft); white-space: nowrap; }
+
+/* ---- 8. version and the update panel ---- */
+.sig-avail { color: var(--sig-accent); }
+.sig-upd { margin: 0 10px; padding: 10px 12px; border-radius: 12px; display: flex; flex-direction: column; gap: 8px;
+  border: 1px solid color-mix(in srgb, var(--sig-accent) 45%, transparent); background: color-mix(in srgb, var(--sig-accent) 6%, transparent); }
+.sig-upd-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.sig-btn { height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--sig-line-soft); background: color-mix(in srgb, var(--sig-on) 6%, transparent);
+  color: var(--sig-on); font: inherit; font-size: 12px; cursor: pointer; }
+.sig-btn.sig-primary { background: var(--sig-accent); border-color: var(--sig-accent); color: var(--sig-surface); }
+.sig-upd-note { font-size: 10.5px; line-height: 15px; color: var(--sig-fg2); }
+
+/* ---- reduced motion: no glare (plain name), the flourish fully drawn (contract 10) ---- */
+@media (prefers-reduced-motion: reduce) {
+  .sig-name { animation: none; background: none; color: var(--sig-on); }
+  .sig-card.sig-arrive .sig-flo { animation: none; }
+}
+.sig-about.sig-reduced .sig-name { animation: none; background: none; color: var(--sig-on); }
+.sig-about.sig-reduced .sig-card.sig-arrive .sig-flo { animation: none; }
+
+/* Peek's palette, mapped onto the page's nine (contract 2). */
+:root{color-scheme:light dark}body{margin:0;background:#fff;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif}#about{max-width:560px;margin:auto;padding-top:18px}
+#about.sig-about{--sig-surface:#ffffff;--sig-raised:#fafafa;--sig-accent:#005fb8;--sig-on:#1b1b1b;--sig-fg2:#626262;--sig-fg3:color-mix(in srgb,#626262 72%,#fff);--sig-line-soft:#e3e3e3}
+@media(prefers-color-scheme:dark){body{background:#1c1c1c}#about.sig-about{--sig-surface:#1c1c1c;--sig-raised:#232323;--sig-accent:#60cdff;--sig-on:#f5f5f5;--sig-fg2:#aaaaaa;--sig-fg3:color-mix(in srgb,#aaa 72%,#1c1c1c);--sig-line-soft:#2b2b2b}}
+.pu button{font:inherit;font-size:12px;color:var(--sig-on);background:none;border:1px solid var(--sig-line-soft);border-radius:6px;padding:5px 11px;margin:0 6px 7px 0}.pu button:first-child{background:var(--sig-accent);color:var(--sig-surface);border-color:transparent}.pu{font-size:10.5px;color:var(--sig-fg2)}
+.pa{display:flex;gap:10px;align-items:flex-start;padding:10px 14px;font-size:13px;color:var(--sig-on)}.pa input{accent-color:var(--sig-accent);margin:2px 0 0}.pa span{display:block;font-size:10.5px;color:var(--sig-fg3)}
+</style><div id="about"></div><script>
+globalThis.SIG_MAKER = {
+  handle: 'niccc2007',
+  tail: 'Open source, GPL-3.0, no ads, no accounts, no paywalls.',
+  support: {
+    url: 'https://ko-fi.com/thethirdy2007',
+    text: 'Free and open source, always. Nothing is locked — Any value helps especially for a student like me. You could help my daily: Public transportation, food, and school supplies/materials.',
+  },
+  mark: { viewBox: '0 0 24 24', strokeWidth: 1.6, paths: ['M6 18V6l12 12V6', 'M4.5 20.4c5-1.6 11-2.2 15 .2'] },
+  siblings: [
+    { name: 'Trawl', what: 'A recommended multi-platform media downloader', url: 'https://github.com/uukjtisa/trawl', icon: 'download' },
+  ],
+};
+/*
+ * Signature About page: renders references/contract.md from one config object.
+ * Plain script: include it with <script src> (it sets globalThis.SignatureAbout) or import it
+ * for that side effect. No dependencies. Pair it with signature-about.css.
+ *
+ *   SignatureAbout.render(container, {
+ *     maker: { handle, tail, support: { url, text }, mark: { viewBox, strokeWidth, paths: [] } },
+ *     app: {
+ *       name, iconSvg,            // a two-tone glyph, drawn at 20 px
+ *       description,              // "A <what> for people who <value>." The maker's tail is appended.
+ *       report: { url, subtitle }, source: { url }, licence: { url, name },
+ *       siblings: [{ name, what, url, icon }], credits: [{ name, what, licence }],
+ *       version, versionSubtitle, // default "Check for updates"
+ *     },
+ *     theme: 'auto' | 'dark' | 'light',   // auto reads --sig-surface luminance (contract 2)
+ *     derive: false,                      // true: high/accentDim derived from surface + accent
+ *     reduced: false,                     // the app's own "less motion" setting
+ *     onOpen(url) {}, onVersion(api) {},  // api: { set(state) } for the update panel
+ *   })
+ *
+ * The maker block comes from the skill's maker file. Never type the handle by hand.
+ */
+(function () {
+  'use strict';
+
+  // Contract 6: 24-unit stroked glyphs, stroke 1.7, round caps and joins.
+  const ICONS = {
+    heart: ['M12 20s-7.5-4.6-7.5-9.4A4.1 4.1 0 0 1 12 8a4.1 4.1 0 0 1 7.5 2.6c0 4.8-7.5 9.4-7.5 9.4z'],
+    warn: ['M12 4.5 21 19.5H3z', 'M12 10v4.4M12 17v.01'],
+    code: ['m9 8-4 4 4 4M15 8l4 4-4 4'],
+    file: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
+    download: ['M12 4v11M8 11l4 4 4-4M5 20h14'],
+    cog: ['M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0', 'M12 3v2.5M12 18.5V21M4.2 7.5l2.2 1.3M17.6 15.2l2.2 1.3M4.2 16.5l2.2-1.3M17.6 8.8l2.2-1.3'],
+  };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const icon = (k, cls = 'sig-ic') => `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${(ICONS[k] || ICONS.code).map((d) => `<path d="${d}"/>`).join('')}</svg>`;
+  const bare = (url) => String(url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+  // Contract 3, flourish: 210 x 14. User-space gradient: a line's own box has no height (11.3).
+  let floId = 0;
+  function flourish() {
+    const id = 'sig-flo-' + ++floId;
+    const dots = [[0.14, 0.85], [0.34, 0.85], [0.5, 0.5], [0.63, 0.32], [0.74, 0.18]]
+      .map(([f, a]) => `<circle cx="${(210 * f).toFixed(1)}" cy="7" r="1.6" fill="currentColor" fill-opacity="${a}"/>`).join('');
+    const cx = 210 * 0.24, d = 4.4;
+    return `<svg class="sig-flo" width="210" height="14" viewBox="0 0 210 14" aria-hidden="true">
+      <defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" y1="7" x2="210" y2="7">
+        <stop offset="0" stop-color="currentColor"/><stop offset=".34" stop-color="currentColor" stop-opacity=".62"/>
+        <stop offset=".72" stop-color="currentColor" stop-opacity=".16"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+      <line x1="0" y1="7" x2="210" y2="7" stroke="url(#${id})" stroke-width="1.6" stroke-linecap="round"/>
+      <line x1=".8" y1="3" x2=".8" y2="11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M${cx} ${7 - d}L${cx + d} 7 ${cx} ${7 + d} ${cx - d} 7z" fill="currentColor"/>${dots}</svg>`;
+  }
+
+  function mark(m) {
+    const paths = (m && m.paths) || [];
+    return `<svg class="sig-wm" viewBox="${esc(m.viewBox || '0 0 24 24')}" fill="none" stroke="currentColor" stroke-width="${m.strokeWidth || 1.6}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.map((d) => `<path d="${esc(d)}"/>`).join('')}</svg>`;
+  }
+
+  const row = (ic, title, sub, url, extra = '') =>
+    `<button type="button" class="sig-row"${url ? ` data-sig-url="${esc(url)}"` : ''}${extra}>${icon(ic)}<span class="sig-tx"><span class="sig-tt">${esc(title)}</span>${sub ? `<span class="sig-st">${sub}</span>` : ''}</span>${url ? '<span class="sig-go" aria-hidden="true">&#8599;</span>' : ''}</button>`;
+
+  function isLight(el) {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;color:var(--sig-surface)';
+    el.append(probe);
+    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || [0, 0, 0];
+    probe.remove();
+    const [r, g, b] = m.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5;
+  }
+
+  function render(root, cfg) {
+    const M = cfg.maker || {}, A = cfg.app || {}, S = M.support || {};
+    const desc = [A.description, M.tail].filter(Boolean).join(' ');
+    const support = S.url ? `<button type="button" class="sig-row sig-support" data-sig-url="${esc(S.url)}">${icon('heart')}<span class="sig-tx"><span class="sig-tt">Support ${esc(A.name)}</span><span class="sig-body">${esc(S.text)}</span><span class="sig-link">${esc(bare(S.url))}</span></span></button>` : '';
+    const siblings = (A.siblings || []).filter((s) => s.name !== A.name).map((s) => row(s.icon || 'download', s.name, esc(s.what), s.url)).join('');
+    const credits = (A.credits || []).concat([{ name: 'Fraunces', what: 'the name on the card', licence: 'OFL-1.1' }])
+      .map((c) => `<div class="sig-cr"><span class="sig-tx"><b>${esc(c.name)}</b><span>${esc(c.what)}</span></span><span class="sig-lic">${esc(c.licence)}</span></div>`).join('');
+
+    root.classList.add('sig-about');
+    root.innerHTML = `
+      <div class="sig-wrap"><div class="sig-card">${mark(M.mark || {})}
+        <div class="sig-hd"><span class="sig-appicon">${A.iconSvg || ''}</span><span class="sig-by">BUILT BY</span></div>
+        <span class="sig-name" title="">${esc(M.handle)}</span>
+        ${flourish()}
+        <p class="sig-desc">${esc(desc)}</p>
+      </div></div>
+      <div class="sig-label">Project</div>
+      ${support}
+      ${A.report ? row('warn', 'Report a problem', esc(A.report.subtitle), A.report.url) : ''}
+      ${A.source ? row('code', 'Source', esc(bare(A.source.url)), A.source.url) : ''}
+      ${A.licence ? row('file', 'Licence', esc(A.licence.name), A.licence.url) : ''}
+      ${siblings}
+      <div class="sig-label">Built on</div>
+      <div class="sig-credits">${credits}</div>
+      <div class="sig-label">Version</div>
+      <div class="sig-version"></div>`;
+
+    // theme (contract 2): read off the surface, not the system
+    const theme = cfg.theme || 'auto';
+    root.classList.toggle('sig-light', theme === 'light' || (theme === 'auto' && isLight(root)));
+    root.classList.toggle('sig-derive', !!cfg.derive);
+    root.classList.toggle('sig-reduced', !!cfg.reduced);
+
+    // version row + update panel (contract 8)
+    const ver = root.querySelector('.sig-version');
+    const api = {
+      set(st = {}) {
+        const sub = st.available ? `<span class="sig-avail">New update available · v${esc(st.available)}</span>` : esc(st.subtitle || A.versionSubtitle || 'Check for updates');
+        ver.innerHTML = row('cog', `v${A.version} · ${M.handle}`, sub, null, ' data-sig-version') + (st.panel ? `<div class="sig-upd">${st.panel}</div>` : '') + (st.after || '');
+      },
+    };
+    api.set();
+
+    // the flourish draws once per arrival; tapping the name runs one glare (contract 3)
+    const card = root.querySelector('.sig-card');
+    new IntersectionObserver((es, ob) => { for (const e of es) if (e.isIntersecting) { card.classList.add('sig-arrive'); ob.disconnect(); } }, { threshold: 0.3 }).observe(card);
+    const name = root.querySelector('.sig-name');
+    name.addEventListener('click', () => {
+      if (name.classList.contains('sig-tap')) return;                  // runs to completion
+      name.classList.add('sig-tap');
+      name.addEventListener('animationend', () => name.classList.remove('sig-tap'), { once: true });
+    });
+
+    root.addEventListener('click', (e) => {
+      const v = e.target.closest('[data-sig-version]');
+      if (v) { cfg.onVersion?.(api); return; }
+      const r = e.target.closest('[data-sig-url]');
+      if (r) cfg.onOpen ? cfg.onOpen(r.dataset.sigUrl) : window.open(r.dataset.sigUrl, '_blank', 'noopener');
+    });
+    return api;
+  }
+
+  globalThis.SignatureAbout = { render, ICONS };
+})();
+
+const ask=(d,id)=>chrome.webview.postMessage({do:'about-'+d,id:id||''}),V=/*version*/'0';let U={},tapped=0;
+const api=SignatureAbout.render(document.getElementById('about'),{maker:SIG_MAKER,derive:true,app:{name:'Peek',
+ iconSvg:'<svg viewBox="0 0 24 24" width="20" height="20"><path d="M4 14.4a8 8 0 0 1 16 0z" fill="var(--sig-fg2)"/><circle cx="12" cy="11.6" r="3" fill="var(--sig-surface)"/><rect x="2.5" y="15.4" width="19" height="4.8" rx="1.5" fill="#43d3bf"/></svg>',
+ description:'A free, open source, lightweight browser that values memory optimization and smooth multitasking.',
+ report:{url:'https://github.com/uukjtisa/peek/issues',subtitle:'On GitHub, so it needs a GitHub account'},source:{url:'https://github.com/uukjtisa/peek'},licence:{url:'https://github.com/uukjtisa/peek/blob/main/LICENSE',name:'GNU General Public License v3.0'},
+ siblings:SIG_MAKER.siblings,credits:[{name:'WebView2',what:'the Chromium engine that shows pages, by Microsoft',licence:'BSD-3-Clause'},{name:'RedDot',what:'the built-in media downloader',licence:'GPL-3.0'},{name:'uBlock Origin Lite',what:'blocks ads and trackers, by Raymond Hill',licence:'GPL-3.0'}],version:V},
+ onOpen:u=>ask('open',u),onVersion:()=>{tapped=1;ask('look')}});
+function show(){const s=U.state,ready=s=='ready',sub=ready?'':s=='looking'?'Checking\u2026':s=='failed'?U.why:tapped&&s=='current'?'This is the newest version':'Check for updates';
+ api.set({available:ready?U.version:'',subtitle:sub,panel:ready?'<div class="pu"><button data-a="restart">Update now</button><button data-a="news">Go to release page</button><br>Update now restarts Peek with your tabs. Or close Peek, and it goes in by itself. By hand: download peek.exe from the release page over the old one.</div>':'',
+ after:'<label class="pa"><input type="checkbox" id="auto" '+(U.auto?'checked':'')+'><div>Update by itself<span>Looks for a new version every six hours. It contacts GitHub, which sees your address, like any site you visit.</span></div></label>'})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)ask(b.dataset.a)});document.addEventListener('change',e=>{if(e.target.id=='auto')ask(e.target.checked?'auto-on':'auto-off')});
+chrome.webview.addEventListener('message',e=>{if(e.data.update){U=e.data.update;show()}});show();ask('hello');
+</script></html>

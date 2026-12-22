@@ -46,6 +46,7 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args, const std::w
         else if (a == L"--phone") c.phone = true;
         else if (a == L"--reload") c.reload = true;
         else if (a == L"--host") c.host = true;
+        else if (a == L"--after" && i + 1 < args.size()) c.after = wcstoul(args[++i].c_str(), nullptr, 10);
         else if (a == L"--help" || a == L"-h") c.help = true;
         else if (a == L"--version") c.version = true;
         else if (a == L"--add-extension" || a == L"--data") {

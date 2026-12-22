@@ -5,11 +5,16 @@
 #include <set>
 #include <string>
 #include <vector>
-struct Saved { std::wstring path; int state = 0; };   // a download: 0 running, 1 done, 2 stopped
-struct Page { std::wstring url, title; bool pinned = false; };
+struct Source { std::wstring kind, url; };   // page: open at the time. link: what linked to it. file: its own address. video: the page RedDot took it from
+struct Saved { std::wstring path; int state = 0; std::vector<Source> from = {}; void cameFrom(const std::wstring& kind, const std::wstring& url); };   // a download: 0 running, 1 done, 2 stopped, 3 kept by an extension in a folder Peek can't see
+std::wstring savedLine(const Saved& d); Saved savedFrom(const std::wstring& line);   // one line of downloads.txt
+struct Page { std::wstring url, title; bool pinned = false; int group = 0; };
+// A tab group. It is kept until it is deleted: `tabs` is what it holds, also while it is closed.
+struct Group { int id = 0; std::wstring name; int color = 0; bool folded = false, open = false; std::vector<Page> tabs; };
 struct SavedWindow { std::vector<Page> tabs; int active = 0, x = 0, y = 0, w = 0, h = 0; bool max = false; };
 struct Store {
     std::wstring folder; std::vector<Page> recent; std::vector<std::shared_ptr<Saved>> downloads;   // newest first
+    std::vector<std::shared_ptr<Group>> groups; Group* group(int id) const; Group* addGroup(); void saveGroups();
     void saveDownloads(); std::vector<SavedWindow> session; std::map<std::wstring, int> number;
     void load(const std::wstring& dir);
     std::set<std::wstring> origins;   // sites that may hold a login, so "Forget logins" can clear each one

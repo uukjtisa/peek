@@ -1,0 +1,28 @@
+#include "app/icons.h"
+#include "browser/address.h"
+#include "common/text.h"
+#include <algorithm>
+
+std::wstring Icons::file(const std::wstring& url) const {
+    std::wstring o = originOf(url); if (o.empty() || folder_.empty()) return L"";
+    unsigned long long h = 1469598103934665603ull; for (wchar_t c : o) h = (h ^ c) * 1099511628211ull; wchar_t b[24]; swprintf_s(b, L"%016llx.png", h); return folder_ + L"\\" + b;
+}
+void Icons::open(const std::wstring& folder) {
+    folder_ = folder; CreateDirectoryW(folder.c_str(), nullptr); std::vector<std::pair<ULONGLONG, std::wstring>> all; WIN32_FIND_DATAW f; HANDLE h = FindFirstFileW((folder + L"\\*.png").c_str(), &f);
+    if (h != INVALID_HANDLE_VALUE) { do all.push_back({ (ULONGLONG)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime, f.cFileName }); while (FindNextFileW(h, &f)); FindClose(h); }
+    if (all.size() > 400) { std::sort(all.begin(), all.end()); for (size_t i = 0; i < all.size() - 300; i++) DeleteFileW((folder + L"\\" + all[i].second).c_str()); }
+}
+Picture Icons::of(const std::wstring& url) {
+    auto f = file(url); if (f.empty()) return nullptr; if (auto k = known_.find(f); k != known_.end()) return k->second;
+    std::string s; Picture p; if (readFile(f, s) && s.size() < 1 << 20) p = loadPicture(std::vector<BYTE>(s.begin(), s.end())); size_[f] = s.size(); return known_[f] = p;
+}
+void Icons::keep(const std::wstring& url, const std::vector<BYTE>& png) {
+    auto f = file(url); if (f.empty() || png.empty() || png.size() > 256 * 1024) return; Picture p = loadPicture(png); if (!p) return;
+    bool same = known_.count(f) && known_[f] && size_[f] == png.size(); known_[f] = p; size_[f] = png.size(); if (!same) writeFile(f, std::string(png.begin(), png.end()));
+}
+std::string Icons::png(const std::wstring& url) const { std::string s; auto f = file(url); if (!f.empty()) readFile(f, s); return s; }
+std::wstring Icons::shortcutIcon(const std::wstring& url) const {
+    auto s = png(url); if (s.size() < 33 || s.size() > 1 << 20 || s.compare(1, 3, "PNG")) return L""; auto f = file(url); f = f.substr(0, f.size() - 3) + L"ico";
+    unsigned n = (unsigned)s.size(); std::string h("\0\0\1\0\1\0", 6); h += s[19]; h += s[23]; h += std::string("\0\0\1\0\x20\0", 6);   // one picture; its size sits in the PNG's own header
+    for (int i = 0; i < 4; i++) h += (char)(n >> 8 * i & 255); h += std::string("\x16\0\0\0", 4); return writeFile(f, h + s) ? f : L"";
+}

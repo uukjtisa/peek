@@ -33,10 +33,26 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.```
 
+## Other parts
+
+**RedDot** by Niccc2007, the maker of Peek. Source: https://github.com/uukjtisa/reddot
+
+**Fraunces**, the typeface on the About page, SIL Open Font License 1.1: see `res/fonts/Fraunces-OFL.txt`.
+
+**Speed table** (`res/data/speeds.json`), under
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
+`scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September
+2026, https://github.com/teamookla/ookla-open-data, and from medians Ookla publishes. Ookla has not reviewed it. Country
+borders: Natural Earth, public domain.
+
 ## Downloaded by Peek on your PC, not part of it
 
 **uBlock Origin Lite** by Raymond Hill, GPL-3.0. Peek gets it from the Chrome Web Store on the first run.
-Source: https://github.com/uBlockOrigin/uBOL-home
+Source: https://github.com/uBlockOrigin/uBOL-home. On your PC, Peek gives it the name Peek Shield and adds a counter
+(`js/peek-shield.js`); the rest is unchanged. Its author doesn't make or endorse Peek.
+
+**Tracker Radar** by DuckDuckGo, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Peek downloads it
+for the shield's Aggressive level. Source: https://github.com/duckduckgo/tracker-blocklists
 
 ## Already on your PC
 

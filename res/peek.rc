@@ -6,6 +6,17 @@
 11 RCDATA "pages/downloads.html"
 12 RCDATA "pages/page.css"
 13 RCDATA "pages/log.html"
+14 RCDATA "pages/monitoring.html"
+15 RCDATA "pages/home.html"
+16 RCDATA "builtin/reddot.zip"
+17 RCDATA "pages/about.html"
+18 RCDATA "fonts/Fraunces.ttf"
+19 RCDATA "pages/accounts.html"
+20 RCDATA "pages/shield.html"
+21 RCDATA "pages/settings.html"
+22 RCDATA "builtin/shield.png"
+23 RCDATA "data/speeds.json"
+24 RCDATA "pages/nav.js"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM
@@ -19,8 +30,8 @@ BEGIN
       VALUE "ProductName", "Peek"
       VALUE "CompanyName", "Niccc2007"
       VALUE "OriginalFilename", "peek.exe"
-      VALUE "FileVersion", "0.4.1"
-      VALUE "ProductVersion", "0.4.1"
+      VALUE "FileVersion", "0.10.5"
+      VALUE "ProductVersion", "0.10.5"
     END
   END
   BLOCK "VarFileInfo"

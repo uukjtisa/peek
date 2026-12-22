@@ -55,8 +55,10 @@ bool looksLikeHost(const std::wstring& a) {
     for (size_t i = dot + 1; i < h.size(); i++) if (iswdigit(h[i]) && !startsWith(h.substr(dot), L".xn--")) return false;
     return true;
 }
+int engine = 0;
 std::wstring search(const std::wstring& q) {
-    std::wstring o = L"https://www.google.com/search?q=";
+    static const wchar_t* const sites[] = { L"https://www.google.com/search?q=", L"https://duckduckgo.com/?q=", L"https://www.bing.com/search?q=", L"https://search.brave.com/search?q=" };
+    std::wstring o = sites[engine];
     for (unsigned char c : toUtf8(q)) {
         if (isalnum(c) || strchr("-_.~", c)) o += (wchar_t)c;
         else if (c == ' ') o += L'+';
@@ -78,7 +80,7 @@ std::wstring toUrl(const std::wstring& typed, const std::wstring& cwd) {
     std::wstring low = lower(s);
     if (startsWith(low, L"view-source:")) return s;
     if (startsWith(low, L"peek-extension://")) return L"chrome" + s.substr(4);
-    for (auto page : { L"extensions", L"downloads", L"log" }) for (auto scheme : { L"peek://", L"chrome://", L"edge://", L"brave://" }) if (low == std::wstring(scheme) + page || low == std::wstring(scheme) + page + L"/") return std::wstring(L"peek://") + page + L"/";
+    for (auto page : { L"extensions", L"downloads", L"log", L"monitoring", L"home", L"about", L"accounts", L"shield", L"settings" }) for (auto scheme : { L"peek://", L"chrome://", L"edge://", L"brave://" }) if (low == std::wstring(scheme) + page || low == std::wstring(scheme) + page + L"/") return std::wstring(L"peek://") + page + L"/";
     size_t sch = s.find(L"://");
     if (sch != std::wstring::npos && sch > 0) {
         bool ok = iswalpha(s[0]) != 0;
@@ -98,6 +100,7 @@ std::wstring hostOf(const std::wstring& url) {
     size_t p = url.find(L"://");
     return p == std::wstring::npos ? L"" : lower(bareHost(authority(url.substr(p + 3))));
 }
+void searchWith(int e) { engine = e >= 0 && e < 4 ? e : 0; }
 std::wstring peekName(const std::wstring& url) { return startsWith(lower(url), L"chrome-extension://") ? L"peek" + url.substr(6) : url; }
 bool canShow(const std::wstring& path) {
     size_t dot = path.find_last_of(L".\\/"); if (dot == std::wstring::npos || path[dot] != L'.') return false;
@@ -160,4 +163,15 @@ std::wstring storeId(const std::wstring& url) {
         if (ok) return part;
     }
     return L"";
+}
+// Only the text that must change is touched, and only if the result still reads as JSON.
+bool quietDevTools(std::string& s) {
+    Json j; if (!Json::parse(s, j) || j.kind != Json::Object) return false; std::string o = s;
+    if (size_t d = o.find("\"devtools\":{"); d == std::string::npos) {
+        size_t b = o.find('{'); o.insert(b + 1, R"("devtools":{"preferences":{"closeable-tabs":"{\"security\":true,\"welcome\":false}","panel-selected-tab":"\"elements\"","help.show-release-note":"false"}})" + std::string(j.fields.empty() ? "" : ","));
+    } else {
+        auto swap = [&](const char* key, const std::string& from, const std::string& to) { size_t k = o.find(key, d); if (k == std::string::npos) return; size_t end = k + strlen(key); while (end < o.size() && !(o[end] == '"' && o[end - 1] != '\\')) end++; size_t at = o.find(from, k); if (at != std::string::npos && at < end) o.replace(at, from.size(), to); };
+        swap("\"closeable-tabs\":\"", "\\\"welcome\\\":true", "\\\"welcome\\\":false"); swap("\"panel-selected-tab\":\"", "\\\"welcome\\\"", "\\\"elements\\\"");
+    }
+    if (o == s || !Json::parse(o, j)) return false; s = std::move(o); return true;
 }

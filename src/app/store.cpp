@@ -14,16 +14,31 @@ static std::vector<SavedWindow> windows(const std::wstring& path) {
         auto f = split(l, L'\t'); if (f.size() < 2) continue;
         if (f[0] == L"active") { r.emplace_back(); r.back().active = _wtoi(f[1].c_str()); }
         else if (f[0] == L"window" && f.size() >= 7) { SavedWindow w; w.x = _wtoi(f[1].c_str()); w.y = _wtoi(f[2].c_str()); w.w = _wtoi(f[3].c_str()); w.h = _wtoi(f[4].c_str()); w.max = f[5] == L"1"; w.active = _wtoi(f[6].c_str()); r.push_back(w); }
-        else { if (r.empty()) r.emplace_back(); r.back().tabs.push_back({ f[0], f[1], f.size() > 2 && f[2] == L"pin" }); }
+        else { if (r.empty()) r.emplace_back(); r.back().tabs.push_back({ f[0], f[1], f.size() > 2 && f[2] == L"pin", f.size() > 2 && f[2].size() > 1 && f[2][0] == L'g' ? _wtoi(f[2].c_str() + 1) : 0 }); }
     }
     return r;
 }
 static std::string lines(const std::vector<Page>& v) {
-    std::wstring s; for (auto& p : v) { std::wstring t = p.title; for (auto& c : t) if (c < 32) c = L' '; s += p.url + L"\t" + t + (p.pinned ? L"\tpin" : L"") + L"\n"; } return toUtf8(s);
+    std::wstring s; for (auto& p : v) { std::wstring t = p.title; for (auto& c : t) if (c < 32) c = L' '; s += p.url + L"\t" + t + (p.pinned ? std::wstring(L"\tpin") : p.group ? L"\tg" + std::to_wstring(p.group) : L"") + L"\n"; } return toUtf8(s);
+}
+Group* Store::group(int id) const { for (auto& g : groups) if (id && g->id == id) return g.get(); return nullptr; }
+Group* Store::addGroup() {
+    auto g = std::make_shared<Group>(); std::vector<int> used(8, 0); for (auto& o : groups) { g->id = std::max(g->id, o->id); used[((o->color % 8) + 8) % 8]++; }
+    g->id++; g->color = (int)(std::min_element(used.begin(), used.end()) - used.begin()); g->open = true; groups.push_back(g); return g.get();
+}
+// "group  id color folded open name" starts each one; its tabs follow.
+void Store::saveGroups() {
+    std::wstring s; for (auto& g : groups) { std::wstring n = g->name; for (auto& c : n) if (c < 32) c = L' '; s += L"group\t" + std::to_wstring(g->id) + L"\t" + std::to_wstring(g->color) + L"\t" + (g->folded ? L"1" : L"0") + L"\t" + (g->open ? L"1" : L"0") + L"\t" + n + L"\n" + toWide(lines(g->tabs)); }
+    writeFile(folder + L"\\groups.txt", toUtf8(s));
 }
 void Store::load(const std::wstring& dir) {
     folder = dir; recent = pages(dir + L"\\recent.txt"); session = windows(dir + L"\\session.txt");
-    std::string s; if (readFile(dir + L"\\downloads.txt", s)) for (auto& l : split(toWide(s), L'\n')) if (!l.empty()) downloads.push_back(std::make_shared<Saved>(Saved{ l, 1 }));
+    std::string s; if (readFile(dir + L"\\downloads.txt", s)) for (auto& l : split(toWide(s), L'\n')) if (!l.empty()) downloads.push_back(std::make_shared<Saved>(savedFrom(l)));
+    if (readFile(dir + L"\\groups.txt", s)) for (auto& l : split(toWide(s), L'\n')) {
+        auto f = split(l, L'\t'); if (f.size() < 2) continue;
+        if (f[0] == L"group" && f.size() >= 6) { auto g = std::make_shared<Group>(); g->id = _wtoi(f[1].c_str()); g->color = _wtoi(f[2].c_str()); g->folded = f[3] == L"1"; g->open = f[4] == L"1"; g->name = f[5]; if (g->id > 0 && !group(g->id)) groups.push_back(g); }
+        else if (!groups.empty()) groups.back()->tabs.push_back({ f[0], f[1], false, groups.back()->id });
+    }
     if (readFile(dir + L"\\sites.txt", s)) for (auto& l : split(toWide(s), L'\n')) if (!l.empty()) origins.insert(l);
     if (readFile(dir + L"\\window.txt", s)) for (auto& l : split(toWide(s), L'\n')) { size_t e = l.find(L'='); if (e != std::wstring::npos) number[l.substr(0, e)] = _wtoi(l.c_str() + e + 1); }
 }
@@ -38,9 +53,15 @@ void Store::saveSession(const std::vector<SavedWindow>& all) {
     std::string s; for (auto& w : all) { s += "window\t" + std::to_string(w.x) + "\t" + std::to_string(w.y) + "\t" + std::to_string(w.w) + "\t" + std::to_string(w.h) + "\t" + (w.max ? "1" : "0") + "\t" + std::to_string(w.active) + "\n" + lines(w.tabs); }
     writeFile(folder + L"\\session.txt", s);
 }
+void Saved::cameFrom(const std::wstring& kind, const std::wstring& url) {
+    if (url.size() > 3000 || (!startsWith(url, L"http://") && !startsWith(url, L"https://"))) return; for (wchar_t c : url) if (c < 33) return;
+    if (from.size() < 6 && std::none_of(from.begin(), from.end(), [&](auto& s) { return s.url == url; })) from.push_back({ kind, url });
+}
+std::wstring savedLine(const Saved& d) { auto s = d.path; for (auto& f : d.from) s += L"\t" + f.kind + L"\t" + f.url; return s; }
+Saved savedFrom(const std::wstring& line) { auto f = split(line, L'\t'); Saved d; if (f.empty()) return d; d.path = f[0]; d.state = d.path.size() > 1 && d.path[1] == L':' ? 1 : 3; for (size_t i = 1; i + 1 < f.size(); i += 2) d.cameFrom(f[i], f[i + 1]); return d; }
 void Store::saveDownloads() {
     if (downloads.size() > 100) downloads.resize(100);
-    std::wstring s; for (auto& d : downloads) if (d->state == 1) s += d->path + L"\n"; writeFile(folder + L"\\downloads.txt", toUtf8(s));
+    std::wstring s; for (auto& d : downloads) if (d->state == 1 || d->state == 3) s += savedLine(*d) + L"\n"; writeFile(folder + L"\\downloads.txt", toUtf8(s));
 }
 void Store::saveRecent() { writeFile(folder + L"\\recent.txt", lines(recent)); }
 void Store::saveNumbers() { std::string s; for (auto& [k, v] : number) s += toUtf8(k) + "=" + std::to_string(v) + "\n"; writeFile(folder + L"\\window.txt", s); }

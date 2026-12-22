@@ -37,6 +37,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SHCreateDirectoryExW(nullptr, data.c_str(), nullptr);
     unsigned hash = 2166136261u; for (wchar_t ch : lower(data)) hash = (hash ^ ch) * 16777619u; std::wstring cls = L"Peek." + std::to_wstring(hash);
 
+    if (c.after) if (HANDLE was = OpenProcess(SYNCHRONIZE, FALSE, c.after)) { WaitForSingleObject(was, 10000); CloseHandle(was); }   // a restart for an update
     if (HWND h = FindWindowW(cls.c_str(), nullptr)) if (send(h, c)) return 0;
     if (!c.host) {
         wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH); std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --host --data" + quoted(data); if (c.phone) cmd += L" --phone"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);

@@ -3,20 +3,40 @@
 #include <vector>
 
 namespace bar {
-constexpr float kHeight = 36, kButton = 32, kButtonH = 28, kCaption = 44, kGap = 2;
-constexpr float kActive = 380, kActiveMin = 120, kTab = 136, kTabMin = 34, kDragMin = 40, kPinned = 36, kActiveShare = 200;   // the open tab gives way down to this so the others keep a close button
+constexpr float kHeight = 36, kButton = 32, kButtonH = 28, kCaption = 44, kGap = 3, kAll = 48, kLine = 33;
+constexpr float kActive = 380, kActiveMin = 150, kTab = 136, kTabMin = 34, kDragMin = 40, kPinned = 36, kActiveShare = 200;   // the open tab gives way down to this so the others keep a close button
 constexpr float kCloseMin = 58, kCloseHover = 36;   // a close button always shows, or only under the mouse
 constexpr float kSoundMin = 84;   // room for a speaker beside the close button; narrower, it takes the icon's place
+// A narrow window: Forward and the pin go into the menu, and the open tab gets their room.
+constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
 struct Span { float x = 0, w = 0; bool has(float p) const { return p >= x && p < x + w; } };
 struct Layout {
-    Span back, forward, reload, strip, all, add, drag, phone, pin, more, minimise, maximise, close;
+    Span back, forward, reload, strip, all, add, drag, pin, more, minimise, maximise, close;
+    std::vector<Span> chips;              // the coloured names in front of tab groups
     std::vector<Span> tabs, extensions;   // tab spans are already scrolled; clip them to `strip`
-    bool overflow = false;                // tabs do not fit, so the "all tabs" count shows
-    float scroll = 0, scrollMax = 0;
+    int first = 0, last = 0;              // the tabs that show, whole ones only: [first, last). The rest are in the list
+    float scroll = 0;                     // where the strip starts in the full row
+    bool fits(int i) const { return i >= first && i < last; }
 };
-// `scroll` < 0 means "keep the active tab in view".
 struct Held { float active = 0, tab = 0; };   // widths to keep while the mouse is closing tabs; 0 = none
-// Where a held tab belongs: it passes a neighbour once it covers half of it. `left` is within the strip.
-int slot(const std::vector<float>& widths, int dragged, float left);
-Layout arrange(float width, int tabs, int active, int extensions, float scroll, Held held = {}, int pinned = 0);
+// A tab group: its first tab, how many, how wide its name is. Folded, only the name shows.
+struct Chip { int first = 0, count = 0; float w = 0; bool folded = false; };
+struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; };   // `active`: what the open tab's text needs
+// How many extension buttons fit: the list and the shield always, others while the tabs keep a fair share.
+int extensionRoom(float width);
+// `from`: the first tab to show; -1 keeps the open tab in view and otherwise stays near `shape.start`. `shape.list`: the list is open, so its button stays. `shape.edit`: an address is being typed.
+Layout arrange(float width, int tabs, int active, int extensions, int from, Held held = {}, int pinned = 0, const Shape& shape = {});
+Layout floating(float width);   // a floating player: its name, which moves the window, back to its tab (in `add`), and close
+// Where a held tab lands: its place among the others, and the group it joins (an index into `chips`, -1 for none).
+// `was` is the group it is in now; it takes a little more to leave a group than to stay.
+struct Drop { int at = 0, group = -1; };
+Drop dropTab(const std::vector<float>& widths, const std::vector<Chip>& chips, int dragged, float left, int was);
+// The list of all tabs: one line per tab and per group name, top to bottom as the row is left to right. A folded group is only its name.
+struct Line { int tab = -1, group = -1; bool head = false; };
+std::vector<Line> listLines(int tabs, const std::vector<Chip>& chips);
+// Where a held line belongs when its top is at `top`: its place among the other tabs, and for a tab the group it joins.
+Drop dropLine(int tabs, const std::vector<Chip>& chips, Line held, float top);
+int stepGroup(int tabs, const std::vector<Chip>& chips, int group, int way);   // one block up (-1) or down (1)
+// Where a whole group lands: the index its first tab takes once the group is out of the row. Never inside another group.
+int dropGroup(const std::vector<float>& widths, const std::vector<Chip>& chips, int group, float left);
 }

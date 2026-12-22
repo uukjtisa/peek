@@ -11,7 +11,7 @@ void registerOnce(const wchar_t* name, WNDPROC p, UINT style = 0) {
     WNDCLASSW w{}; w.lpszClassName = name; w.lpfnWndProc = p; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.style = style; RegisterClassW(&w);
 }
 struct Menu {
-    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;
+    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; bool side = false; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;
 } menu;
 int closedTag = 0; ULONGLONG closedAt = 0;
 float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
@@ -20,9 +20,9 @@ int rowAt(float y) {
     for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 && !menu.rows[i].off ? i : -1; y -= k; }
     return -1;
 }
-void choose(int i) {
+void choose(int i, bool side = false) {
     if (i < 0) return;
-    auto f = menu.pick; int id = menu.rows[i].id; HWND o = menu.owner;
+    auto f = menu.pick; int id = menu.rows[i].id + (side && menu.rows[i].side ? kSide : 0); HWND o = menu.owner;
     closeMenu(); closedTag = 0; SetFocus(o); if (f) f(id);
 }
 LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -30,19 +30,20 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     float s = scaleOf(h);
     switch (m) {
     case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) closeMenu(); return 0;
-    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); if (i != menu.hot) { menu.hot = i; InvalidateRect(h, nullptr, FALSE); } return 0; }
-    case WM_LBUTTONUP: choose(rowAt(GET_Y_LPARAM(l) / s)); return 0;
+    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); RECT r; GetClientRect(h, &r); bool side = i >= 0 && menu.rows[i].side && GET_X_LPARAM(l) / s > r.right / s - 40; if (i != menu.hot || side != menu.side) { menu.hot = i; menu.side = side; InvalidateRect(h, nullptr, FALSE); } return 0; }
+    case WM_LBUTTONUP: { RECT r; GetClientRect(h, &r); choose(rowAt(GET_Y_LPARAM(l) / s), GET_X_LPARAM(l) / s > r.right / s - 40); return 0; }
     case WM_MOUSEWHEEL: {
         RECT r; GetClientRect(h, &r); float most = (std::max)(0.f, menu.total - r.bottom / s);
         menu.scroll = std::clamp(menu.scroll - GET_WHEEL_DELTA_WPARAM(w) * .5f, 0.f, most); InvalidateRect(h, nullptr, FALSE); return 0; }
     case WM_KEYDOWN: {
         if (w == VK_ESCAPE) { HWND o = menu.owner; closeMenu(); SetFocus(o); return 0; }
-        if (w == VK_RETURN || w == VK_SPACE) { choose(menu.hot); return 0; }
+        if (w == VK_RETURN || w == VK_SPACE) { choose(menu.hot, menu.side); return 0; }
+        if ((w == VK_RIGHT || w == VK_LEFT) && menu.hot >= 0 && menu.rows[menu.hot].side) { menu.side = w == VK_RIGHT; InvalidateRect(h, nullptr, FALSE); return 0; }
         int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)menu.rows.size();
         if (step) for (int k = 0, i = menu.hot; k < n; k++) {
             i = i < 0 && step < 0 ? n - 1 : (i + step + n) % n;
             if (menu.rows[i].id > 0 && !menu.rows[i].off) {
-                menu.hot = i; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
+                menu.hot = i; menu.side = false; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
                 RECT r; GetClientRect(h, &r); float view = r.bottom / s - 2 * kPad;
                 menu.scroll = std::clamp(menu.scroll, (std::max)(0.f, y + kRow - view), (std::max)(0.f, y)); break;
             }
@@ -59,11 +60,13 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 if (i == menu.hot || r.current) c.box(kPad, y, c.width() - 2 * kPad, k, t.hover, 4);
                 float x = 14;
                 if (r.picture) { c.picture(r.picture, x, y + 8, 16, o); x += 26; }
+                else if (r.group >= 0) { c.box(x + 1, y + 9, 14, 14, groupColor(r.group), 7, o); x += 26; }
                 else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
                 else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
+                float cut = r.side ? 30.f : 0.f; if (r.side) { if (i == menu.hot && menu.side) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
                 float rw = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right), c.width() * .4f) + 1;
-                c.text(r.text, x, y, c.width() - x - 14 - (rw ? rw + 12 : 0), k, t.text, {}, o);
-                if (rw) c.text(r.right, c.width() - 14 - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
+                c.text(r.text, x, y, c.width() - x - 14 - cut - (rw ? rw + 12 : 0), k, t.text, {}, o);
+                if (rw) c.text(r.right, c.width() - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
             }
             y += k;
         }
@@ -111,7 +114,7 @@ LRESULT CALLBACK askProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 
-struct Card { HWND h = nullptr, owner = nullptr; std::wstring title, body; std::vector<std::wstring> buttons; std::function<void(int)> pick; int hot = -2; float height = 0; } note_;
+struct Card { HWND h = nullptr, owner = nullptr; std::wstring title, body; std::vector<std::wstring> buttons; std::function<void(int)> pick; int hot = -2; float height = 0; bool good = false; } note_;
 D2D1_RECT_F cardButton(int i, float h) {   // -1 is the close button
     if (i < 0) return D2D1::RectF(328, 10, 352, 34);
     float x = 16; for (int k = 0; k < i; k++) x += Canvas::measure(note_.buttons[k]) + 24 + 8;
@@ -128,7 +131,7 @@ LRESULT CALLBACK cardProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: { int i = at(); if (i == -2) return 0; auto f = note_.pick; if (i == -1 || i == 0) endCard(); if (i >= 0 && f) f(i); return 0; }   // copying or opening the folder leaves the card up
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
-        Canvas c(h); auto& t = theme(); c.clear(t.pop); c.box(0, 0, 4, c.height(), t.danger);
+        Canvas c(h); auto& t = theme(); c.clear(t.pop); c.box(0, 0, 4, c.height(), note_.good ? t.accent : t.danger);
         c.text(note_.title, 16, 12, 304, 22, t.text, { 14, true }); c.text(note_.body, 16, 38, 328, 300, t.dim, { 13, false, Align::Left, true });
         auto x = cardButton(-1, note_.height); if (note_.hot == -1) c.box(x.left, x.top, 24, 24, t.hover, 4); c.icon(0xE8BB, x.left, x.top, 24, 24, t.text, 9);
         for (int i = 0; i < (int)note_.buttons.size(); i++) { auto b = cardButton(i, note_.height); float bw = b.right - b.left, bh = b.bottom - b.top;
@@ -190,9 +193,36 @@ void placeCard(HWND owner) {
     float s = scaleOf(owner); RECT r; GetClientRect(owner, &r); POINT o{ r.right, r.bottom }; ClientToScreen(owner, &o); int w = (int)(360 * s), h = (int)(note_.height * s);
     SetWindowPos(note_.h, nullptr, o.x - w - (int)(16 * s), o.y - h - (int)(16 * s), w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 }
-void card(HWND owner, const std::wstring& title, const std::wstring& body, std::vector<std::wstring> buttons, std::function<void(int)> pick) {
+void card(HWND owner, const std::wstring& title, const std::wstring& body, std::vector<std::wstring> buttons, std::function<void(int)> pick, bool good) {
     registerOnce(L"PeekCard", cardProc, CS_DROPSHADOW); endCard(); float bh; Canvas::measure(body, { 13, false, Align::Left, true }, 328, &bh);
-    note_.owner = owner; note_.title = title; note_.body = body; note_.buttons = std::move(buttons); note_.pick = std::move(pick); note_.height = 38 + bh + 14 + 46;
+    note_.owner = owner; note_.good = good; note_.title = title; note_.body = body; note_.buttons = std::move(buttons); note_.pick = std::move(pick); note_.height = 38 + bh + 14 + 46;
     note_.h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekCard", title.c_str(), WS_POPUP, 0, 0, 10, 10, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
     cornered(note_.h); placeCard(owner); ShowWindow(note_.h, SW_SHOWNOACTIVATE);
+}
+void closeCard() { endCard(); }
+POINT cardCorner() { RECT r{}; if (note_.h) GetWindowRect(note_.h, &r); return { r.right, r.bottom }; }
+
+// ---- accounts under a login box ----
+namespace {
+struct Suggest { HWND h = nullptr; std::vector<Row> rows; std::function<void(int)> pick; int hot = -1; } hint2_;
+float tall(const Row& r) { return !r.id ? 9.f : r.icon ? 36.f : 46.f; }
+LRESULT CALLBACK suggestProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (h != hint2_.h) return DefWindowProcW(h, m, w, l); float s = scaleOf(h); auto at = [&] { float y = GET_Y_LPARAM(l) / s - 5; for (int i = 0; i < (int)hint2_.rows.size(); i++) { float k = tall(hint2_.rows[i]); if (y >= 0 && y < k) return hint2_.rows[i].id ? i : -1; y -= k; } return -1; };
+    switch (m) {
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_MOUSEMOVE: { int i = at(); if (i != hint2_.hot) { hint2_.hot = i; InvalidateRect(h, nullptr, FALSE); } TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); return 0; }
+    case WM_MOUSELEAVE: hint2_.hot = -1; InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_LBUTTONUP: { int i = at(); if (i < 0) return 0; auto f = hint2_.pick; int id = hint2_.rows[i].id; endSuggest(); if (f) f(id); return 0; }
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: { Canvas c(h); auto& t = theme(); c.clear(t.pop); float y = 5; for (int i = 0; i < (int)hint2_.rows.size(); i++) { auto& r = hint2_.rows[i]; float k = tall(r); if (!r.id) { c.line(8, y + 4.5f, c.width() - 8, y + 4.5f, t.line); y += k; continue; } if (i == hint2_.hot) c.box(5, y, c.width() - 10, k, t.hover, 5);
+            if (r.icon) { c.icon(r.icon, 14, y, 20, k, t.text); c.text(r.text, 46, y, c.width() - 58, k, t.text); } else { if (r.picture) c.picture(r.picture, 15, y + 14, 18); else { c.box(14, y + 13, 20, 20, letterColor(r.colorKey), 4); c.text(std::wstring(1, r.letter), 14, y + 13, 20, 20, t.white, { 11, true, Align::Center }); } c.text(r.text, 46, y + 5, c.width() - 58, 20, t.text); c.text(r.right, 46, y + 23, c.width() - 58, 18, t.dim, { 12 }); } y += k; } return 0; }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+}
+void endSuggest() { if (!hint2_.h) return; HWND h = hint2_.h; hint2_ = {}; DestroyWindow(h); }
+void suggest(HWND owner, RECT box, std::vector<Row> rows, std::function<void(int)> pick) {
+    registerOnce(L"PeekSuggest", suggestProc, CS_DROPSHADOW); endSuggest(); float s = scaleOf(owner), high = 10; for (auto& r : rows) high += tall(r); int w = (int)std::clamp((float)(box.right - box.left), 250 * s, 420 * s), h = (int)(high * s);
+    MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromRect(&box, MONITOR_DEFAULTTONEAREST), &mi); int y = box.bottom + (int)(4 * s); if (y + h > mi.rcWork.bottom) y = box.top - h - (int)(4 * s);
+    hint2_.rows = std::move(rows); hint2_.pick = std::move(pick); hint2_.h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekSuggest", L"Accounts", WS_POPUP, box.left, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr); cornered(hint2_.h); ShowWindow(hint2_.h, SW_SHOWNOACTIVATE);
 }

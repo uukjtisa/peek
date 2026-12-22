@@ -7,6 +7,7 @@ struct CommandLine {
     std::wstring addExtension;        // absolute folder
     bool missing = false;             // `error` is about a file that isn't there
     bool reload = false, phone = false, host = false, help = false, version = false;
+    unsigned long after = 0;          // a restart: wait for this process to end first
     std::wstring data;                // profile folder override, used by the tests
     std::wstring error;
 };

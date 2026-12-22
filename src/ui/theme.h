@@ -6,10 +6,14 @@
 
 struct Theme {
     bool dark = false;
-    D2D1_COLOR_F bar, tab, hover, text, dim, line, accent, pop, around, onAccent, danger, white, badge;
+    D2D1_COLOR_F bar, tab, hover, text, dim, line, edge, strong, accent, pop, around, onAccent, danger, white, badge;
 };
 const Theme& theme();
+void chooseTheme(int how);                 // 0 like Windows, 1 light, 2 dark
 bool refreshTheme();                       // re-reads Windows' light/dark setting; true if it changed
 COLORREF gdi(const D2D1_COLOR_F& c);
 D2D1_COLOR_F letterColor(const std::wstring& key);   // steady colour for a page with no icon
+constexpr int kGroupColors = 8;
+D2D1_COLOR_F groupColor(int i);            // tab groups; readable under groupInk in light and dark
+D2D1_COLOR_F groupInk();
 void darkFrame(HWND h);                    // window border and shadow follow the theme

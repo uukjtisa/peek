@@ -1,13 +1,21 @@
 #include "ui/bar_layout.h"
 #include <algorithm>
+#include <cmath>
 
 namespace bar {
 // Shrinks like CSS flexbox: in proportion to the starting width, never below the minimum.
-static std::vector<float> widths(int n, int active, float room, int pinned) {
-    std::vector<float> w(n); std::vector<bool> fixed(n, false); for (int i = 0; i < pinned && i < n; i++) if (i != active) { w[i] = kPinned; fixed[i] = true; }
-    auto want = [&](int i) { return i == active ? kActive : kTab; };
-    auto least = [&](int i) { return i == active ? kActiveMin : kTabMin; };
-    room -= kGap * std::max(0, n - 1);
+static bool folded(const Shape& s, int i) { for (auto& c : s.chips) if (c.folded && i >= c.first && i < c.first + c.count) return true; return false; }
+static float extras(int n, const Shape& s) {   // names and gaps
+    float t = 0; int items = (int)s.chips.size(); for (auto& c : s.chips) t += c.w; for (int i = 0; i < n; i++) items += !folded(s, i); return t + kGap * std::max(0, items - 1);
+}
+static std::vector<float> widths(int n, int active, float room, int pinned, const Shape& s, float least0 = kActiveMin) {
+    std::vector<float> w(n); std::vector<bool> fixed(n, false); for (int i = 0; i < n; i++) if (folded(s, i)) fixed[i] = true; else if (i < pinned && i != active) { w[i] = kPinned; fixed[i] = true; }
+    auto want = [&](int i) { return i == active ? s.active : kTab; };
+    auto least = [&](int i) { return i == active ? std::min(least0, s.active) : kTabMin; };
+    room -= extras(n, s);
+    // The open tab keeps its text for as long as the others can still show a name.
+    if (active >= 0 && active < n) { float left = room - s.active; int others = 0; for (int i = 0; i < n; i++) if (i != active) { if (fixed[i]) left -= w[i]; else others++; }
+        if (others && left / others >= kCloseMin + 24 && left / others < kTab) { for (int i = 0; i < n; i++) if (i != active && !fixed[i]) w[i] = left / others; w[active] = s.active; return w; } }
     for (;;) {
         float left = room, base = 0;
         for (int i = 0; i < n; i++) if (fixed[i]) left -= w[i]; else base += want(i);
@@ -20,46 +28,109 @@ static std::vector<float> widths(int n, int active, float room, int pinned) {
         if (!again) return w;
     }
 }
-int slot(const std::vector<float>& w, int dragged, float left) {
-    float x = 0; int at = 0;
-    for (int i = 0; i < (int)w.size(); i++) { if (i == dragged) continue; if (x + w[i] / 2 < left) at++; x += w[i] + kGap; }
+Drop dropTab(const std::vector<float>& w, const std::vector<Chip>& chips, int dragged, float left, int was) {
+    struct Seat { float x, w; int group; bool hidden; }; std::vector<Seat> seats; std::vector<float> chipX(chips.size(), 0); float x = 0;
+    for (int i = 0; i < (int)w.size(); i++) {
+        int g = -1; for (int k = 0; k < (int)chips.size(); k++) if (i >= chips[k].first && i < chips[k].first + chips[k].count) g = k;
+        if (g >= 0 && i == chips[g].first) { chipX[g] = x; x += chips[g].w + kGap; }
+        if (i == dragged) continue;
+        bool hide = g >= 0 && chips[g].folded; seats.push_back({ hide ? chipX[g] : x, hide ? chips[g].w : w[i], g, hide }); if (!hide) x += w[i] + kGap;
+    }
+    Drop d; for (auto& s : seats) if (s.x + s.w / 2 < left) d.at++;
+    int a = d.at > 0 ? seats[d.at - 1].group : -1, b = d.at < (int)seats.size() ? seats[d.at].group : -1;
+    if (a >= 0 && a == b) { if (!chips[a].folded) d.group = a; else while (d.at < (int)seats.size() && seats[d.at].group == a) d.at++; return d; }
+    if (a >= 0 && !chips[a].folded) { auto& s = seats[d.at - 1]; if (left < s.x + s.w + (was == a ? 24 : -10)) { d.group = a; return d; } }
+    if (b >= 0 && !chips[b].folded && left > chipX[b] + (was == b ? -6 : chips[b].w * .5f)) { d.group = b; return d; }
+    // the only tab of its group stays with the name until it is pulled well away
+    if (was >= 0 && chips[was].count == 1 && dragged == chips[was].first && left > chipX[was] - 24 && left < chipX[was] + chips[was].w + w[dragged] * .6f) d.group = was;
+    return d;
+}
+std::vector<Line> listLines(int n, const std::vector<Chip>& chips) {
+    std::vector<Line> o; for (int i = 0; i < n; i++) { int g = -1; for (int k = 0; k < (int)chips.size(); k++) if (i >= chips[k].first && i < chips[k].first + chips[k].count) g = k; if (g >= 0 && chips[g].first == i) o.push_back({ -1, g, true }); if (g < 0 || !chips[g].folded) o.push_back({ i, g }); } return o;
+}
+Drop dropLine(int n, const std::vector<Chip>& chips, Line held, float top) {
+    Drop d; if (held.head) {   // whole blocks: a single tab, or another group
+        float y = 0; for (int i = 0; i < n;) { int g = -1; for (int k = 0; k < (int)chips.size(); k++) if (chips[k].first == i) g = k; int many = g >= 0 ? chips[g].count : 1; float h = kLine * (g < 0 ? 1 : chips[g].folded ? 1 : 1 + many); if (g != held.group) { if (y + h / 2 < top + 4) d.at += many; y += h; } i += many; }
+        d.group = held.group; return d; }
+    auto all = listLines(n, chips); std::vector<Line> rest; int was = held.group; for (auto& l : all) if (l.head || l.tab != held.tab) rest.push_back(l);
+    int i = std::clamp((int)std::lround(top / kLine), 0, (int)rest.size()); const Line* a = i > 0 ? &rest[i - 1] : nullptr; const Line* b = i < (int)rest.size() ? &rest[i] : nullptr; float into = top + kLine / 2 - i * kLine;
+    auto without = [&](int k) { return k - (held.tab < k); };
+    d.at = !b ? n - 1 : without(b->head ? chips[b->group].first : b->tab);
+    if (a && a->group >= 0) { auto& g = chips[a->group]; if (g.folded) d.at = std::max(d.at, without(g.first + g.count)); else if ((b && !b->head && b->group == a->group) || into < kLine * (was == a->group ? .9f : .35f)) d.group = a->group; }
+    return d;
+}
+int stepGroup(int n, const std::vector<Chip>& chips, int g, int way) {
+    int first = chips[g].first; if (way > 0) { int next = first + chips[g].count; if (next >= n) return first; for (auto& c : chips) if (c.first == next) return first + c.count; return first + 1; }
+    if (first <= 0) return first; for (auto& c : chips) if (c.first + c.count == first) return first - c.count; return first - 1;
+}
+int dropGroup(const std::vector<float>& w, const std::vector<Chip>& chips, int group, float left) {
+    auto in = [&](int i) { for (int k = 0; k < (int)chips.size(); k++) if (i >= chips[k].first && i < chips[k].first + chips[k].count) return k; return -1; };
+    float x = 0; int at = 0, seen = 0;
+    for (int i = 0; i < (int)w.size();) {
+        int g = in(i), n = g >= 0 ? chips[g].count : 1; float size = g >= 0 ? chips[g].w : w[i];
+        if (g >= 0 && !chips[g].folded) for (int k = i; k < i + n; k++) size += kGap + w[k];
+        if (g != group || group < 0) { if (x + size / 2 < left) at = seen + n; x += size + kGap; seen += n; } i += n;
+    }
     return at;
 }
-Layout arrange(float width, int n, int active, int ext, float scroll, Held held, int pinned) {
+int extensionRoom(float width) { float left = width - 8 - kButton * 3 - kButton * 2 - kCaption * 3 - kButton - kDragMin; return std::clamp((int)((left * .42f) / kButton), 2, 10); }
+Layout floating(float width) { Layout l; float name = std::max(0.f, width - kCaption - kButton - 8); l.strip = { 4, name }; l.tabs = { { 4, name } }; l.last = 1; l.add = { width - kCaption - kButton, kButton }; l.close = { width - kCaption, kCaption }; return l; }
+Layout arrange(float width, int n, int active, int ext, int from, Held held, int pinned, const Shape& given) {
+    Shape shape = given; const bool tight = width < kTight; const float gap = tight ? kDragTight : kDragMin, least = tight ? kActiveTight : kActiveMin;
     Layout l; float x = 4;
     auto put = [&](Span& s, float w) { s = { x, w }; x += w; };
-    put(l.back, kButton); put(l.forward, kButton); put(l.reload, kButton); x += 4;
+    put(l.back, kButton); put(l.forward, tight ? 0 : kButton); put(l.reload, kButton); x += 4;
     // Extension buttons give way before the tabs do; the menu still reaches them.
-    float fixedRight = kButton * 3 + kCaption * 3, fixedMid = kButton + kDragMin;
-    int shown = std::max(0, std::min(ext, (int)((width - x - fixedMid - fixedRight - kActiveMin - kButton) / kButton)));
+    float fixedRight = kButton * (tight ? 1 : 2) + kCaption * 3, fixedMid = kButton + gap;
+    int shown = std::max(std::min(ext, 2), tight ? 0 : std::min(ext, (int)((width - x - fixedMid - fixedRight - kActiveMin - kButton) / kButton)));
     float room = width - x - fixedMid - fixedRight - shown * kButton;
-    auto total = [&](const std::vector<float>& w) { float t = kGap * std::max(0, n - 1); for (float v : w) t += v; return t; };
-    auto w = widths(n, active, room, pinned);
-    auto small = [&](int i) { return i < pinned && i != active; };
-    if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = kPinned; if (active >= 0 && active < n) k[active] = held.active; if (total(k) <= room + .5f) w = k; }
-    float all = 0;
-    if (total(w) > room + .5f) { l.overflow = true; all = 44; room -= all; w = widths(n, active, room, pinned); if (active >= 0 && active < n) w[active] = std::clamp(room, 0.f, w[active]); }
+    auto total = [&](const std::vector<float>& w) { float t = extras(n, shape); for (float v : w) t += v; return t; };
+    auto w = widths(n, active, room, pinned, shape, least);
+    auto small = [&](int i) { return (i < pinned && i != active) || folded(shape, i); };
+    if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = folded(shape, i) ? 0 : kPinned; if (active >= 0 && active < n) k[active] = held.active; if (total(k) <= room + .5f) w = k; }
+    float all = shape.list ? kAll : 0; room -= all; bool over = n > 0 && total(w) > room + .5f;
+    if (over) { room -= kAll - all; all = kAll; 
+        // The open tab comes with its group's name. When both don't fit, the name becomes a dot.
+        float beside = 0; if (active >= 0 && active < n) for (auto& c : shape.chips) if (!c.folded && active >= c.first && active < c.first + c.count) { if (room - c.w - kGap < std::min(kActiveShare, shape.active)) c.w = std::min(c.w, kDot); beside = c.w + kGap; }
+        w = widths(n, active, room, pinned, shape, least); if (active >= 0 && active < n) w[active] = std::clamp(room - beside, 0.f, w[active]); }
     if (held.tab <= 0 && n > 1 && active >= 0 && active < n && w[active] > kActiveShare) {
         int others = 0; float other = 0; for (int i = 0; i < n; i++) if (i != active && !small(i)) { others++; other = w[i]; }
         float spare = w[active] - kActiveShare, wish = (kCloseMin - other) * others;
         if (others && wish > 0) { float take = std::min(spare, wish); for (int i = 0; i < n; i++) if (i != active && !small(i)) w[i] += take / others; w[active] -= take; }
     }
-    float sum = total(w);
-    l.strip = { x, std::max(0.f, std::min(sum, room)) };
-    l.scrollMax = std::max(0.f, sum - l.strip.w);
-    float pos = 0, a0 = 0, a1 = 0;
-    for (int i = 0; i < n; i++) { l.tabs.push_back({ pos, w[i] }); if (i == active) { a0 = pos; a1 = pos + w[i]; } pos += w[i] + kGap; }
-    if (scroll < 0) scroll = a1 > l.strip.w ? a1 - l.strip.w : 0, scroll = std::min(scroll, a0);
-    l.scroll = std::clamp(scroll, 0.f, l.scrollMax);
+    // The full row first, then the part of it that shows.
+    float pos = 0; std::vector<float> starts(n), ends(n); std::vector<int> of(n, -1); std::vector<Span> chips(shape.chips.size());
+    for (int i = 0; i < n; i++) {
+        for (int k = 0; k < (int)shape.chips.size(); k++) { auto& c = shape.chips[k]; if (i >= c.first && i < c.first + c.count) of[i] = k; if (c.first == i) { chips[k] = { pos, c.w }; pos += c.w + kGap; } }
+        bool in = folded(shape, i), head = of[i] >= 0 && shape.chips[of[i]].first == i; l.tabs.push_back({ pos, in ? 0 : w[i] }); starts[i] = head || in ? chips[of[i]].x : pos; ends[i] = in ? chips[of[i]].x + chips[of[i]].w : pos + w[i]; if (!in) pos += w[i] + kGap;
+    }
+    int a = 0, b = n; float extra = 0; const float sum = std::max(0.f, pos - (n ? kGap : 0));
+    if (over) {
+        auto name = [&](int i) { int k = of[i]; return k >= 0 && i > shape.chips[k].first && !shape.chips[k].folded ? shape.chips[k].w + kGap : 0; };   // its group's name comes along
+        auto cost = [&](int i, int j) { return ends[j] - starts[i] + name(i); };
+        a = std::clamp(from < 0 ? shape.start : from, 0, n - 1); if (folded(shape, a)) a = shape.chips[of[a]].first;
+        if (from < 0 && active >= 0 && active < n) { a = std::min(a, active); while (a < active && cost(a, active) > room + .5f) a++; }
+        b = a + 1; if (from < 0 && active >= a && active < n) b = active + 1; while (b < n && cost(a, b) <= room + .5f) b++;
+        while (a > 0 && cost(a - 1, b - 1) <= room + .5f) a--; if (folded(shape, a)) a = shape.chips[of[a]].first;
+        extra = name(a); if (extra + ends[b - 1] - starts[a] > room + .5f) extra = 0;
+        if (active >= a && active < b) { float more = std::clamp(room - extra - (ends[b - 1] - starts[a]), 0.f, std::max(0.f, shape.active - w[active])); l.tabs[active].w += more; for (int i = active; i < n; i++) { ends[i] += more; if (i > active) { l.tabs[i].x += more; starts[i] += more; } } for (auto& c : chips) if (c.x > l.tabs[active].x) c.x += more; }
+    }
+    l.first = a; l.last = b; l.scroll = n ? starts[a] - extra : 0; l.strip = { x, over ? std::min(room, extra + ends[b - 1] - starts[a]) : std::max(0.f, std::min(sum, room)) };
     for (auto& t : l.tabs) t.x += l.strip.x - l.scroll;
+    for (int k = 0; k < (int)chips.size(); k++) { auto& c = shape.chips[k]; bool some = c.first < b && c.first + c.count > a; float at = chips[k].x + l.strip.x - l.scroll; if (over && some && c.first < a) { at = l.strip.x; some = extra > 0; } l.chips.push_back({ at, some ? c.w : 0 }); }
     x += l.strip.w;
     if (all) put(l.all, all);
     put(l.add, kButton);
-    float right = std::max(x + kDragMin, width - fixedRight - shown * kButton);
+    float right = std::max(x + gap, width - fixedRight - shown * kButton);
     l.drag = { x, right - x }; x = right;
     for (int i = 0; i < shown; i++) { Span s; put(s, kButton); l.extensions.push_back(s); }
-    put(l.phone, kButton); put(l.pin, kButton); put(l.more, kButton);
+    put(l.pin, tight ? 0 : kButton); put(l.more, kButton);
     put(l.minimise, kCaption); put(l.maximise, kCaption); put(l.close, kCaption);
+    if (shape.edit && !shape.list && active >= 0 && active < n && width < kTypeAlone && l.tabs[active].w < kTypeRoom) {
+        const float left = l.strip.x, wide = std::min(kActive, l.more.x - (tight ? 0 : kButton) - gap - left);
+        for (auto& t : l.tabs) t = { left, 0 }; for (auto& c : l.chips) c = { left, 0 };
+        l.tabs[active] = l.strip = { left, wide }; l.first = active; l.last = active + 1; l.scroll = 0; l.all = { left + wide, 0 }; l.add = { left + wide, 0 }; l.extensions.clear(); l.drag = { left + wide, l.more.x - (tight ? 0 : kButton) - left - wide };
+    }
     return l;
 }
 }

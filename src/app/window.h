@@ -1,5 +1,6 @@
 // One Peek window: its bar, its tabs and the page area. What windows share is in shared.h.
 #pragma once
+#include "app/shield.h"
 #include "app/shared.h"
 #include "ui/bar.h"
 #include "ui/flyout.h"
@@ -7,11 +8,19 @@
 
 struct Tab {
     int id = ++count; static inline int count = 0;   // for the log
+    ULONGLONG turn = 0; static inline ULONGLONG turns = 0;   // the order tabs were looked at, for closing one
+    ULONGLONG twinAt = 0; std::weak_ptr<Tab> twin;   // it just opened a page of its own site in a new tab: see the click trap in wire()
+    std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
+    std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
     std::wstring url, title; Picture icon;
     ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> view;
-    bool loading = false, creating = false, suspended = false, loud = false, muted = false, pinned = false; ULONGLONG seen = 0;
+    bool loading = false, creating = false, suspended = false, loud = false, muted = false, pinned = false; std::wstring loginUser; std::vector<std::wstring> loginSent; ULONGLONG loginAt = 0;   // a login just typed on the page: address, name, password. Only until it is saved or dropped
+    int group = 0, home = 0; ULONGLONG seen = 0;   // home: 1 its home screen is loading, 2 it shows (then the address is empty)
+   
+    // A page asked for a floating player: when, how big, and the tab that became it.
+    ULONGLONG floatAsked = 0; int floatW = 0, floatH = 0; std::weak_ptr<Tab> child; ULONGLONG childAt = 0;
     std::vector<std::function<void()>> onView;
     // What is left of a tab that was let go: a picture, where it was scrolled to, and its back/forward list.
     std::vector<BYTE> ghost; Picture shown; double scroll = 0; std::vector<std::wstring> past, future; bool waking = false, leaving = false;
@@ -21,7 +30,7 @@ using TabPtr = std::shared_ptr<Tab>;
 class Window {
 public:
     explicit Window(Shared& s) : s_(s), engine_(s.engine), ext_(s.ext), store_(s.store) {}
-    bool create(const RECT* at);
+    bool create(const RECT* at, bool floating = false);
     void fill(const SavedWindow& saved);                   // its tabs from last time, asleep
     void start(bool front);                                // shows it once it has tabs
     bool translate(MSG& m);
@@ -32,12 +41,23 @@ public:
     int indexOf(const Tab* t) const;
     bool phone() const { return phone_; }
     bool fullScreen() const { return full_; }
+    bool floating() const { return float_; }               // a page's small player: on top, no bar, never saved
 
     // Moving tabs between windows. The page keeps running throughout.
     void release(const TabPtr& t);
     void adopt(const TabPtr& t, int at);
     void reorder(int from, int to);
     int slotFor(const TabPtr& t, int want) const;          // pinned tabs stay together on the left
+    void regroup(const TabPtr& t, int group);              // joins it (0: leaves). The tab stays where it is.
+    void fixGroups();                                      // a group's tabs stay side by side
+    TabPtr current() const { return tabs_[cur_]; }
+    void closeWhere(const TabPtr& keep, const std::function<bool(int)>& which, bool sure = false); void pin(const TabPtr& t, bool on); void rest(const TabPtr& t, bool drop);
+    bool homeShows() const { return !tabs_.empty() && current()->home == 2; }
+    RECT onScreen(RECT page) const;                         // a box on the page, in page pixels
+    void signOutEverywhere(); void settingsAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id);
+    void after(UINT ms, std::function<void()> f);
+    void tellFront(bool on) const;                         // the home screen moves only while Peek is the app in use
+    void showTab(int i) { select(i); } void fillGroup(const Group& g); void dropGroupTabs(int id);
     void settle();                                         // after a drag: focus the page, save
     void closeEmpty();
     bool overBar(POINT screen, float margin) const;
@@ -49,37 +69,39 @@ public:
     void raise();
     void refresh();
     void say(const std::wstring& s);
+    void navigate(const TabPtr& t, const std::wstring& url);
     void countTabs(int& all, int& awake, int& frozen, int& ghosts) const { for (auto& t : tabs_) { all++; if (t->suspended) frozen++; else if (t->ctl) awake++; else if (!t->ghost.empty()) ghosts++; } }
     void editAddress();
     void engineReady();
-    void dropViews() { for (auto& t : tabs_) dropView(t); }
+    void dropViews() { dropSpare(); for (auto& t : tabs_) dropView(t); }
     ICoreWebView2* anyView() const { for (auto& t : tabs_) if (t->view) return t->view.Get(); return nullptr; }
     void eachUrl(const std::function<void(const std::wstring&)>& f) const { for (auto& t : tabs_) f(t->url); }
     SavedWindow saved() const;
     void tellPages(const std::wstring& json, const Tab* only) const;   // Peek's own pages in this window
     bool extensionMuted(const std::wstring& url, bool on); // the engine raises no event for this, and reports it wrongly
     void storeDone(std::unique_ptr<Fetched> f);
-    void blockerReady();
+    void blockerReady(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
+    void focusPage(); void closeTab(int i);
 private:
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
     HWND h_ = nullptr; Bar bar_; std::vector<TabPtr> tabs_; int cur_ = 0;
+    bool float_ = false, closing_ = false; void becomeFloat(int w, int h, HWND beside); void backToTab(); void floatOut(const TabPtr& t, int w, int h); void closeChild(const TabPtr& t);
     bool phone_ = false, land_ = false, pinned_ = false, hidden_ = false, revealed_ = false, full_ = false, pageFull_ = false, dirty_ = false;
     int width_ = 0, hot_ = -1, engineTries_ = 0; float slide_ = 1; ULONGLONG slideAt_ = 0, awaySince_ = 0; WINDOWPLACEMENT before_{ sizeof(WINDOWPLACEMENT) };
-    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine };
+    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare };
+    TabPtr spare_;                                         // a home screen kept ready out of sight: the next new tab, so it opens at once. One for all of Peek
+    void makeSpare(); void dropSpare();
 
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     LRESULT on(UINT, WPARAM, LPARAM);
-    TabPtr current() const { return tabs_[cur_]; }
-    void select(int i, bool focus = true); void closeTab(int i); void closeAll(); void moveOn(int step); void reopen();
-    void navigate(const TabPtr& t, const std::wstring& url);
+        void select(int i, bool focus = true); void closeAll(bool sure = false); void moveOn(int step); void reopen();
     void ensureView(const TabPtr& t); void viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c); void wire(const TabPtr& t); void showView(const TabPtr& t, bool on);
-    void sleepTabs(); void letGo(const TabPtr& t); void wake(const TabPtr& t); bool jump(const TabPtr& t, bool back); static RECT aside(RECT r) { OffsetRect(&r, -20000, 0); return r; } void dropView(const TabPtr& t); void after(UINT ms, std::function<void()> f);
-    void layout(); RECT pageRect() const; void later();
-    void press(Part p, int i); void mute(const TabPtr& t, bool on); bool key(UINT vk); void moreMenu(); void tabMenu(); void tabActions(int i, POINT at); void pin(const TabPtr& t, bool on); void closeWhere(const TabPtr& keep, const std::function<bool(int)>& which); void moveTo(const TabPtr& t, Window* w); int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile(); void openPath(const std::wstring& path, bool reveal);
+    void sleepTabs(); void letGo(const TabPtr& t); void wake(const TabPtr& t); bool jump(const TabPtr& t, bool back); static RECT aside(RECT r) { OffsetRect(&r, -20000, 0); return r; } void dropView(const TabPtr& t); void layout(); RECT pageRect() const; void later();
+    void press(Part p, int i); void mute(const TabPtr& t, bool on); bool key(UINT vk); void moreMenu(); void tabMenu(); void tabActions(int i, POINT at); void groupsMenu(); void askDeleteGroup(int id); void groupActions(int id, POINT at); void newGroup(const TabPtr& t, POINT at); void joinGroup(const TabPtr& t, int id); void leaveGroup(const TabPtr& t); void foldGroup(int id, bool on); void closeGroup(int id); void moveGroup(int id, float left); void moveGroupTo(int id, int at); void groupToWindow(int id); void goHome(const TabPtr& t); int barPlace(int ext) const; void runExtension(int ext); void extensionList(); void restFocus(); void moveTo(const TabPtr& t, Window* w); int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile(); void openPath(const std::wstring& path, bool reveal);
     void setPin(bool on); void setHidden(bool on); void setFull(bool on); void reveal(bool on); void pollEdge();
-    void forgetLogins(); void setDefault(); void addFolder(); std::vector<int> barExtensions() const; void newWindow();
-    void paint(); int recentAt(POINT p) const; float top() const; bool blank() const { return tabs_.empty() || current()->url.empty(); }
+    void setDefault(); void addFolder(); std::vector<int> barExtensions() const; void newWindow();
+    void paint(); float top() const; bool blank() const { return tabs_.empty() || current()->url.empty(); }
     void askThen(const std::wstring& t, const std::wstring& b, const std::wstring& v, std::function<void()> f);
-    void focusPage(); void onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventArgs* a);
+    void onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventArgs* a);
 };

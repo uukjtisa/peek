@@ -22,9 +22,10 @@ LRESULT CALLBACK Bar::proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 const bar::Span* Bar::span(Part p, int i) const {
     switch (p) {
     case Part::Back: return &l_.back; case Part::Forward: return &l_.forward; case Part::Reload: return &l_.reload; case Part::AllTabs: return &l_.all; case Part::Add: return &l_.add;
-    case Part::Phone: return &l_.phone; case Part::Pin: return &l_.pin; case Part::More: return &l_.more; case Part::Minimise: return &l_.minimise; case Part::Maximise: return &l_.maximise; case Part::Close: return &l_.close;
+    case Part::Pin: return &l_.pin; case Part::More: return &l_.more; case Part::Minimise: return &l_.minimise; case Part::Maximise: return &l_.maximise; case Part::Close: return &l_.close;
     case Part::Tab: case Part::CloseTab: case Part::Sound: return i >= 0 && i < (int)l_.tabs.size() ? &l_.tabs[i] : nullptr;
     case Part::Extension: return i >= 0 && i < (int)l_.extensions.size() ? &l_.extensions[i] : nullptr;
+    case Part::Group: return i >= 0 && i < (int)l_.chips.size() ? &l_.chips[i] : nullptr;
     default: return nullptr;
     }
 }
@@ -32,13 +33,14 @@ Part Bar::hit(POINT pt, int* index) const {
     float s = scaleOf(hwnd_), x = pt.x / s, y = pt.y / s; int dummy; if (!index) index = &dummy; *index = 0;
     if (y < 0 || y >= bar::kHeight) return Part::None;
     if (l_.strip.has(x)) {
-        for (int i = 0; i < (int)l_.tabs.size(); i++) if (l_.tabs[i].has(x)) {
+        for (int i = 0; i < (int)l_.chips.size(); i++) if (l_.chips[i].has(x)) { *index = i; return Part::Group; }
+        for (int i = l_.first; i < l_.last && i < (int)l_.tabs.size(); i++) if (l_.tabs[i].has(x)) {
             *index = i; auto& t = l_.tabs[i]; if (i < (int)m_.tabs.size() && m_.tabs[i].sound && !(i == m_.active && edit_) && x >= t.x + soundLeft(i) && x < t.x + soundLeft(i) + 21) return Part::Sound;
             return closable(i) && x >= t.x + closeLeft(i) - 1 && x < t.x + t.w - 2 ? Part::CloseTab : Part::Tab;
         }
         return Part::Drag;
     }
-    for (auto p : { Part::Back, Part::Forward, Part::Reload, Part::AllTabs, Part::Add, Part::Phone, Part::Pin, Part::More, Part::Minimise, Part::Maximise, Part::Close }) if (span(p, 0)->has(x)) return p;
+    for (auto p : { Part::Back, Part::Forward, Part::Reload, Part::AllTabs, Part::Add, Part::Pin, Part::More, Part::Minimise, Part::Maximise, Part::Close }) if (span(p, 0)->has(x)) return p;
     for (int i = 0; i < (int)l_.extensions.size(); i++) if (l_.extensions[i].has(x)) { *index = i; return Part::Extension; }
     return Part::Drag;
 }
@@ -47,13 +49,37 @@ POINT Bar::below(Part p, int i, bool rightEdge) const {
     ClientToScreen(hwnd_, &r); return r;
 }
 void Bar::relayout(bool keep) {
-    RECT r; GetClientRect(hwnd_, &r);
-    l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : l_.scroll, held_, (int)std::count_if(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.pinned; }));
+    RECT r; GetClientRect(hwnd_, &r); if (l_.tabs.size() == m_.tabs.size() && dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first;
+    if (carries) l_ = bar::floating(r.right / scaleOf(hwnd_)); else l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : near_, held_, (int)std::count_if(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.pinned; }), shape());
     placeEdit(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
+float Bar::chipWidth(const BarGroup& g) const {
+    std::wstring n = g.name.substr(0, 40); if (g.folded) n += (n.empty() ? L"" : L"  ") + std::to_wstring(g.count);
+    return n.empty() ? 20.f : std::min(150.f, Canvas::measure(n, { 12, true }) + 18);
+}
+// The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
+bar::Shape Bar::shape() const {
+    bar::Shape s; s.start = near_; s.list = list_; s.edit = edit_ != nullptr; for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
+    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
+    return s;
+}
+std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
+std::vector<bar::Chip> Bar::chipsNow() const { auto c = shape().chips; for (size_t i = 0; i < c.size() && i < l_.chips.size(); i++) if (l_.chips[i].w > 0) c[i].w = l_.chips[i].w; return c; }   // as wide as they are drawn
+bar::Drop Bar::dropFor(POINT p, float in, int dragged, int was) const { return bar::dropTab(rowWidths(), chipsNow(), dragged, tabLeft(p, in) - l_.strip.x + l_.scroll, was); }
+int Bar::groupSlot(int g, float edge) const { return bar::dropGroup(rowWidths(), chipsNow(), g, edge - l_.strip.x + l_.scroll); }
+// Where everything that can move belongs. A tab that doesn't fit is a sliver at the end it left by.
+std::vector<Bar::Spot> Bar::spots() const {
+    std::vector<Spot> o; float end = l_.strip.x + l_.strip.w; for (int i = 0; i < (int)l_.tabs.size() && i < (int)m_.tabs.size(); i++) { auto& t = l_.tabs[i]; o.push_back(l_.fits(i) ? Spot{ m_.tabs[i].id, t.x, t.w } : Spot{ m_.tabs[i].id, i < l_.first ? l_.strip.x : end, 0 }); }
+    for (int g = 0; g < (int)l_.chips.size() && g < (int)m_.groups.size(); g++) { auto& c = l_.chips[g]; o.push_back({ (const void*)(INT_PTR)m_.groups[g].id, c.w > 0 ? c.x : m_.groups[g].first < l_.first ? l_.strip.x : end, c.w }); }
+    if (l_.all.w > 0) o.push_back({ &l_.all, l_.all.x, l_.all.w }); o.push_back({ &l_.add, l_.add.x, l_.add.w }); return o;
+}
+Bar::Spot Bar::drawn(const void* id, float x, float w) const { for (auto& s : shown_) if (s.id == id) return s; return { id, x, w }; }
+int Bar::hidden() const { int n = 0; for (int i = 0; i < (int)l_.tabs.size(); i++) n += !l_.fits(i) && l_.tabs[i].w > 0; return n; }
+void Bar::remember() { if (l_.tabs.empty()) return; auto now = spots(); for (auto& s : now) s = drawn(s.id, s.x, s.w); shown_ = std::move(now); SetTimer(hwnd_, 3, 10, nullptr); }
+float Bar::chipLeft(int g) const { auto& c = m_.groups[g]; auto& k = l_.chips[g]; if (dragged_ >= 0 && !c.folded && c.first < (int)l_.tabs.size() && c.first != dragged_ && l_.fits(c.first)) return shownLeft(c.first) - k.w - bar::kGap; return drawn((const void*)(INT_PTR)c.id, k.x, k.w).x; }
 void Bar::set(BarModel m) {
     if (m.tabs.size() > m_.tabs.size()) held_ = {};
-    bool same = m.active == m_.active && m.tabs.size() == m_.tabs.size(); m_ = std::move(m);
+    bool same = m.active == m_.active && m.tabs.size() == m_.tabs.size(); if (dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first; l_.tabs.clear(); m_ = std::move(m);
     bool busy = std::any_of(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.loading; });
     if (busy) SetTimer(hwnd_, 1, 33, nullptr); else KillTimer(hwnd_, 1);
     relayout(!same);
@@ -62,34 +88,29 @@ void Bar::flash(int i) { flash_ = i; SetTimer(hwnd_, 2, 900, nullptr); Invalidat
 void Bar::hoverMaximise(bool on) { if (on) hover(Part::Maximise, 0); else if (hot_ == Part::Maximise) hover(Part::None, 0); }
 float Bar::insideTab(int i, POINT p) const { ScreenToClient(hwnd_, &p); return i < (int)l_.tabs.size() ? std::clamp(p.x / scaleOf(hwnd_) - l_.tabs[i].x, 0.f, l_.tabs[i].w) : 0; }
 float Bar::tabLeft(POINT p, float in) const { ScreenToClient(hwnd_, &p); return p.x / scaleOf(hwnd_) - in; }
-int Bar::slotFor(POINT p, float in, int dragged) const {
-    std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w);
-    return bar::slot(w, dragged, tabLeft(p, in) - l_.strip.x + l_.scroll);
-}
 void Bar::hold() {
     if (held_.tab > 0 || m_.active >= (int)l_.tabs.size()) return;
     held_.active = l_.tabs[m_.active].w; for (int i = 0; i < (int)l_.tabs.size(); i++) if (i != m_.active && !m_.tabs[i].pinned) { held_.tab = l_.tabs[i].w; break; }
 }
 void Bar::letGo() {
     if (held_.tab <= 0) return;
-    shown_.clear(); for (int k = 0; k < (int)l_.tabs.size() && k < (int)m_.tabs.size(); k++) shown_.push_back({ m_.tabs[k].id, l_.tabs[k].x });
-    held_ = {}; relayout(); SetTimer(hwnd_, 3, 10, nullptr);
+    held_ = {}; relayout();
 }
 void Bar::drag(int i, float at) {
     if (i < 0 && dragged_ < 0) return;
-    if (dragged_ < 0) { shown_.clear(); for (int k = 0; k < (int)l_.tabs.size() && k < (int)m_.tabs.size(); k++) shown_.push_back({ m_.tabs[k].id, l_.tabs[k].x }); hover(Part::None, 0); }
-    if (i < 0 && dragged_ < (int)m_.tabs.size()) for (auto& s : shown_) if (s.first == m_.tabs[dragged_].id) s.second = dragLeft_;
+    if (dragged_ < 0) { remember(); hover(Part::None, 0); }
+    if (i < 0 && dragged_ < (int)m_.tabs.size()) for (auto& s : shown_) if (s.id == m_.tabs[dragged_].id) s.x = dragLeft_;
     dragged_ = i; dragLeft_ = at; SetTimer(hwnd_, 3, 10, nullptr); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 float Bar::shownLeft(int i) const {
     if (i == dragged_) return std::clamp(dragLeft_, l_.strip.x, std::max(l_.strip.x, l_.strip.x + l_.strip.w - l_.tabs[i].w));
-    for (auto& s : shown_) if (s.first == m_.tabs[i].id) return s.second;
-    return l_.tabs[i].x;
+    return drawn(m_.tabs[i].id, l_.tabs[i].x, l_.tabs[i].w).x;
 }
 // Each tab covers a third of the distance home every frame, which eases out by itself.
 void Bar::slide() {
-    BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0); bool still = true; std::vector<std::pair<const void*, float>> next;
-    for (int i = 0; i < (int)l_.tabs.size() && i < (int)m_.tabs.size(); i++) { float x = i == dragged_ ? dragLeft_ : shownLeft(i), d = l_.tabs[i].x - x; if (i != dragged_) { if (!moves || (d < .6f && d > -.6f)) x = l_.tabs[i].x; else { x += d * .33f; still = false; } } next.push_back({ m_.tabs[i].id, x }); }
+    BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0); bool still = true; auto next = spots();
+    auto step = [&](float now, float to) { float d = to - now; if (!moves || (d < .6f && d > -.6f)) return to; still = false; return now + d * .33f; };
+    for (auto& s : next) { auto was = drawn(s.id, s.x, s.w); if (dragged_ >= 0 && dragged_ < (int)m_.tabs.size() && s.id == m_.tabs[dragged_].id) s.x = dragLeft_; else s.x = step(was.x, s.x); s.w = step(was.w, s.w); }
     shown_ = std::move(next); if (still && dragged_ < 0) { shown_.clear(); KillTimer(hwnd_, 3); } InvalidateRect(hwnd_, nullptr, FALSE);
 }
 std::wstring Bar::tipFor(Part p, int i) const {
@@ -97,9 +118,10 @@ std::wstring Bar::tipFor(Part p, int i) const {
     case Part::Back: return L"Back (Alt+Left)"; case Part::Forward: return L"Forward (Alt+Right)";
     case Part::Reload: return m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].loading ? L"Stop (Esc)" : L"Reload (F5)";
     case Part::Tab: if (i < (int)m_.tabs.size()) { auto& t = m_.tabs[i]; return t.title + (t.url.empty() ? L"" : L"\n" + t.url.substr(0, 300)) + (t.asleep ? L"\nAsleep, wakes when clicked" : L""); } break;
-    case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return L"All tabs"; case Part::Add: return L"New tab (Ctrl+T)";
+    case Part::Group: if (i < (int)m_.groups.size()) { auto& g = m_.groups[i]; return (g.name.empty() ? L"Tab group" : g.name) + L", " + std::to_wstring(g.count) + (g.count == 1 ? L" tab" : L" tabs") + (g.folded ? L"\nClick to unfold" : L"\nClick to fold, right-click for more"); } break;
+    case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
-    case Part::Phone: return L"Phone size (F8)"; case Part::Pin: return L"Stay on top (F7)"; case Part::More: return L"More";
+    case Part::Pin: return L"Stay on top (F7)"; case Part::More: return L"More";
     default: break;
     }
     return L"";
@@ -115,18 +137,27 @@ void Bar::hover(Part p, int i) {
 void Bar::paint() {
     Canvas c(hwnd_); auto& t = theme(); c.clear(t.bar); const float y = 4;
     auto button = [&](const bar::Span& s, Part p, wchar_t g, bool on = false, bool off = false) {
-        bool h = hot_ == p && !off; if (h || on) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
-        c.icon(g, s.x, y, s.w, bar::kButtonH, off ? t.line : on ? t.accent : t.text);
+        if (s.w <= 0) return;
+        bool h = hot_ == p && !off; if (h || on) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4); if (h) c.ring(s.x, y, s.w, bar::kButtonH, t.strong, 4, 1);
+        if (g) c.icon(g, s.x, y, s.w, bar::kButtonH, off ? t.line : on ? t.accent : t.text);
     };
     bool busy = m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].loading;
     button(l_.back, Part::Back, 0xE72B, false, !m_.canBack); button(l_.forward, Part::Forward, 0xE72A, false, !m_.canForward); button(l_.reload, Part::Reload, busy ? 0xE711 : 0xE72C);
-    c.clip(l_.strip.x, 0, l_.strip.w, bar::kHeight);
+    auto allAt = drawn(&l_.all, l_.all.x, l_.all.w), addAt = drawn(&l_.add, l_.add.x, l_.add.w); addAt.x = (std::min)(addAt.x, (std::max)(l_.add.x, l_.drag.x + l_.drag.w - l_.add.w)); allAt.x = (std::min)(allAt.x, addAt.x - l_.all.w); const float stripEnd = l_.all.w > 0 ? allAt.x : addAt.x;   // the buttons after the tabs move with them
+    c.clip(l_.strip.x, 0, (std::max)(0.f, stripEnd - l_.strip.x), bar::kHeight);
+    for (int g = 0; g < (int)std::min(l_.chips.size(), m_.groups.size()); g++) {   // the name, and a line in its colour under its tabs
+        auto& k = m_.groups[g]; float x = chipLeft(g), w = drawn((const void*)(INT_PTR)k.id, 0, l_.chips[g].w).w; if (w < 2) continue; c.clip(x, 0, w, bar::kHeight); auto ink = groupColor(k.color); bool on = hot_ == Part::Group && hotI_ == g; std::wstring n = k.name.substr(0, 40); if (k.folded) n += (n.empty() ? L"" : L"  ") + std::to_wstring(k.count);
+        if (n.empty() || (l_.chips[g].w > 0 && l_.chips[g].w <= bar::kDot)) c.box(x + 3, y + 7, 14, 14, ink, 7, on ? .8f : 1); else { c.box(x, y + 4, w, 20, ink, 6, on ? .85f : 1); c.text(n, x + 9, y + 4, l_.chips[g].w > 0 ? l_.chips[g].w - 14 : w, 20, groupInk(), { 12, true }); if (on) c.ring(x, y + 4, w, 20, t.text, 6, 1); }
+        c.unclip();
+    }
     for (int turn = 0, total = (int)std::min(l_.tabs.size(), m_.tabs.size()); turn <= total; turn++) {
         int i = turn == total ? dragged_ : turn; if (i < 0 || i >= total || (turn < total && i == dragged_)) continue;   // the held tab is drawn last, on top
-        bar::Span s = l_.tabs[i]; s.x = shownLeft(i); auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
-        if (s.x + s.w < l_.strip.x || s.x > l_.strip.x + l_.strip.w) continue;
+        bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || i == dragged_ ? s.x : 0, l_.fits(i) || i == dragged_ ? s.w : 0); s = { shownLeft(i), i == dragged_ ? s.w : at.w }; if (!l_.fits(i) && i != dragged_) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
+        if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && i != dragged_) h = false;
         if (i == dragged_) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
-        if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
+        if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
+        if (!carries) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
+        for (auto& g : m_.groups) if (!g.folded && i >= g.first && i < g.first + g.count) c.box(s.x + 5, bar::kHeight - 6, s.w - 10, 2, groupColor(g.color), 1);
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundLeft(i) > 6;
         if (heard && !beside) { }   // the speaker sits here instead, drawn below
@@ -138,28 +169,29 @@ void Bar::paint() {
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
             float right = beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
-            c.text(a ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
+            c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
         if (heard) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
         if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, t.line, 3); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? t.text : t.dim, 9); }
         if ((a && edit_) || flash_ == i) c.ring(s.x, y, s.w, bar::kButtonH, t.accent);
+        c.unclip();
     }
     c.unclip();
-    if (l_.overflow) {
-        auto& s = l_.all; if (hot_ == Part::AllTabs) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
-        c.text(std::to_wstring(m_.tabs.size()), s.x + 2, y, 24, bar::kButtonH, t.text, { 13, false, Align::Right }); c.icon(0xE70D, s.x + 28, y, 12, bar::kButtonH, t.text, 9);
+    if (l_.all.w > 0) {
+        bar::Span a{ allAt.x, l_.all.w }; int n = hidden(); button(a, Part::AllTabs, 0, list_); if (hot_ != Part::AllTabs) c.ring(a.x, y, a.w, bar::kButtonH, t.edge, 4, 1);
+        if (n) c.text(L"+" + std::to_wstring(n), a.x + 2, y, 28, bar::kButtonH, t.text, { 13, true, Align::Right }); c.icon(0xE70D, n ? a.x + 32 : a.x, y, n ? 12 : a.w, bar::kButtonH, t.text, 9);
     }
-    button(l_.add, Part::Add, 0xE710);
+    button({ addAt.x, l_.add.w }, Part::Add, carries ? 0xE8A7 : 0xE710);
     for (int i = 0; i < (int)l_.extensions.size(); i++) {
         auto& s = l_.extensions[i]; auto& e = m_.extensions[i];
-        if (hot_ == Part::Extension && hotI_ == i) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
+        if (hot_ == Part::Extension && hotI_ == i) { c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4); c.ring(s.x, y, s.w, bar::kButtonH, t.strong, 4, 1); }
         if (e.glyph) c.icon(e.glyph, s.x, y, s.w, bar::kButtonH, e.on ? t.accent : t.dim);
         else if (e.icon) c.picture(e.icon, s.x + 8, y + 6, 16);
         else { c.box(s.x + 8, y + 6, 16, 16, letterColor(e.name), 3); c.text(e.name.substr(0, 1), s.x + 8, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
         if (!e.badge.empty()) { std::wstring b = e.badge.substr(0, 4); float w = (std::max)(12.f, Canvas::measure(b, { 9, true }) + 6); c.box(s.x + s.w - w, y + 15, w, 12, t.badge, 3); c.text(b, s.x + s.w - w, y + 15, w, 12, t.white, { 9, true, Align::Center }); }
     }
-    button(l_.phone, Part::Phone, 0xE8EA, m_.phone); button(l_.pin, Part::Pin, m_.pinned ? 0xE840 : 0xE718, m_.pinned); button(l_.more, Part::More, 0xE712);
-    auto cap = [&](const bar::Span& s, Part p, wchar_t g) { bool h = hot_ == p, x = p == Part::Close; if (h) c.box(s.x, 0, s.w, bar::kHeight - 1, x ? t.danger : t.hover); c.icon(g, s.x, 0, s.w, bar::kHeight - 1, h && x ? t.white : t.text, 10); };
+    button(l_.pin, Part::Pin, m_.pinned ? 0xE840 : 0xE718, m_.pinned); button(l_.more, Part::More, 0xE712);
+    auto cap = [&](const bar::Span& s, Part p, wchar_t g) { if (s.w <= 0) return; bool h = hot_ == p, x = p == Part::Close; if (h) c.box(s.x, 0, s.w, bar::kHeight - 1, x ? t.danger : t.hover); c.icon(g, s.x, 0, s.w, bar::kHeight - 1, h && x ? t.white : t.text, 10); };
     cap(l_.minimise, Part::Minimise, 0xE921); cap(l_.maximise, Part::Maximise, m_.maximised ? 0xE923 : 0xE922); cap(l_.close, Part::Close, 0xE8BB);
     c.line(0, bar::kHeight - .5f, c.width(), bar::kHeight - .5f, t.line);
 }
@@ -176,11 +208,12 @@ void Bar::edit(const std::wstring& text) {
         SendMessageW(edit_, EM_SETLIMITTEXT, 1 << 20, 0); SendMessageW(edit_, WM_SETFONT, (WPARAM)font_, FALSE);
         SetWindowSubclass(edit_, editProc, 1, (DWORD_PTR)this);
     } else SetWindowTextW(edit_, text.c_str());
-    placeEdit(); SetFocus(edit_); SendMessageW(edit_, EM_SETSEL, 0, -1); InvalidateRect(hwnd_, nullptr, FALSE);
+    relayout(); SetFocus(edit_); SendMessageW(edit_, EM_SETSEL, 0, -1); InvalidateRect(hwnd_, nullptr, FALSE);
 }
+std::wstring Bar::typed() const { if (!edit_) return L""; int n = GetWindowTextLengthW(edit_); std::wstring s(n + 1, 0); GetWindowTextW(edit_, s.data(), n + 1); s.resize(n); return s; }
 void Bar::stopEdit() {
     if (!edit_) return;
-    HWND e = edit_; edit_ = nullptr; DestroyWindow(e); DeleteObject(font_); DeleteObject(tabBrush_); InvalidateRect(hwnd_, nullptr, FALSE);
+    HWND e = edit_; edit_ = nullptr; DestroyWindow(e); DeleteObject(font_); DeleteObject(tabBrush_); relayout();
     if (left) left();
 }
 LRESULT CALLBACK Bar::editProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR ref) {
@@ -206,20 +239,24 @@ LRESULT Bar::on(UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_APP: if ((HWND)w == edit_) stopEdit(); return 0;
     case WM_NCHITTEST: {
+        if (covers) return HTCLIENT;   // the page lies under the bar, and would get what the bar lets through
         ScreenToClient(h, &p); Part k = hit(p);
         RECT wr; GetWindowRect(h, &wr); RECT pr; GetClientRect(GetParent(h), &pr);
         bool edge = !IsZoomed(GetParent(h)) && (p.y < 5 * scaleOf(h));
-        return edge || k == Part::Drag || k == Part::Maximise || k == Part::None ? HTTRANSPARENT : HTCLIENT; }
+        return edge || (carries && k == Part::Tab) || k == Part::Drag || k == Part::Maximise || k == Part::None ? HTTRANSPARENT : HTCLIENT; }
     case WM_SETCURSOR: { GetCursorPos(&p); ScreenToClient(h, &p); if (LOWORD(l) == HTCLIENT && (HWND)w == h) { bool text = hit(p, &i) == Part::Tab && i == m_.active; SetCursor(LoadCursor(nullptr, text ? IDC_IBEAM : IDC_ARROW)); return TRUE; } break; }
-    case WM_MOUSEMOVE: { KillTimer(h, 4); if (GetCapture() == h && dragMove) { ClientToScreen(h, &p); dragMove(p); return 0; } if (!tracking_) { TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); tracking_ = true; } Part k = hit(p, &i); hover(k, i); return 0; }
+    case WM_MOUSEMOVE: { KillTimer(h, 4); if (heldGroup_ && GetCapture() == h) { float s = scaleOf(h); if (!groupMoves_ && std::abs(p.x - groupAt_.x) < 5 * s) return 0; if (!groupMoves_) { groupMoves_ = true; hover(Part::None, 0); } if (groupMove) groupMove(heldGroup_, p.x / s - inGroup_); return 0; }
+        if (GetCapture() == h && dragMove) { ClientToScreen(h, &p); dragMove(p); return 0; } if (!tracking_) { TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); tracking_ = true; } Part k = hit(p, &i); hover(k, i); return 0; }
     case WM_MOUSELEAVE: tracking_ = false; if (held_.tab > 0) SetTimer(h, 4, 450, nullptr);   /* a hand may slip off for a moment */ if (hot_ != Part::Maximise) hover(Part::None, 0); return 0;
-    case WM_LBUTTONDOWN: down_ = hit(p, &downI_); if (down_ == Part::Tab && press) { bool was = downI_ == m_.active; int at = downI_; down_ = Part::None; if (!was) press(Part::Tab, at); ClientToScreen(h, &p); if (grab) grab(at, p, was); } return 0;
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: if (covers) if (Part k = hit(p); p.y < 5 * scaleOf(h) || k == Part::Drag || k == Part::None) {   // so it starts the move itself
+        POINT at = p; ClientToScreen(h, &at); LPARAM where = MAKELPARAM(at.x, at.y); HWND top = GetParent(h); LRESULT spot = SendMessageW(top, WM_NCHITTEST, 0, where); if (spot != HTCLIENT && spot != HTMAXBUTTON) { stopEdit(); SendMessageW(top, m == WM_LBUTTONDOWN ? WM_NCLBUTTONDOWN : WM_NCLBUTTONDBLCLK, spot, where); return 0; } }
+        down_ = hit(p, &downI_); if (down_ == Part::Group) { stopEdit(); heldGroup_ = m_.groups[downI_].id; groupAt_ = p; groupMoves_ = false; inGroup_ = p.x / scaleOf(h) - l_.chips[downI_].x; SetCapture(h); return 0; } if (down_ == Part::Tab && press) { bool was = downI_ == m_.active; int at = downI_; down_ = Part::None; if (!was) press(Part::Tab, at); ClientToScreen(h, &p); if (grab) grab(at, p, was); } return 0;
     case WM_KEYDOWN: if (w == VK_ESCAPE && GetCapture() == h && dragCancel) dragCancel(); return 0;
-    case WM_CAPTURECHANGED: if (dragLost) dragLost((HWND)l); return 0;
-    case WM_LBUTTONUP: { if (GetCapture() == h && dragDrop) { ClientToScreen(h, &p); dragDrop(p); return 0; } Part k = hit(p, &i), d = down_; down_ = Part::None; if (k == d && i == downI_ && k != Part::None && press) { if (k == Part::CloseTab) hold(); press(k, i); } return 0; }
+    case WM_CAPTURECHANGED: heldGroup_ = 0; if (dragLost) dragLost((HWND)l); return 0;
+    case WM_LBUTTONUP: { if (heldGroup_) { int id = heldGroup_; bool moved = groupMoves_; heldGroup_ = 0; ReleaseCapture(); down_ = Part::None; if (!moved && press) press(Part::Group, id); return 0; } if (GetCapture() == h && dragDrop) { ClientToScreen(h, &p); dragDrop(p); return 0; } Part k = hit(p, &i), d = down_; down_ = Part::None; if (k == d && i == downI_ && k != Part::None && press) { if (k == Part::CloseTab) hold(); press(k, i); } return 0; }
     case WM_MBUTTONUP: if (hit(p, &i) == Part::Tab || hit(p, &i) == Part::CloseTab) if (closeTab) { hold(); closeTab(i); } return 0;
-    case WM_RBUTTONUP: if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
-    case WM_MOUSEWHEEL: l_.scroll = std::clamp(l_.scroll - GET_WHEEL_DELTA_WPARAM(w) * .8f, 0.f, l_.scrollMax); relayout(false); return 0;
+    case WM_RBUTTONUP: if (hit(p, &i) == Part::Group && groupMenu) { int id = m_.groups[i].id; ClientToScreen(h, &p); groupMenu(id, p); return 0; } if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
+    case WM_MOUSEWHEEL: if (hidden()) { near_ = std::clamp(l_.first + (GET_WHEEL_DELTA_WPARAM(w) < 0 ? 1 : -1), 0, (int)m_.tabs.size() - 1); int to = near_; remember(); l_.first = to; relayout(false); } return 0;
     case WM_TIMER: if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;
     case WM_SIZE: relayout(); return 0;

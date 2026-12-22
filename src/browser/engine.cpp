@@ -8,6 +8,7 @@ void Engine::start(const std::wstring& profile, const std::wstring& clickless, s
     if (!clickless.empty()) args += L" --allowlisted-extension-id=" + clickless;
     o->put_AdditionalBrowserArguments(args.c_str());
     o->put_AreBrowserExtensionsEnabled(TRUE);
+    o->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);   // thin, rounded, over the page. A site with its own keeps it.
     // peek:// is for Peek's own pages. No site may load anything from it.
     auto own = Microsoft::WRL::Make<CoreWebView2CustomSchemeRegistration>(L"peek"); own->put_TreatAsSecure(TRUE); own->put_HasAuthorityComponent(TRUE);
     ICoreWebView2CustomSchemeRegistration* schemes[] = { own.Get() }; o->SetCustomSchemeRegistrations(1, schemes);

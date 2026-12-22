@@ -15,7 +15,7 @@
 The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` holds the `[M]` rule.
 
 ## Added after the mock
-- Extension buttons sit left of the phone button. The ad blocker's shield is first: accent when blocking, grey when the site is allowed.
+- Right of the tabs: extensions kept in the bar, the extension list, the ad blocker's shield (accent when blocking, grey when the site is allowed), stay on top, the menu. Phone size is only in the menu (F8).
 - Close button: on every tab of 58 or wider, and under the mouse from 36. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
 - Speaker: left of the close button, or in place of the page icon on tabs narrower than 84. Grey when muted.
 - The failure card: 360 wide, in the window's lower right corner, a red edge, up to three buttons with the main one first. It stays until closed and never takes the keyboard.
@@ -23,3 +23,10 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - A menu choice that doesn't apply right now is shown faint, not hidden, so the others keep their place.
 - A dragged tab follows the mouse and is drawn on top; the others ease into place.
 - Peek's own pages (`res/pages`) share `page.css`, which repeats the theme's colours. Cards have 8 corners, controls 4.
+- The open tab is as long as its address needs, from 136 to 380, and 380 while typing.
+- Tab groups: a name in the group's colour before its tabs (20 high, corners 6), and a 2 px line under them. Eight colours in `theme.cpp`. Folded, only the name and the number of tabs show. The group card is 268 wide.
+- Closed groups: rounded names on the home screen, above Recent.
+- Floating player: no bar, on top, lower right corner.
+- A menu row can have a small button at its right end (`Row::side`), for a switch that belongs to that row.
+- Peek's pages share one sidebar in one order (`nav.js`, `page.css`). Below 680 wide the bar puts Forward and stay on top in the menu, and a group's name shrinks to a dot before the open tab gets unreadable.
+- A card can also carry good news: accent edge instead of red. Same size, same place.

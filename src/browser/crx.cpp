@@ -1,3 +1,4 @@
+#include "vault/crypto.h"
 #include "browser/crx.h"
 #include "common/text.h"
 #include <windows.h>
@@ -55,17 +56,6 @@ bool readCrx(const std::string& b, Crx& out) {
         }
     }
     return false;
-}
-std::string base64(const std::string& in) {
-    static const char* t = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    std::string o;
-    for (size_t i = 0; i < in.size(); i += 3) {
-        unsigned v = (unsigned char)in[i] << 16; int n = 1;
-        if (i + 1 < in.size()) { v |= (unsigned char)in[i + 1] << 8; n++; }
-        if (i + 2 < in.size()) { v |= (unsigned char)in[i + 2]; n++; }
-        o += t[v >> 18]; o += t[v >> 12 & 63]; o += n > 1 ? t[v >> 6 & 63] : '='; o += n > 2 ? t[v & 63] : '=';
-    }
-    return o;
 }
 std::string withKey(const std::string& m, const std::string& key) {
     Json j;

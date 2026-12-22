@@ -1,0 +1,30 @@
+// Peek's shield: keeps its settings, tells the blocking engine what to do, and stops what a list can't: tricks played on a click.
+#pragma once
+#include "shield/rules.h"
+#include <windows.h>
+#include <functional>
+#include <memory>
+#include <string>
+
+struct Shared; struct Tab; class Window; struct Json;
+using TabRef = std::shared_ptr<Tab>;
+// A click being watched ("Catch a bad click"): what was clicked, and what it then tried.
+struct Caught { bool clicked = false; std::wstring selector, name, link, opened, moved; bool cover = false; };
+class Shield {
+public:
+    explicit Shield(Shared& s) : s_(s) {}
+    void begin(); void tick(); void radarDone(std::string body);
+    void engineReady(bool first);                                         // the engine is loaded: hand over the orders if they changed
+    Guard level(const std::wstring& url) const { return levelFor(st_, url); }
+    bool off(const std::wstring& url) const { return level(url) == Guard::Off; }
+    void restore(const std::string& saved);
+    void panel(Window* w); void asked(Tab* page, const std::wstring& what, const std::wstring& id); std::wstring json() const; Guard start() const { return st_.start; } void setStart(Guard l);
+    // Clicks. `opens` and `moves` say whether to stop it.
+    bool opens(const TabRef& t, const std::wstring& url, bool user); bool moves(const TabRef& t, const std::wstring& url, bool redirected);
+    void loaded(const TabRef& t);                                         // the page is there: put the watcher in if this site needs one
+    void heard(const TabRef& t, const std::wstring& what, const std::wstring& id);   // from a page Peek is pointing at
+    void stopPicking(const TabRef& t);
+private:
+    Shared& s_; ShieldState st_; Radar radar_; bool fetching_ = false; int run_ = 0;
+    void save(); void tally(const TabRef& t); void push(std::function<void()> then); void change(const TabRef& reload); void tell(); void pick(const TabRef& t, bool click); void judge(const TabRef& t); void count(const std::wstring& kind, const std::wstring& site); bool isAd(const std::wstring& url, std::wstring* host = nullptr) const;
+};

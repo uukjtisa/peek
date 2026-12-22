@@ -14,6 +14,9 @@ bool isLocalSite(const std::wstring& url);   // served by this PC
 bool notSecure(const std::wstring& url);
 // "https://host:port" for web pages, "" for everything else.
 std::wstring originOf(const std::wstring& url);
+inline constexpr const wchar_t* kHome = L"peek://home/";   // a new tab shows it, with an empty address
+bool quietDevTools(std::string& preferences);   // the engine's own settings file: developer tools open on the page, not on a welcome page. True when it changed
+void searchWith(int engine);                    // Google, DuckDuckGo, Bing, Brave: the home screen's choice, used by the bar too
 // Files a tab can show by itself: pages, PDF, pictures, sound, video and plain text.
 // Peek's own name for an address: peek-extension:// for an extension's pages. toUrl turns it back.
 std::wstring peekName(const std::wstring& url);
