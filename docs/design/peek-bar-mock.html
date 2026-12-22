@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Peek bar mock</title>
+<style>
+*{box-sizing:border-box}
+:root{--bar:#f3f3f3;--tab:#fff;--hover:#e5e5e5;--text:#1b1b1b;--dim:#626262;--line:#d9d9d9;--accent:#005fb8;--pop:#fcfcfc;--around:#e4e4e4;--onacc:#fff}
+.dark{--bar:#202020;--tab:#353535;--hover:#303030;--text:#f5f5f5;--dim:#aaa;--line:#3d3d3d;--accent:#60cdff;--pop:#2b2b2b;--around:#161616;--onacc:#003350}
+body{margin:0;padding:20px;background:#8a929c;font:13px "Segoe UI Variable Text","Segoe UI",sans-serif;color:#111}
+button{font:inherit;color:inherit;border:0;background:none;padding:0}
+.i{font-family:"Segoe Fluent Icons","Segoe MDL2 Assets";font-size:14px;font-style:normal;line-height:1}
+#ctl{display:flex;gap:6px;flex-wrap:wrap;margin:0 auto 14px;max-width:1120px;align-items:center}
+#ctl button{background:#fff;border-radius:4px;padding:6px 10px}#ctl button:hover{background:#eee}
+#ctl b{margin-right:6px}
+#win{position:relative;width:1120px;max-width:100%;height:660px;margin:auto;background:var(--around);color:var(--text);border-radius:8px;overflow:hidden;box-shadow:0 16px 44px #0007;display:flex;flex-direction:column;transition:width .18s ease-out}
+#win.narrow{width:560px}#win.full{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;border-radius:0;z-index:5}
+#bar{height:36px;flex:none;background:var(--bar);display:flex;align-items:center;padding-left:4px;border-bottom:1px solid var(--line);z-index:3}
+.k{width:32px;height:28px;border-radius:4px;display:grid;place-items:center;flex:none}
+.k:hover,.k.open{background:var(--hover)}.k:disabled{opacity:.35}.k.on{color:var(--accent);background:var(--hover)}
+.cap{width:44px;height:35px;display:grid;place-items:center;flex:none}.cap .i{font-size:10px}.cap:hover{background:var(--hover)}.cap.x:hover{background:#c42b1c;color:#fff}
+#tabs{display:flex;gap:2px;min-width:0;flex:0 1 auto;height:28px;margin-left:4px;overflow-x:auto;scrollbar-width:none}
+.t{display:flex;align-items:center;gap:7px;height:28px;padding:0 9px;border-radius:4px;flex:0 1 136px;min-width:34px;color:var(--dim);overflow:hidden;cursor:default}
+.t:hover{background:var(--hover)}.t .n{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1;min-width:0}
+.t.a{flex:0 1 380px;width:380px;min-width:120px;background:var(--tab);color:var(--text);cursor:text}
+.t .c{width:20px;height:20px;border-radius:3px;display:grid;place-items:center;flex:none;visibility:hidden}.t .c .i{font-size:9px}
+.t:not(.a) .c{display:none}.t.a:hover .c,.t.a .c:focus-visible{visibility:visible}.t .c:hover{background:var(--hover)}
+.fav{width:16px;height:16px;border-radius:3px;flex:none;display:grid;place-items:center;font-size:10px;font-weight:600;color:#fff}
+.t.z .fav{filter:grayscale(1);opacity:.45}.t.z .n{opacity:.6}
+.t.flash{outline:2px solid var(--accent);outline-offset:-2px}
+.t input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font:inherit}
+.t.edit{outline:2px solid var(--accent);outline-offset:-2px}
+.spin{width:14px;height:14px;margin:1px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s .8s linear infinite;flex:none}@keyframes s{to{transform:rotate(1turn)}}
+#win .t{container-type:inline-size}@container(max-width:36px){.t .n{display:none}}
+#all{width:auto;min-width:32px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:4px}#all .i{font-size:9px}
+#list{position:absolute;top:38px;width:300px;max-height:420px;overflow:auto;background:var(--pop);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 22px #0004;z-index:4}#list .z{opacity:.55}#list .cur{background:var(--hover)}
+#drag{flex:1;min-width:40px;height:100%}
+#win.hid #bar{position:absolute;left:0;right:0;top:0;transform:translateY(-100%);transition:transform .16s ease-out;box-shadow:0 4px 14px #0004}
+#win.hid.show #bar{transform:none}
+#edge{position:absolute;left:0;right:0;top:0;height:5px;z-index:2;display:none}#win.hid #edge{display:block}
+#view{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center}
+#page{flex:1;min-height:0;width:100%;background:#fff;color:#20242a;overflow:auto;container-type:inline-size}
+#win.phone #page{width:360px;flex:0 1 800px;box-shadow:0 0 0 1px var(--line)}
+#win.phone.land #page{width:min(800px,100%);flex-basis:360px}
+#size{display:none;align-items:center;gap:4px;height:36px;color:var(--dim);flex:none}#win.phone #size{display:flex}
+#size button{height:26px;padding:0 8px;border-radius:4px}#size button:hover{background:var(--hover)}
+.s{padding:28px}.s h1{font-size:24px;margin:0 0 6px;overflow-wrap:anywhere}.s p{margin:0 0 20px;color:#59616b}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.g div{height:150px;border-radius:6px;background:#e9edf1}
+@container(max-width:600px){.s{padding:18px}.g{grid-template-columns:1fr}.s h1{font-size:20px}}
+.new{min-height:100%;background:var(--pop);color:var(--text);padding:48px 24px}.new>div{max-width:520px;margin:auto}.new h2{font-size:14px;margin:0 0 8px}
+.r{display:flex;gap:10px;align-items:center;width:100%;padding:8px;border-radius:4px;text-align:left}.r:hover{background:var(--hover)}.r span:last-child{margin-left:auto;color:var(--dim)}
+#menu{position:absolute;right:140px;top:38px;width:290px;background:var(--pop);border:1px solid var(--line);border-radius:8px;padding:4px;box-shadow:0 8px 22px #0004;z-index:4}
+#menu button{display:flex;width:100%;height:32px;align-items:center;gap:10px;padding:0 10px;border-radius:4px}#menu button:hover{background:var(--hover)}
+#menu kbd{font:inherit;color:var(--dim);margin-left:auto}#menu hr{border:0;border-top:1px solid var(--line);margin:4px}#menu .on .i{color:var(--accent)}
+#ask{position:absolute;inset:0;background:#0006;display:grid;place-items:center;z-index:6}#ask>div{width:360px;background:var(--pop);border-radius:8px;padding:20px}
+#ask h2{font-size:18px;margin:0 0 8px}#ask p{margin:0 0 20px;color:var(--dim)}#ask footer{display:flex;gap:8px;justify-content:flex-end}
+#ask footer button{padding:7px 14px;border-radius:4px;border:1px solid var(--line)}#ask .go{background:var(--accent);color:var(--onacc);border:0}
+#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:var(--pop);border:1px solid var(--line);border-radius:6px;padding:8px 14px;z-index:2;white-space:nowrap}
+[hidden]{display:none!important}
+#notes{max-width:1120px;margin:18px auto;background:#fff;border-radius:6px;padding:14px 20px;line-height:1.55}#notes h3{margin:0 0 4px;font-size:14px}#notes ul{margin:0;padding-left:18px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation-duration:3s}}
+</style></head><body>
+<div id="ctl"><b>Try it (not part of Peek):</b><button data-c="theme">Light / dark</button><button data-c="narrow">Narrow window</button><button data-c="many">12 tabs</button><button data-c="few">4 tabs</button><button data-c="load">Page loading</button><button data-c="agent">Agent opens a mock that's already open</button></div>
+<div id="win" data-part="P1 Peek window">
+ <div id="edge" data-part="P2 Top edge"></div>
+ <div id="bar" data-part="P3 Bar">
+  <button class="k" title="Back (Alt+Left)"><i class="i">&#xE72B;</i></button><button class="k" disabled title="Forward (Alt+Right)"><i class="i">&#xE72A;</i></button><button class="k" id="rel" title="Reload (F5)"><i class="i">&#xE72C;</i></button>
+  <div id="tabs" data-part="P4 Tabs"></div>
+  <button class="k" id="all" data-part="P14 All tabs" title="All tabs" hidden><span></span><i class="i">&#xE70D;</i></button>
+  <button class="k" id="add" data-part="P5 New tab" title="New tab (Ctrl+T)"><i class="i">&#xE710;</i></button>
+  <div id="drag" data-part="P6 Drag space" title="Drag here to move the window"></div>
+  <button class="k" data-do="phone" data-part="P7 Phone size" title="Phone size (F8)"><i class="i">&#xE8EA;</i></button>
+  <button class="k" data-do="pin" data-part="P8 Pin" title="Stay on top (F7)"><i class="i">&#xE718;</i></button>
+  <button class="k" id="more" data-part="P9 More" title="More"><i class="i">&#xE712;</i></button>
+  <button class="cap" title="Minimise"><i class="i">&#xE921;</i></button><button class="cap" title="Maximise"><i class="i">&#xE922;</i></button><button class="cap x" title="Close"><i class="i">&#xE8BB;</i></button>
+ </div>
+ <div id="view"><div id="size" data-part="P10 Phone size strip"><button id="w" title="Change phone width">360 × 800</button><button id="rot" title="Rotate"><i class="i">&#xE7AD;</i></button></div><div id="page" data-part="P11 Page"></div></div>
+ <div id="menu" data-part="P12 Menu" hidden>
+  <button data-do="phone"><i class="i">&#xE8EA;</i>Phone size<kbd>F8</kbd></button><button data-do="pin"><i class="i">&#xE718;</i>Stay on top<kbd>F7</kbd></button><button data-do="hide"><i class="i">&#xE740;</i>Hide the bar<kbd>F9</kbd></button><button data-do="dev"><i class="i">&#xEC7A;</i>Developer tools<kbd>F12</kbd></button><hr>
+  <button data-do="forget"><i class="i">&#xE74D;</i>Forget logins…<kbd>Ctrl+Shift+Del</kbd></button><button data-do="assoc"><i class="i">&#xE7C3;</i>Open .html files with Peek…</button>
+ </div>
+ <div id="list" data-part="P15 Tab list" hidden></div>
+ <div id="hint" hidden></div>
+ <div id="ask" data-part="P13 Forget logins" hidden><div role="dialog" aria-modal="true" aria-labelledby="q"><h2 id="q">Forget all logins?</h2><p>This signs you out of every site in Peek. Chrome and Edge aren't touched.</p><footer><button id="no">Cancel</button><button class="go" id="yes">Forget logins</button></footer></div></div>
+</div>
+<div id="notes"><h3>Round 1</h3><ul>
+<li>The active tab is the address. Click it, or press Ctrl+L, to see and edit the full address.</li>
+<li>F9 hides the bar. Touch the window's top edge to slide it back over the page.</li>
+<li>F8 is phone size, F7 is stay on top, F12 is developer tools. The ⋯ menu lists every key.</li>
+<li>When tabs stop fitting, a count appears beside them. It lists every tab by its full name.</li>
+<li>A greyed tab is asleep. It wakes and reloads when you open it.</li>
+<li>Added in this round: the new tab page lists recent pages, the phone strip has widths and rotate, and forgetting logins asks first.</li>
+<li>The page inside the window is a stand-in. The names are real Filet mocks.</li></ul></div>
+<script>
+const $=s=>document.querySelector(s),win=$('#win'),M='D:/mockups/';
+const names=['filet-bundles-mock','filet-manifest-editor-mock','filet-name-clash-mock','filet-file-picker-mock','filet-addons-mock','filet-loudness-mock','filet-app-work-mock','filet-apk-screen-mock','filet-share-signin-mock','filet-add-remote-mock','filet-new-file-mock','filet-pc-compact-mock'];
+const cols=['#0f766e','#b45309','#1d4ed8','#be185d','#4d7c0f','#7e22ce'];
+const mk=(n,i)=>({n,url:i==0?'http://127.0.0.1:8788/'+n:'file:///'+M+n+'.html',short:i==0?'127.0.0.1:8788/'+n:n+'.html',col:cols[i%6],z:i==2||i>5});
+let tabs=names.slice(0,4).map(mk),cur=0,edit=false,loading=false,flash=-1,timer,ht;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+function draw(){
+ const T=$('#tabs');T.innerHTML='';
+ tabs.forEach((t,i)=>{const a=i==cur,d=document.createElement('div');d.className='t'+(a?' a':'')+(t.z&&!a?' z':'')+(flash==i?' flash':'')+(a&&edit?' edit':'');d.tabIndex=0;d.title=(t.url||'New tab')+(t.z&&!a?'\nAsleep, opens when clicked':'');
+  const ic=a&&loading?'<span class="spin"></span>':`<span class="fav" style="background:${t.col}">${t.url?'F':'+'}</span>`;
+  d.innerHTML=ic+(a&&edit?`<input aria-label="Address" placeholder="Address, file or search" value="${esc(t.url)}">`:`<span class="n">${esc(a?t.short:t.n)}</span>`)+(a?'<button class="c" title="Close tab (Ctrl+W)"><i class="i">&#xE8BB;</i></button>':'');
+  d.onclick=e=>{if(e.target.closest('.c'))return shut(i);if(a){if(!edit){edit=true;draw()}}else go(i)};
+  d.onauxclick=e=>{if(e.button==1)shut(i)};d.onkeydown=e=>{if(e.key=='Enter'&&e.target==d)d.click()};T.append(d)});
+ if(edit){const n=T.querySelector('input');n.focus();n.select();n.onblur=()=>{if(edit){edit=false;setTimeout(draw)}};
+  n.onkeydown=e=>{e.stopPropagation();if(e.key=='Escape'){edit=false;draw()}if(e.key=='Enter'&&n.value.trim()){const v=n.value.trim(),s=v.split('/').pop()||v;Object.assign(tabs[cur],{url:v,n:s,short:v.startsWith('file:')?s:v.replace(/^https?:\/\//,'')});edit=false;load()}}}
+ T.querySelector('.a').scrollIntoView({block:'nearest',inline:'nearest'});
+ fit();
+ $('#rel .i').textContent=loading?'\uE711':'\uE72C';$('#rel').title=loading?'Stop (Esc)':'Reload (F5)';
+ const t=tabs[cur],p=$('#page');
+ if(t.url)p.innerHTML=`<div class="s"><h1>${esc(t.n)}</h1><p>Stand-in page. It rearranges at phone width.</p><div class="g">${'<div></div>'.repeat(6)}</div></div>`;
+ else{p.innerHTML='<div class="new"><div><h2>Recent</h2>'+names.slice(0,6).map((n,i)=>`<button class="r" data-i="${i}"><span class="fav" style="background:${cols[i]}">F</span><span>${n}</span><span>${i?'mockups':'127.0.0.1:8788'}</span></button>`).join('')+'</div></div>';
+  p.querySelectorAll('.r').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{tabs[cur]=mk(names[b.dataset.i],+b.dataset.i);tabs[cur].z=false;edit=false;load()}})}
+}
+function fit(){const T=$('#tabs'),A=$('#all');A.hidden=true;const over=T.scrollWidth>T.clientWidth+1;A.hidden=!over;A.firstChild.textContent=tabs.length;if(!over)$('#list').hidden=true;const a=T.querySelector('.a');if(a)a.scrollIntoView({block:'nearest',inline:'nearest'})}
+new ResizeObserver(fit).observe(win);
+$('#all').onclick=()=>{const L=$('#list');L.hidden=!L.hidden;if(L.hidden)return;L.style.left=Math.max(8,$('#all').offsetLeft-200)+'px';L.innerHTML=tabs.map((t,i)=>`<button class="r${t.z&&i!=cur?' z':''}${i==cur?' cur':''}"><span class="fav" style="background:${t.col}">F</span><span>${esc(t.n)}</span><span>${t.z&&i!=cur?'Asleep':''}</span></button>`).join('');[...L.children].forEach((b,i)=>b.onclick=()=>{L.hidden=true;go(i)})};
+function go(i){cur=i;tabs[i].z=false;edit=false;loading=false;draw()}
+function load(){loading=true;draw();clearTimeout(timer);timer=setTimeout(()=>{loading=false;if(!edit)draw()},1400)}
+function shut(i){tabs.splice(i,1);if(!tabs.length)tabs=[{n:'New tab',short:'New tab',url:'',col:'#777'}];if(i<cur||cur>=tabs.length)cur=Math.max(0,cur-1);edit=false;draw()}
+function add(){tabs.push({n:'New tab',short:'New tab',url:'',col:'#777'});cur=tabs.length-1;edit=true;draw()}
+function hint(s){const h=$('#hint');h.textContent=s;h.hidden=false;clearTimeout(ht);ht=setTimeout(()=>h.hidden=true,2600)}
+const acts={phone(){win.classList.toggle('phone');mark('phone',win.classList.contains('phone'))},
+ pin(){const on=win.classList.toggle('pin');mark('pin',on);document.querySelectorAll('[data-do=pin] .i').forEach(x=>x.textContent=on?'\uE840':'\uE718')},
+ hide(){const on=win.classList.toggle('hid');win.classList.remove('show');$('#menu').hidden=true;$('#more').classList.remove('open');mark('hide',on);if(on)hint('Bar hidden. Touch the top edge or press F9.');else $('#hint').hidden=true},
+ dev(){hint('Developer tools open here in Peek.')},forget(){$('#menu').hidden=true;$('#ask').hidden=false;$('#no').focus()},assoc(){hint('Opens Windows Settings, where you make the final choice.')}};
+function mark(k,on){document.querySelectorAll(`[data-do=${k}]`).forEach(b=>b.classList.toggle('on',on))}
+document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>acts[b.dataset.do]());
+$('#more').onclick=()=>{const m=$('#menu');m.hidden=!m.hidden;$('#more').classList.toggle('open',!m.hidden)};
+document.addEventListener('mousedown',e=>{if(!e.target.closest('#list,#all'))$('#list').hidden=true;if(!e.target.closest('#menu,#more')){$('#menu').hidden=true;$('#more').classList.remove('open')}});
+$('#add').onclick=add;$('#rel').onmousedown=e=>e.preventDefault();$('#rel').onclick=()=>{if(loading){clearTimeout(timer);loading=false;draw()}else load()};
+$('#no').onclick=()=>$('#ask').hidden=true;$('#yes').onclick=()=>{$('#ask').hidden=true;hint('Logins forgotten.')};
+const W=[360,390,412],H=[800,844,915];let wi=0,land=false;
+function size(){const a=W[wi],b=H[wi],p=$('#page');$('#w').textContent=land?`${b} × ${a}`:`${a} × ${b}`;win.classList.toggle('land',land);win.style.setProperty('--pw',(land?b:a)+'px');sty.textContent=`#win.phone #page,#win.phone.land #page{width:min(${land?b:a}px,100%);flex-basis:${land?a:b}px}`}
+const sty=document.head.appendChild(document.createElement('style'));size();
+$('#w').onclick=()=>{wi=(wi+1)%3;size()};$('#rot').onclick=()=>{land=!land;size()};
+let ot=0;const away=()=>{ot=0;if(edit||!$('#menu').hidden||!$('#list').hidden)ot=setTimeout(away,400);else win.classList.remove('show')};
+$('#edge').onmouseenter=()=>win.classList.add('show');
+document.addEventListener('mousemove',e=>{if(!win.classList.contains('show'))return;const r=win.getBoundingClientRect(),y=e.clientY-r.top,inside=y>=0&&y<=40&&e.clientX>=r.left&&e.clientX<=r.right;if(inside){clearTimeout(ot);ot=0}else if(!ot)ot=setTimeout(away,450)});
+$('#tabs').addEventListener('wheel',e=>{$('#tabs').scrollLeft+=e.deltaY;e.preventDefault()},{passive:false});
+document.addEventListener('keydown',e=>{const k={F7:'pin',F8:'phone',F9:'hide',F12:'dev'}[e.key];if(k){e.preventDefault();acts[k]()}
+ else if(e.ctrlKey&&e.key.toLowerCase()=='l'){e.preventDefault();if(win.classList.contains('hid'))win.classList.add('show');edit=true;draw()}
+ else if(e.ctrlKey&&e.shiftKey&&e.key=='Delete'){e.preventDefault();acts.forget()}
+ else if(e.key=='Escape'){$('#ask').hidden=true;$('#list').hidden=true;$('#menu').hidden=true;$('#more').classList.remove('open')}});
+const C={theme(){win.classList.toggle('dark')},narrow(){win.classList.toggle('narrow')},many(){tabs=names.map(mk);go(0)},few(){tabs=names.slice(0,4).map(mk);go(0)},load,
+ agent(){let i=tabs.findIndex(t=>t.n==names[1]);if(i<0){tabs.push(mk(names[1],1));i=tabs.length-1}flash=i;go(i);setTimeout(()=>{flash=-1;if(!edit)draw()},900)}};
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>C[b.dataset.c]());
+if(matchMedia('(prefers-color-scheme: dark)').matches)win.classList.add('dark');
+draw();
+</script>
+</body></html>

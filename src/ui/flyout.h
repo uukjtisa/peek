@@ -1,0 +1,22 @@
+// The three things that float above the page: a menu, a yes/no question and a short message.
+#pragma once
+#include "ui/canvas.h"
+#include <functional>
+
+struct Row {
+    int id = 0;                 // 0 = separator, -1 = heading
+    wchar_t icon = 0;
+    std::wstring text, right;
+    bool on = false, dim = false, current = false;
+    Picture picture;
+    wchar_t letter = 0;         // drawn on a coloured square when there is no picture
+    std::wstring colorKey;
+};
+// `at` is a screen point: the menu's top right corner when `fromRight`, else its top left.
+// The menu closes before `pick` runs. `tag` lets a second press on the same button close it.
+void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick);
+bool menuOpen();
+bool menuJustClosed(int tag);
+void closeMenu();
+void ask(HWND owner, const std::wstring& title, const std::wstring& body, const std::wstring& verb, std::function<void()> yes);
+void hint(HWND owner, const std::wstring& text, float top);

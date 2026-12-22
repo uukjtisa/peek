@@ -1,0 +1,84 @@
+#include "app/tab_drag.h"
+#include "app/shared.h"
+#include "app/window.h"
+#include "ui/flyout.h"
+#include <dwmapi.h>
+#include <algorithm>
+
+static constexpr float kStart = 5, kLeave = 22;   // how far before a drag begins, and before a tab leaves its bar
+
+void TabDrag::hold(Window* w) { switching_ = true; holder_ = w; SetCapture(w->bar().hwnd()); SetFocus(w->bar().hwnd()); switching_ = false; }
+void TabDrag::press(Window* w, int i, POINT p, bool was) {
+    tab_ = w->tab(i); holder_ = from_ = w; fromIndex_ = i; start_ = p; wasActive_ = was; moving_ = floating_ = false; alone_ = w->count() == 1;
+    GetWindowRect(w->hwnd(), &fromRect_); inTab_ = w->bar().insideTab(i, p); SetCapture(w->bar().hwnd());
+}
+void TabDrag::finish() { tab_.reset(); holder_ = from_ = nullptr; moving_ = floating_ = false; }
+
+// The Peek bar under the mouse, looking through the window being dragged but not through other programs.
+Window* TabDrag::barUnder(POINT p) const {
+    for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
+        if (h == holder_->hwnd() || !IsWindowVisible(h) || IsIconic(h)) continue;
+        RECT r; GetWindowRect(h, &r); if (!PtInRect(&r, p)) continue;
+        if (GetWindowLongPtrW(h, GWL_EXSTYLE) & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) continue;
+        int cloaked = 0; if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked) continue;
+        for (auto& w : s_.windows) if (w->hwnd() == h) return w->overBar(p, 0) ? w.get() : nullptr;
+        return nullptr;
+    }
+    return nullptr;
+}
+void TabDrag::follow(POINT p) { SetWindowPos(holder_->hwnd(), nullptr, p.x - grip_.x, p.y - grip_.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE); }
+void TabDrag::tearOff(POINT p) {
+    float s = scaleOf(holder_->hwnd()); WINDOWPLACEMENT w{ sizeof w }; GetWindowPlacement(holder_->hwnd(), &w); RECT n = w.rcNormalPosition;
+    grip_ = { (LONG)((holder_->bar().stripStart() + inTab_) * s) + GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER), (LONG)(bar::kHeight / 2 * s) };
+    RECT at{ p.x - grip_.x, p.y - grip_.y, p.x - grip_.x + (n.right - n.left), p.y - grip_.y + (n.bottom - n.top) };
+    Window* old = holder_; Window* fresh = s_.open(&at); if (!fresh) return;
+    bool phone = old->phone(); old->release(tab_); fresh->adopt(tab_, 0); if (phone) fresh->setPhone(true);
+    old->bar().drag(-1, 0); ShowWindow(fresh->hwnd(), SW_SHOW); hold(fresh); floating_ = true; follow(p);
+}
+void TabDrag::move(POINT p) {
+    if (!tab_) return;
+    float s = scaleOf(holder_->hwnd());
+    if (!moving_) {
+        if (std::abs(p.x - start_.x) < kStart * s && std::abs(p.y - start_.y) < kStart * s) return;
+        moving_ = true; closeMenu(); holder_->bar().stopEdit(); hold(holder_);
+        if (alone_) {   // a window's only tab carries the window with it
+            HWND h = holder_->hwnd();
+            if (holder_->fullScreen()) { finish(); ReleaseCapture(); return; }
+            if (IsZoomed(h)) {
+                RECT big; GetWindowRect(h, &big); double part = double(start_.x - big.left) / std::max(1L, big.right - big.left); ShowWindow(h, SW_RESTORE); RECT r; GetWindowRect(h, &r);
+                grip_ = { (LONG)((r.right - r.left) * part), (LONG)(bar::kHeight / 2 * s) };
+            } else grip_ = { start_.x - fromRect_.left, start_.y - fromRect_.top };
+            floating_ = true;
+        }
+    }
+    if (floating_) {
+        if (Window* w = barUnder(p)) {
+            Window* old = holder_; int i = w->bar().slotFor(p, inTab_); old->release(tab_); w->adopt(tab_, i); hold(w); floating_ = false;
+            SetWindowPos(w->hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); if (old == from_) from_ = nullptr; old->closeEmpty();
+        } else { follow(p); return; }
+    }
+    if (!holder_->overBar(p, kLeave)) { tearOff(p); return; }
+    int now = holder_->indexOf(tab_.get()), want = holder_->bar().slotFor(p, inTab_, now); if (want != now) holder_->reorder(now, want);
+    holder_->bar().drag(want, holder_->bar().tabLeft(p, inTab_));
+}
+void TabDrag::drop(POINT p) {
+    if (!tab_) return;
+    Window* w = holder_; bool moved = moving_, was = wasActive_, floated = floating_; auto keep = tab_; finish();
+    switching_ = true; ReleaseCapture(); switching_ = false; w->bar().drag(-1, 0);
+    if (!moved) { if (was) w->editAddress(); return; }
+    MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi);
+    if (floated && p.y <= mi.rcMonitor.top) ShowWindow(w->hwnd(), SW_MAXIMIZE);
+    SetForegroundWindow(w->hwnd()); w->settle();
+}
+void TabDrag::cancel() {
+    if (!tab_) return;
+    auto t = tab_; Window* at = holder_; Window* home = from_; int i = fromIndex_; RECT r = fromRect_; bool alone = alone_, moved = moving_; finish();
+    switching_ = true; ReleaseCapture(); switching_ = false; at->bar().drag(-1, 0);
+    if (!moved) return;
+    if (home && home != at) { at->release(t); home->adopt(t, i); at->closeEmpty(); SetForegroundWindow(home->hwnd()); home->settle(); return; }
+    if (home && alone) SetWindowPos(home->hwnd(), nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+    else if (home) at->reorder(at->indexOf(t.get()), i);
+    at->settle();
+}
+// Something else took the mouse (a system dialog, Alt+Tab): leave the tab where it is.
+void TabDrag::captureLost(HWND now) { if (switching_ || !tab_ || now == holder_->bar().hwnd()) return; Window* w = holder_; bool moved = moving_; finish(); w->bar().drag(-1, 0); if (moved) w->settle(); }

@@ -1,0 +1,162 @@
+#include "browser/address.h"
+#include "common/text.h"
+#include <windows.h>
+#include <shlwapi.h>
+#include <cwctype>
+
+namespace {
+bool isDrive(const std::wstring& s) { return s.size() > 2 && iswalpha(s[0]) && s[1] == L':' && (s[2] == L'\\' || s[2] == L'/'); }
+bool exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+std::wstring fileUrl(std::wstring path) {
+    std::wstring tail;                       // keep ?query or #part when the bare path is the real file
+    if (!exists(path)) {
+        size_t cut = path.find_first_of(L"?#");
+        if (cut != std::wstring::npos && exists(path.substr(0, cut))) { tail = path.substr(cut); path.resize(cut); }
+    }
+    wchar_t full[4096];
+    DWORD n = GetFullPathNameW(path.c_str(), 4096, full, nullptr);
+    if (n && n < 4096) path = full;
+    std::wstring url(path.size() * 9 + 64, 0);
+    DWORD len = (DWORD)url.size();
+    if (FAILED(UrlCreateFromPathW(path.c_str(), url.data(), &len, 0))) return L"";
+    url.resize(len);
+    return url + tail;
+}
+// Everything before the first / ? or #.
+std::wstring authority(const std::wstring& s) { return s.substr(0, s.find_first_of(L"/?#")); }
+std::wstring bareHost(std::wstring a) {
+    size_t at = a.rfind(L'@'); if (at != std::wstring::npos) a = a.substr(at + 1);
+    if (!a.empty() && a[0] == L'[') return a.substr(0, a.find(L']') + 1);
+    return a.substr(0, a.rfind(L':'));
+}
+bool isIp(const std::wstring& h) {
+    if (!h.empty() && h[0] == L'[' && h.back() == L']') return true;
+    auto p = split(h, L'.'); if (p.size() != 4) return false;
+    for (auto& x : p) { if (x.empty() || x.size() > 3) return false; for (auto c : x) if (!iswdigit(c)) return false; if (_wtoi(x.c_str()) > 255) return false; }
+    return true;
+}
+bool isLoopback(const std::wstring& h) {
+    return h == L"localhost" || h == L"[::1]" || (isIp(h) && startsWith(h, L"127.")) || (h.size() > 10 && h.substr(h.size() - 10) == L".localhost");
+}
+bool looksLikeHost(const std::wstring& a) {
+    std::wstring h = lower(bareHost(a));
+    size_t colon = h[0] == L'[' ? a.find(L"]:") : a.rfind(L':');
+    if (colon != std::wstring::npos) {
+        std::wstring port = a.substr(a.find_last_of(L':') + 1);
+        if (port.empty() || port.size() > 5) return false;
+        for (auto c : port) if (!iswdigit(c)) return false;
+        if (h.empty()) return false;
+    }
+    if (isLoopback(h) || isIp(h)) return true;
+    for (auto c : h) if (!iswalnum(c) && c != L'-' && c != L'.' && c < 128) return false;
+    size_t dot = h.rfind(L'.');
+    if (dot == std::wstring::npos) return colon != std::wstring::npos;   // mypc:3000
+    if (dot == 0 || h.size() - dot < 3 || h.find(L"..") != std::wstring::npos) return false;
+    for (size_t i = dot + 1; i < h.size(); i++) if (iswdigit(h[i]) && !startsWith(h.substr(dot), L".xn--")) return false;
+    return true;
+}
+std::wstring search(const std::wstring& q) {
+    std::wstring o = L"https://www.google.com/search?q=";
+    for (unsigned char c : toUtf8(q)) {
+        if (isalnum(c) || strchr("-_.~", c)) o += (wchar_t)c;
+        else if (c == ' ') o += L'+';
+        else { wchar_t b[4]; swprintf_s(b, L"%%%02X", c); o += b; }
+    }
+    return o;
+}
+}
+
+std::wstring toUrl(const std::wstring& typed, const std::wstring& cwd) {
+    std::wstring s = trim(typed);
+    if (s.size() > 1 && s.front() == L'"' && s.back() == L'"') s = s.substr(1, s.size() - 2);
+    if (s.empty()) return L"";
+    if (isDrive(s) || startsWith(s, L"\\\\")) return fileUrl(s);
+    if (!cwd.empty()) {
+        std::wstring p = cwd + L"\\" + s, base = p.substr(0, p.find_first_of(L"?#"));
+        if (exists(p) || exists(base)) return fileUrl(p);
+    }
+    std::wstring low = lower(s);
+    if (startsWith(low, L"view-source:")) return s;
+    if (startsWith(low, L"peek-extension://")) return L"chrome" + s.substr(4);
+    for (auto page : { L"extensions", L"downloads" }) for (auto scheme : { L"peek://", L"chrome://", L"edge://", L"brave://" }) if (low == std::wstring(scheme) + page || low == std::wstring(scheme) + page + L"/") return std::wstring(L"peek://") + page + L"/";
+    size_t sch = s.find(L"://");
+    if (sch != std::wstring::npos && sch > 0) {
+        bool ok = iswalpha(s[0]) != 0;
+        for (size_t i = 0; i < sch; i++) if (!iswalnum(s[i]) && !wcschr(L"+.-", s[i])) ok = false;
+        if (ok) return s;
+    }
+    for (auto p : { L"about:", L"data:", L"mailto:", L"blob:" }) if (startsWith(low, p)) return s;
+    std::wstring a = authority(s);
+    if (!a.empty() && s.find_first_of(L" \t") == std::wstring::npos && looksLikeHost(a)) {
+        std::wstring h = lower(bareHost(a));
+        bool plain = isLoopback(h) || isIp(h) || h.find(L'.') == std::wstring::npos;
+        return (plain ? L"http://" : L"https://") + s;
+    }
+    return search(s);
+}
+std::wstring hostOf(const std::wstring& url) {
+    size_t p = url.find(L"://");
+    return p == std::wstring::npos ? L"" : lower(bareHost(authority(url.substr(p + 3))));
+}
+std::wstring peekName(const std::wstring& url) { return startsWith(lower(url), L"chrome-extension://") ? L"peek" + url.substr(6) : url; }
+bool canShow(const std::wstring& path) {
+    size_t dot = path.find_last_of(L".\\/"); if (dot == std::wstring::npos || path[dot] != L'.') return false;
+    static const wchar_t* const kinds = L" .html .htm .xhtml .mhtml .pdf .png .jpg .jpeg .jfif .gif .webp .avif .bmp .ico .svg .mp4 .m4v .webm .ogv .mp3 .m4a .aac .wav .ogg .oga .opus .flac .txt .log .md .json .xml .css .js .mjs ";
+    return std::wstring(kinds).find(L" " + lower(path.substr(dot)) + L" ") != std::wstring::npos;
+}
+std::wstring originOf(const std::wstring& url) {
+    std::wstring low = lower(url);
+    if (!startsWith(low, L"http://") && !startsWith(low, L"https://")) return L"";
+    size_t at = low.find(L"://") + 3; std::wstring a = authority(low.substr(at)); size_t user = a.rfind(L'@');
+    if (user != std::wstring::npos) a = a.substr(user + 1);
+    return a.empty() ? L"" : low.substr(0, at) + a;
+}
+std::wstring shortAddress(const std::wstring& url) {
+    std::wstring low = lower(url);
+    if (startsWith(low, L"file:")) {
+        std::wstring u = url.substr(0, url.find_first_of(L"?#"));
+        wchar_t path[4096]; DWORD n = 4096;
+        if (SUCCEEDED(PathCreateFromUrlW(u.c_str(), path, &n, 0))) {
+            std::wstring p = path; size_t cut = p.find_last_of(L"\\/");
+            if (cut != std::wstring::npos && cut + 1 < p.size()) return p.substr(cut + 1);
+            return p;
+        }
+        return url;
+    }
+    std::wstring s = url;
+    if (startsWith(low, L"https://")) s = s.substr(8); else if (startsWith(low, L"http://")) s = s.substr(7);
+    else if (startsWith(low, L"peek://") && s.back() == L'/') return s.substr(0, s.size() - 1);
+    else return peekName(s);
+    if (startsWith(lower(s), L"www.")) s = s.substr(4);
+    if (!s.empty() && s.back() == L'/' && s.find(L'/') == s.size() - 1) s.pop_back();
+    return s;
+}
+bool samePage(const std::wstring& a, const std::wstring& b) {
+    auto key = [](std::wstring u) {
+        std::wstring low = lower(u);
+        if (startsWith(low, L"file:")) {
+            size_t cut = u.find_first_of(L"?#");
+            std::wstring tail = cut == std::wstring::npos ? L"" : u.substr(cut);
+            wchar_t p[4096]; DWORD n = 4096;
+            if (SUCCEEDED(PathCreateFromUrlW(u.substr(0, cut).c_str(), p, &n, 0))) return L"file:" + lower(p) + tail;
+            return low;
+        }
+        size_t s = u.find(L"://");
+        if (s == std::wstring::npos) return u;
+        size_t path = u.find_first_of(L"/?#", s + 3);
+        std::wstring head = lower(u.substr(0, path)), rest = path == std::wstring::npos ? L"" : u.substr(path);
+        return head + (rest == L"/" ? L"" : rest);
+    };
+    return key(a) == key(b);
+}
+bool notSecure(const std::wstring& url) { return startsWith(lower(url), L"http://") && !isLoopback(hostOf(url)); }
+std::wstring storeId(const std::wstring& url) {
+    std::wstring h = hostOf(url);
+    if (h != L"chromewebstore.google.com") return L"";
+    for (auto& part : split(url.substr(0, url.find_first_of(L"?#")), L'/')) {
+        if (part.size() != 32) continue;
+        bool ok = true; for (auto c : part) ok &= c >= L'a' && c <= L'p';
+        if (ok) return part;
+    }
+    return L"";
+}

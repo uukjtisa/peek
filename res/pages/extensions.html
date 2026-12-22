@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Extensions</title><link rel="stylesheet" href="/page.css">
+<style>
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;min-width:0}.card.off .top{opacity:.55}
+.top{display:flex;gap:12px;flex:1}.top img,.mono{width:32px;height:32px;border-radius:6px;flex:none}.mono{display:grid;place-items:center;background:#0f766e;color:#fff;font-weight:600}
+.info{min-width:0;flex:1}h2{font-size:14px;font-weight:600;margin:0;overflow-wrap:anywhere}h2 span{font-weight:400;color:var(--dim)}.info p{margin:4px 0 0;color:var(--dim);font-size:13px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.act button.quiet{padding:5px 7px}.act{display:flex;align-items:center;gap:2px;margin:12px 0 0 -7px}.sw{margin-left:auto;flex:none;width:38px;height:20px;border-radius:10px;border:1px solid var(--dim);padding:0;position:relative}.sw::after{content:"";position:absolute;width:12px;height:12px;border-radius:50%;background:var(--dim);left:3px;top:3px;transition:left .12s ease-out}
+.sw[aria-checked=true]{background:var(--accent);border-color:var(--accent)}.sw[aria-checked=true]::after{left:21px;background:var(--on)}.sw:hover{background:var(--hover)}.sw[aria-checked=true]:hover{background:var(--accent)}
+dl{border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px;font-size:13px}dt{color:var(--dim)}dd{margin:0 0 6px;overflow-wrap:anywhere;user-select:text}.bad{color:var(--red)}
+</style><main><header><h1>Extensions</h1><input type="search" id="q" placeholder="Search extensions" aria-label="Search extensions"><button data-do="update">Update</button><button data-do="folder">Load from a folder</button><button class="main" data-do="store">Chrome Web Store</button></header><div id="list"></div></main>
+<script>
+const send=(d,id)=>chrome.webview.postMessage({do:d,id:id||''}),open=new Set;let all=[];
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+function draw(){
+ const w=q.value.trim().toLowerCase(),show=all.filter(e=>!w||(e.name+' '+e.about).toLowerCase().includes(w)),L=el('div');L.id='list';
+ for(const e of show){
+  const c=el('article','card'+(e.on&&!e.missing?'':' off')),top=el('div','top'),info=el('div','info'),h=el('h2','',e.name+' ');h.append(el('span','',e.version));
+  if(e.icon){const i=el('img');i.src='/icon/'+e.id;i.alt='';top.append(i)}else top.append(el('div','mono',e.name[0]));
+  info.append(h,el('p',e.missing?'bad':'',e.missing?'Its folder is missing: '+e.folder:e.about));top.append(info);
+  const a=el('div','act'),b=(t,d)=>{const k=el('button','quiet',t);k.onclick=()=>d();a.append(k);return k};
+  const more=b('Details',()=>{open.has(e.id)?open.delete(e.id):open.add(e.id);draw()});more.setAttribute('aria-expanded',open.has(e.id));
+  b('Remove',()=>send('remove',e.id));if(e.options&&e.on&&!e.missing)b('Options',()=>send('options',e.id));if(!e.store&&!e.missing)b('Reload',()=>send('reload',e.id));
+  if(!e.missing){const s=el('button','sw');s.setAttribute('role','switch');s.setAttribute('aria-checked',e.on);s.setAttribute('aria-label',(e.on?'Turn off ':'Turn on ')+e.name);s.onclick=()=>send(e.on?'off':'on',e.id);a.append(s)}
+  c.append(top,a);
+  if(open.has(e.id)){const d=el('dl');for(const[k,v]of[['Site access',e.access],['ID',e.id],['From',e.store?'Chrome Web Store':e.folder],['Address','peek-extension://'+e.id]])d.append(el('dt','',k),el('dd','',v));c.append(d)}
+  L.append(c)}
+ if(!show.length)L.append(el('p','none',all.length?'No extension matches that.':'No extensions yet. Get one from the Chrome Web Store, or load one from a folder.'));
+ list.replaceWith(L);window.list=L}
+var list=document.getElementById('list');q.oninput=draw;document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>send(b.dataset.do));
+chrome.webview.addEventListener('message',e=>{all=e.data.extensions||[];draw()});send('hello');
+</script></html>

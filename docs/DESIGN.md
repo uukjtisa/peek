@@ -1,0 +1,22 @@
+# Peek's design standard
+
+## A new surface in ten lines
+1. Draw with `Canvas` (`src/ui/canvas.h`), in 96-dpi units.
+2. Take every colour from `theme()`. `[M]` No colour value outside `src/ui/theme.cpp`.
+3. A list of choices is `showMenu`. A yes/no question is `ask`. A short message is `hint`. Don't make a fourth kind.
+4. Text is Segoe UI Variable: 13 for everything, 14 semibold for a heading, 18 semibold for a question's title.
+5. Icons are Segoe Fluent Icons at 14, or 10 for the window buttons.
+6. Corners: 4 for controls, 3 for the small squares. Windows rounds the floating windows.
+7. Bar 36, buttons 32 by 28, menu rows 32, new-tab rows 34.
+8. Accent means "on" or "focused". Red is only for Close and "Not secure".
+9. Motion: only the bar slides (160 ms, ease out), and not when Windows animations are off.
+10. Words: sentence case, a verb on the button, and a destructive question says what it leaves alone.
+
+The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` holds the `[M]` rule.
+
+## Added after the mock
+- Extension buttons sit left of the phone button. The ad blocker's shield is first: accent when blocking, grey when the site is allowed.
+- Close button: on every tab of 58 or wider, and under the mouse from 36. The open tab gives up width (down to 200) before the others lose theirs. After closing with the mouse, tabs keep their width until it leaves the bar.
+- Speaker: left of the close button, or in place of the page icon on tabs narrower than 84. Grey when muted.
+- A dragged tab follows the mouse and is drawn on top; the others ease into place.
+- Peek's own pages (`res/pages`) share `page.css`, which repeats the theme's colours. Cards have 8 corners, controls 4.

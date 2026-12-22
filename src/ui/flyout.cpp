@@ -1,0 +1,159 @@
+#include "ui/flyout.h"
+#include "ui/theme.h"
+#include <dwmapi.h>
+#include <windowsx.h>
+#include <algorithm>
+
+namespace {
+constexpr float kRow = 32, kPad = 4;
+void cornered(HWND h) { int round = 2; DwmSetWindowAttribute(h, 33 /*corner preference*/, &round, sizeof round); darkFrame(h); }
+void registerOnce(const wchar_t* name, WNDPROC p, UINT style = 0) {
+    WNDCLASSW w{}; w.lpszClassName = name; w.lpfnWndProc = p; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.style = style; RegisterClassW(&w);
+}
+struct Menu {
+    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;
+} menu;
+int closedTag = 0; ULONGLONG closedAt = 0;
+float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
+int rowAt(float y) {
+    y += menu.scroll - kPad;
+    for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 ? i : -1; y -= k; }
+    return -1;
+}
+void choose(int i) {
+    if (i < 0) return;
+    auto f = menu.pick; int id = menu.rows[i].id; HWND o = menu.owner;
+    closeMenu(); closedTag = 0; SetFocus(o); if (f) f(id);
+}
+LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (h != menu.h && m != WM_NCCREATE && m != WM_CREATE) return DefWindowProcW(h, m, w, l);
+    float s = scaleOf(h);
+    switch (m) {
+    case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) closeMenu(); return 0;
+    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); if (i != menu.hot) { menu.hot = i; InvalidateRect(h, nullptr, FALSE); } return 0; }
+    case WM_LBUTTONUP: choose(rowAt(GET_Y_LPARAM(l) / s)); return 0;
+    case WM_MOUSEWHEEL: {
+        RECT r; GetClientRect(h, &r); float most = (std::max)(0.f, menu.total - r.bottom / s);
+        menu.scroll = std::clamp(menu.scroll - GET_WHEEL_DELTA_WPARAM(w) * .5f, 0.f, most); InvalidateRect(h, nullptr, FALSE); return 0; }
+    case WM_KEYDOWN: {
+        if (w == VK_ESCAPE) { HWND o = menu.owner; closeMenu(); SetFocus(o); return 0; }
+        if (w == VK_RETURN || w == VK_SPACE) { choose(menu.hot); return 0; }
+        int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)menu.rows.size();
+        if (step) for (int k = 0, i = menu.hot; k < n; k++) {
+            i = i < 0 && step < 0 ? n - 1 : (i + step + n) % n;
+            if (menu.rows[i].id > 0) {
+                menu.hot = i; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
+                RECT r; GetClientRect(h, &r); float view = r.bottom / s - 2 * kPad;
+                menu.scroll = std::clamp(menu.scroll, (std::max)(0.f, y + kRow - view), (std::max)(0.f, y)); break;
+            }
+        }
+        InvalidateRect(h, nullptr, FALSE); return 0; }
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+        Canvas c(h); auto& t = theme(); c.clear(t.pop); float y = kPad - menu.scroll;
+        for (int i = 0; i < (int)menu.rows.size(); i++) {
+            auto& r = menu.rows[i]; float k = rowH(r), o = r.dim ? .55f : 1;
+            if (r.id == 0) c.line(kPad, y + 4.5f, c.width() - kPad, y + 4.5f, t.line);
+            else if (r.id < 0) c.text(r.text, 14, y, c.width() - 28, k, t.dim);
+            else {
+                if (i == menu.hot || r.current) c.box(kPad, y, c.width() - 2 * kPad, k, t.hover, 4);
+                float x = 14;
+                if (r.picture) { c.picture(r.picture, x, y + 8, 16, o); x += 26; }
+                else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
+                else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.on ? t.accent : t.text); x += 26; }
+                float rw = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right), c.width() * .4f) + 1;
+                c.text(r.text, x, y, c.width() - x - 14 - (rw ? rw + 12 : 0), k, t.text, {}, o);
+                if (rw) c.text(r.right, c.width() - 14 - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
+            }
+            y += k;
+        }
+        return 0; }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+struct Ask { HWND h = nullptr, veil = nullptr, owner = nullptr; std::wstring title, body, verb; std::function<void()> yes; int focus = 0, hot = -1; } q;
+void endAsk(bool yes) {
+    if (!q.h) return;
+    auto f = std::move(q.yes); HWND h = q.h, v = q.veil, o = q.owner; q = {};
+    EnableWindow(o, TRUE); DestroyWindow(h); DestroyWindow(v); SetForegroundWindow(o); SetFocus(o);
+    if (yes && f) f();
+}
+D2D1_RECT_F askButton(int i, float w, float h) {   // 0 cancel, 1 go
+    float a = Canvas::measure(q.verb) + 30, b = Canvas::measure(L"Cancel") + 30;
+    float x1 = w - 20 - a; return i ? D2D1::RectF(x1, h - 52, x1 + a, h - 20) : D2D1::RectF(x1 - 8 - b, h - 52, x1 - 8, h - 20);
+}
+LRESULT CALLBACK askProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (h != q.h) return DefWindowProcW(h, m, w, l);
+    float s = scaleOf(h); RECT r; GetClientRect(h, &r);
+    auto at = [&] { float x = GET_X_LPARAM(l) / s, y = GET_Y_LPARAM(l) / s; for (int i = 0; i < 2; i++) { auto b = askButton(i, r.right / s, r.bottom / s); if (x >= b.left && x < b.right && y >= b.top && y < b.bottom) return i; } return -1; };
+    switch (m) {
+    case WM_MOUSEMOVE: if (at() != q.hot) { q.hot = at(); InvalidateRect(h, nullptr, FALSE); } return 0;
+    case WM_LBUTTONUP: { int i = at(); if (i >= 0) endAsk(i == 1); return 0; }
+    case WM_KEYDOWN:
+        if (w == VK_ESCAPE) endAsk(false); else if (w == VK_RETURN || w == VK_SPACE) endAsk(q.focus == 1);
+        else if (w == VK_TAB || w == VK_LEFT || w == VK_RIGHT) { q.focus ^= 1; InvalidateRect(h, nullptr, FALSE); }
+        return 0;
+    case WM_CLOSE: endAsk(false); return 0;
+    case WM_ERASEBKGND: return 1;
+    case WM_PAINT: {
+        Canvas c(h); auto& t = theme(); c.clear(t.pop);
+        c.text(q.title, 20, 18, c.width() - 40, 26, t.text, { 18, true });
+        c.text(q.body, 20, 52, c.width() - 40, 400, t.dim, { 13, false, Align::Left, true });
+        for (int i = 0; i < 2; i++) {
+            auto b = askButton(i, c.width(), c.height()); float bw = b.right - b.left, bh = b.bottom - b.top;
+            if (i) c.box(b.left, b.top, bw, bh, t.accent, 4, q.hot == 1 ? .88f : 1); else { if (q.hot == 0) c.box(b.left, b.top, bw, bh, t.hover, 4); c.ring(b.left, b.top, bw, bh, t.line, 4, 1); }
+            if (q.focus == i) c.ring(b.left - 3, b.top - 3, bw + 6, bh + 6, t.accent, 6, 2);
+            c.text(i ? q.verb : L"Cancel", b.left, b.top, bw, bh, i ? t.onAccent : t.text, { 13, false, Align::Center });
+        }
+        return 0; }
+    }
+    return DefWindowProcW(h, m, w, l);
+}
+
+HWND toast = nullptr; std::wstring toastText;
+LRESULT CALLBACK toastProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (m == WM_TIMER) { DestroyWindow(h); return 0; }
+    if (m == WM_DESTROY && h == toast) { toast = nullptr; return 0; }
+    if (m == WM_NCHITTEST) return HTTRANSPARENT;
+    if (m == WM_ERASEBKGND) return 1;
+    if (m == WM_PAINT) { Canvas c(h); c.clear(theme().pop); c.text(toastText, 0, 0, c.width(), c.height(), theme().text, { 13, false, Align::Center }); return 0; }
+    return DefWindowProcW(h, m, w, l);
+}
+}
+bool menuOpen() { return menu.h != nullptr; }
+bool menuJustClosed(int tag) { return closedTag == tag && GetTickCount64() - closedAt < 250; }
+void closeMenu() {
+    if (!menu.h) return;
+    HWND h = menu.h; menu.h = nullptr; closedTag = menu.tag; closedAt = GetTickCount64(); menu.pick = nullptr; DestroyWindow(h);
+}
+void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick) {
+    registerOnce(L"PeekMenu", menuProc, CS_DROPSHADOW); closeMenu();
+    float s = scaleOf(owner), total = 2 * kPad; for (auto& r : rows) total += rowH(r);
+    MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mi);
+    int w = (int)(width * s), h = (std::min)((int)(total * s + .5f), (std::max)((int)(80 * s), (int)(mi.rcWork.bottom - at.y - 8 * s)));
+    int x = std::clamp((int)(fromRight ? at.x - w : at.x), (int)mi.rcWork.left + 4, (std::max)((int)mi.rcWork.left + 4, (int)mi.rcWork.right - w - 4));
+    menu.owner = owner; menu.tag = tag; menu.hot = -1; menu.scroll = 0; menu.total = total; menu.rows = std::move(rows); menu.pick = std::move(pick);
+    menu.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, x, at.y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+    cornered(menu.h); ShowWindow(menu.h, SW_SHOW); SetForegroundWindow(menu.h); SetFocus(menu.h);
+}
+void ask(HWND owner, const std::wstring& title, const std::wstring& body, const std::wstring& verb, std::function<void()> yes) {
+    static WNDPROC plain = DefWindowProcW;
+    registerOnce(L"PeekAsk", askProc); registerOnce(L"PeekVeil", plain); closeMenu(); endAsk(false);
+    float s = scaleOf(owner), bh; Canvas::measure(body, { 13, false, Align::Left, true }, 320, &bh);
+    RECT r; GetClientRect(owner, &r); POINT o{ 0, 0 }; ClientToScreen(owner, &o);
+    int w = (int)(360 * s), h = (int)((52 + bh + 20 + 52) * s);
+    HINSTANCE in = GetModuleHandleW(nullptr);
+    q.owner = owner; q.title = title; q.body = body; q.verb = verb; q.yes = std::move(yes);
+    q.veil = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekVeil", L"", WS_POPUP, o.x, o.y, r.right, r.bottom, owner, nullptr, in, nullptr);
+    SetClassLongPtrW(q.veil, GCLP_HBRBACKGROUND, (LONG_PTR)GetStockObject(BLACK_BRUSH)); SetLayeredWindowAttributes(q.veil, 0, 96, LWA_ALPHA);
+    q.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekAsk", title.c_str(), WS_POPUP, o.x + (r.right - w) / 2, o.y + (r.bottom - h) / 2, w, h, q.veil, nullptr, in, nullptr);
+    cornered(q.h); EnableWindow(owner, FALSE); ShowWindow(q.veil, SW_SHOWNOACTIVATE); ShowWindow(q.h, SW_SHOW); SetForegroundWindow(q.h); SetFocus(q.h);
+}
+void hint(HWND owner, const std::wstring& text, float top) {
+    registerOnce(L"PeekHint", toastProc); if (toast) DestroyWindow(toast);
+    toastText = text; float s = scaleOf(owner); RECT r; GetClientRect(owner, &r); POINT o{ 0, 0 }; ClientToScreen(owner, &o);
+    int w = (int)((Canvas::measure(text) + 30) * s), h = (int)(34 * s);
+    toast = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT, L"PeekHint", L"", WS_POPUP, o.x + (r.right - w) / 2, o.y + (int)(top * s), w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
+    cornered(toast); SetTimer(toast, 1, 2600, nullptr); ShowWindow(toast, SW_SHOWNOACTIVATE);
+}

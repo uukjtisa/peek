@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Downloads</title><link rel="stylesheet" href="/page.css">
+<style>.row{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin-bottom:8px;display:flex;gap:12px;align-items:center}.t{flex:1;min-width:0}.t b{font-weight:600;overflow-wrap:anywhere}.t div{color:var(--dim);font-size:13px;overflow-wrap:anywhere}.gone b{text-decoration:line-through;font-weight:400}</style>
+<main><header><h1>Downloads</h1><input type="search" id="q" placeholder="Search downloads" aria-label="Search downloads"><button data-do="dlfolder">Open folder</button><button data-do="clear" title="Files stay on your PC">Clear list</button></header><div id="list"></div></main>
+<script>
+const send=(d,id)=>chrome.webview.postMessage({do:d,id:id||''});let all=[];
+const el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+function draw(){const w=q.value.trim().toLowerCase(),show=all.filter(f=>!w||f.path.toLowerCase().includes(w)),L=document.getElementById('list');L.replaceChildren();
+ for(const f of show){const r=el('div','row'+(f.state==='gone'||f.state==='stopped'?' gone':'')),t=el('div','t'),i=f.path.lastIndexOf('\\');t.append(el('b','',f.path.slice(i+1)),el('div','',({running:'Downloading',stopped:'Stopped',gone:'Moved or deleted'})[f.state]||f.path.slice(0,i)));r.append(t);
+  if(f.state==='done'){const o=el('button','',f.shows?'Open':'Show in folder');o.onclick=()=>send('open',f.path);r.append(o);if(f.shows){const s=el('button','quiet','Show in folder');s.onclick=()=>send('reveal',f.path);r.append(s)}}
+  if(f.state!=='running'){const x=el('button','quiet','Remove');x.title='Takes it off this list. The file stays.';x.onclick=()=>send('forget',f.path);r.append(x)}L.append(r)}
+ if(!show.length)L.append(el('p','none',all.length?'No download matches that.':'Files you download show up here.'))}
+q.oninput=draw;document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>send(b.dataset.do));chrome.webview.addEventListener('message',e=>{all=e.data.downloads||[];draw()});send('hello');
+</script></html>

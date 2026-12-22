@@ -1,0 +1,22 @@
+// What a typed address, a file path or a link means, and how the bar shows it.
+#pragma once
+#include <string>
+
+// Turns typed text or a command-line argument into a URL. Plain words become a search.
+// `cwd` lets a relative file path work from a terminal; pass empty for the address bar.
+std::wstring toUrl(const std::wstring& typed, const std::wstring& cwd = L"");
+// The short form the active tab shows: file name, or host and path without https://.
+std::wstring shortAddress(const std::wstring& url);
+// True when two addresses are the same page, so opening it again brings it forward.
+bool samePage(const std::wstring& a, const std::wstring& b);
+// Plain http to anything but this PC.
+bool notSecure(const std::wstring& url);
+// "https://host:port" for web pages, "" for everything else.
+std::wstring originOf(const std::wstring& url);
+// Files a tab can show by itself: pages, PDF, pictures, sound, video and plain text.
+// Peek's own name for an address: peek-extension:// for an extension's pages. toUrl turns it back.
+std::wstring peekName(const std::wstring& url);
+bool canShow(const std::wstring& path);
+std::wstring hostOf(const std::wstring& url);
+// The extension ID on a Chrome Web Store page, or empty.
+std::wstring storeId(const std::wstring& url);

@@ -1,0 +1,28 @@
+#include "browser/engine.h"
+#include "WebView2EnvironmentOptions.h"
+
+void Engine::start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready) {
+    auto o = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+    // process-per-site: many tabs of one site (every local mock) share a process. Sites stay apart.
+    std::wstring args = L"--process-per-site --disk-cache-size=268435456";
+    if (!clickless.empty()) args += L" --allowlisted-extension-id=" + clickless;
+    o->put_AdditionalBrowserArguments(args.c_str());
+    o->put_AreBrowserExtensionsEnabled(TRUE);
+    // peek:// is for Peek's own pages. No site may load anything from it.
+    auto own = Microsoft::WRL::Make<CoreWebView2CustomSchemeRegistration>(L"peek"); own->put_TreatAsSecure(TRUE); own->put_HasAuthorityComponent(TRUE);
+    ICoreWebView2CustomSchemeRegistration* schemes[] = { own.Get() }; o->SetCustomSchemeRegistrations(1, schemes);
+    HRESULT hr = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile.c_str(), o.Get(),
+        Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, ready](HRESULT h, ICoreWebView2Environment* e) { env_ = e; ready(e ? S_OK : h); return S_OK; }).Get());
+    if (FAILED(hr)) ready(hr);
+}
+void Engine::createView(HWND parent, std::function<void(HRESULT, ICoreWebView2Controller*)> done) {
+    if (!env_) { done(E_FAIL, nullptr); return; }
+    HRESULT hr = env_->CreateCoreWebView2Controller(parent, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([done](HRESULT h, ICoreWebView2Controller* c) { done(h, c); return S_OK; }).Get());
+    if (FAILED(hr)) done(hr, nullptr);
+}
+void Engine::cdp(ICoreWebView2* v, const std::wstring& session, const wchar_t* method, const std::wstring& params, std::function<void(bool, const std::wstring&)> done) {
+    ComPtr<ICoreWebView2_11> v11;
+    if (!v || FAILED(v->QueryInterface(IID_PPV_ARGS(&v11)))) { if (done) done(false, L""); return; }
+    v11->CallDevToolsProtocolMethodForSession(session.c_str(), method, params.c_str(),
+        Callback<ICoreWebView2CallDevToolsProtocolMethodCompletedHandler>([done](HRESULT h, LPCWSTR j) { if (done) done(SUCCEEDED(h), j ? j : L""); return S_OK; }).Get());
+}
