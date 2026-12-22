@@ -1,6 +1,7 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
 #include "app/icons.h"
+#include "app/viewer.h"
 #include "app/store.h"
 #include "browser/engine.h"
 #include "browser/extensions.h"
@@ -19,7 +20,7 @@ constexpr ULONG_PTR kOpenMessage = 0x5045454B;
 struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
     std::wstring windowClass, data;
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this };
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this };
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr;   // last: the one used most recently
     std::vector<Page> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; bool redDotAsked = false; int downloads = 0;

@@ -102,7 +102,16 @@ std::wstring hostOf(const std::wstring& url) {
 }
 void searchWith(int e) { engine = e >= 0 && e < 4 ? e : 0; }
 std::wstring peekName(const std::wstring& url) { return startsWith(lower(url), L"chrome-extension://") ? L"peek" + url.substr(6) : url; }
+std::wstring searchUrl(const std::wstring& words) { return search(words); }
+std::wstring viewKind(const std::wstring& url) {
+    static const wchar_t* const kinds[][2] = { { L"markdown", L" md markdown mdown mkd " }, { L"web", L" html htm xhtml " }, { L"picture", L" png jpg jpeg jfif gif webp avif bmp ico svg " }, { L"video", L" mp4 m4v webm ogv mov mkv " }, { L"sound", L" mp3 m4a aac wav ogg oga opus flac " }, { L"book", L" epub " }, { L"comic", L" cbz " },
+        { L"text", L" txt log text nfo srt vtt lrc csv tsv json jsonc map webmanifest xml xaml plist rss yml yaml toml ini cfg conf properties env gitignore gitattributes editorconfig css scss less js mjs cjs jsx ts tsx mts py pyw lua sh bash zsh ps1 psm1 psd1 bat cmd c h cpp hpp cc cxx hh ino java kt kts gradle rs go php sql cs dart rb swift cmake diff patch dockerfile rc tex " } };
+    auto p = lower(url.substr(0, url.find_first_of(L"?#"))); auto n = p.substr(p.find_last_of(L"/\\") + 1); size_t dot = n.find_last_of(L'.'); auto e = dot == std::wstring::npos ? n : n.substr(dot + 1); if (e.empty() || e.find(L' ') != std::wstring::npos) return L"";
+    if (dot == std::wstring::npos && e != L"dockerfile" && e != L"license" && e != L"readme" && e != L"makefile") return L""; if (dot == std::wstring::npos) return L"text";
+    for (auto& k : kinds) if (std::wstring(k[1]).find(L" " + e + L" ") != std::wstring::npos) return k[0]; return L"";
+}
 bool canShow(const std::wstring& path) {
+    if (!viewKind(path).empty()) return true;
     size_t dot = path.find_last_of(L".\\/"); if (dot == std::wstring::npos || path[dot] != L'.') return false;
     static const wchar_t* const kinds = L" .html .htm .xhtml .mhtml .pdf .png .jpg .jpeg .jfif .gif .webp .avif .bmp .ico .svg .mp4 .m4v .webm .ogv .mp3 .m4a .aac .wav .ogg .oga .opus .flac .txt .log .md .json .xml .css .js .mjs ";
     return std::wstring(kinds).find(L" " + lower(path.substr(dot)) + L" ") != std::wstring::npos;

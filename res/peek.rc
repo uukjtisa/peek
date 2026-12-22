@@ -24,6 +24,18 @@
 22 RCDATA "builtin/shield.png"
 23 RCDATA "data/speeds.json"
 24 RCDATA "pages/nav.js"
+40 RCDATA "view/view.html"
+41 RCDATA "view/view.css"
+42 RCDATA "view/core.js"
+43 RCDATA "view/doc.js"
+44 RCDATA "view/picture.js"
+45 RCDATA "view/video.js"
+46 RCDATA "view/sound.js"
+47 RCDATA "view/book.js"
+50 RCDATA "view/lib/code.js.gz"
+51 RCDATA "view/lib/md.js.gz"
+52 RCDATA "view/lib/math.js.gz"
+53 RCDATA "view/lib/mermaid.js.gz"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

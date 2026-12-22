@@ -20,7 +20,10 @@ void searchWith(int engine);                    // Google, DuckDuckGo, Bing, Bra
 // Files a tab can show by itself: pages, PDF, pictures, sound, video and plain text.
 // Peek's own name for an address: peek-extension:// for an extension's pages. toUrl turns it back.
 std::wstring peekName(const std::wstring& url);
+std::wstring searchUrl(const std::wstring& words);
 bool canShow(const std::wstring& path);
+// The viewer a file on this PC gets: text, markdown, web, picture, video, sound, book, comic; empty for none.
+std::wstring viewKind(const std::wstring& url);
 std::wstring hostOf(const std::wstring& url);
 // The extension ID on a Chrome Web Store page, or empty.
 std::wstring storeId(const std::wstring& url);
