@@ -1,0 +1,36 @@
+name: Something went wrong
+description: A page that looks wrong, a button that did nothing, a crash
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: The page
+      description: A public address helps the most. Leave out anything private.
+  - type: input
+    id: version
+    attributes:
+      label: Peek version
+      description: Run "peek --version", or right-click peek.exe, Properties, Details.
+      placeholder: 0.3.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows version
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Screenshots, the extensions you have on, and whether the same page works in Edge or Chrome.
