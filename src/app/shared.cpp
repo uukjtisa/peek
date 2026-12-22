@@ -52,7 +52,8 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
     logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("state", state());
-    updater.begin(); keeper.begin(); shield.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
+    // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
+    updater.begin(); keeper.begin(); shield.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back(p); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
     for (auto& v : session) if (!v.tabs.empty()) {
         RECT r{ v.x, v.y, v.x + v.w, v.y + v.h }; bool here = v.w > 200 && MonitorFromRect(&r, MONITOR_DEFAULTTONULL);
@@ -63,7 +64,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     for (auto& u : urls) front = openUrl(u, false);
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
-    front->start(true); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr); startEngine();
+    front->start(true); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
     if (logEndedBadly()) failed("last-run", L"Peek stopped unexpectedly last time", L"Your tabs are back. The log of that run may show why.", L"no goodbye in the run before this one");
     return true;
 }

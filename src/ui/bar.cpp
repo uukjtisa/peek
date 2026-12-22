@@ -59,7 +59,7 @@ float Bar::chipWidth(const BarGroup& g) const {
 }
 // The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
 bar::Shape Bar::shape() const {
-    bar::Shape s; s.start = near_; s.list = list_; s.edit = edit_ != nullptr; for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
+    bar::Shape s; s.start = near_; s.list = list_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
     if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
     return s;
 }
@@ -168,7 +168,7 @@ void Bar::paint() {
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
             float right = beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
-            c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
+            if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
         if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
         if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }

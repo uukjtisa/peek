@@ -5,13 +5,14 @@
 namespace bar {
 // Shrinks like CSS flexbox: in proportion to the starting width, never below the minimum.
 static bool folded(const Shape& s, int i) { for (auto& c : s.chips) if (c.folded && i >= c.first && i < c.first + c.count) return true; return false; }
+static bool loud(const Shape& s, int i) { return std::find(s.loud.begin(), s.loud.end(), i) != s.loud.end(); }
 static float extras(int n, const Shape& s) {   // names and gaps
     float t = 0; int items = (int)s.chips.size(); for (auto& c : s.chips) t += c.w; for (int i = 0; i < n; i++) items += !folded(s, i); return t + kGap * std::max(0, items - 1);
 }
 static std::vector<float> widths(int n, int active, float room, int pinned, const Shape& s, float least0 = kActiveMin) {
     std::vector<float> w(n); std::vector<bool> fixed(n, false); for (int i = 0; i < n; i++) if (folded(s, i)) fixed[i] = true; else if (i < pinned && i != active) { w[i] = kPinned; fixed[i] = true; }
     auto want = [&](int i) { return i == active ? s.active : kTab; };
-    auto least = [&](int i) { return i == active ? std::min(least0, s.active) : kTabMin; };
+    auto least = [&](int i) { return i == active ? std::min(least0, s.active) : loud(s, i) ? kSoundMin : kTabMin; };
     room -= extras(n, s);
     // The open tab keeps its text for as long as the others can still show a name.
     if (active >= 0 && active < n) { float left = room - s.active; int others = 0; for (int i = 0; i < n; i++) if (i != active) { if (fixed[i]) left -= w[i]; else others++; }
@@ -87,16 +88,16 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
     auto total = [&](const std::vector<float>& w) { float t = extras(n, shape); for (float v : w) t += v; return t; };
     auto w = widths(n, active, room, pinned, shape, least);
     auto small = [&](int i) { return (i < pinned && i != active) || folded(shape, i); };
-    if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = folded(shape, i) ? 0 : kPinned; if (active >= 0 && active < n) k[active] = held.active; if (total(k) <= room + .5f) w = k; }
+    if (held.tab > 0) { std::vector<float> k(n, held.tab); for (int i = 0; i < n; i++) if (small(i)) k[i] = folded(shape, i) ? 0 : kPinned; if (active >= 0 && active < n) k[active] = held.active; for (int i = 0; i < n; i++) if (i != active && !small(i) && loud(shape, i)) k[i] = std::max(k[i], kSoundMin); if (total(k) <= room + .5f) w = k; }
     float all = shape.list ? kAll : 0; room -= all; bool over = n > 0 && total(w) > room + .5f;
     if (over) { room -= kAll - all; all = kAll; 
         // The open tab comes with its group's name. When both don't fit, the name becomes a dot.
         float beside = 0; if (active >= 0 && active < n) for (auto& c : shape.chips) if (!c.folded && active >= c.first && active < c.first + c.count) { if (room - c.w - kGap < std::min(kActiveShare, shape.active)) c.w = std::min(c.w, kDot); beside = c.w + kGap; }
         w = widths(n, active, room, pinned, shape, least); if (active >= 0 && active < n) w[active] = std::clamp(room - beside, 0.f, w[active]); }
     if (held.tab <= 0 && n > 1 && active >= 0 && active < n && w[active] > kActiveShare) {
-        int others = 0; float other = 0; for (int i = 0; i < n; i++) if (i != active && !small(i)) { others++; other = w[i]; }
+        int others = 0; float other = 0; for (int i = 0; i < n; i++) if (i != active && !small(i) && !loud(shape, i)) { others++; other = w[i]; }
         float spare = w[active] - kActiveShare, wish = (kCloseMin - other) * others;
-        if (others && wish > 0) { float take = std::min(spare, wish); for (int i = 0; i < n; i++) if (i != active && !small(i)) w[i] += take / others; w[active] -= take; }
+        if (others && wish > 0) { float take = std::min(spare, wish); for (int i = 0; i < n; i++) if (i != active && !small(i) && !loud(shape, i)) w[i] += take / others; w[active] -= take; }
     }
     // The full row first, then the part of it that shows.
     float pos = 0; std::vector<float> starts(n), ends(n); std::vector<int> of(n, -1); std::vector<Span> chips(shape.chips.size());

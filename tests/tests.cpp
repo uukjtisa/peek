@@ -149,6 +149,9 @@ int main() {
     for (float w : { 574.f, 620.f, 670.f }) for (int on : { 0, 1, 3 }) { bar::Shape s; s.active = 150; s.chips = { { 0, 3, 120, false } }; auto q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); auto& on_ = q.tabs[on]; CHECK(on_.w >= 140 && on_.x + on_.w <= q.all.x + .5f && on_.x >= q.strip.x - .5f && q.pin.w == 0 && q.forward.w == 0 && q.extensions.size() == 2);
         if (on < 3 && q.first == 0) CHECK(q.chips[0].w >= bar::kDot && q.tabs[0].x >= q.chips[0].x + q.chips[0].w); s.edit = true; s.active = bar::kActive; q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); CHECK(q.tabs[on].w >= 270 && q.fits(on) && q.last - q.first == 1 && q.drag.w >= bar::kDragTight - .5f && q.drag.x + q.drag.w <= q.more.x + .5f && q.close.x + q.close.w <= w + .5f); }
     CHECK(bar::arrange(1120, 3, 0, 2, -1).pin.w > 0); { bar::Shape s; s.edit = true; CHECK(bar::arrange(1120, 3, 0, 2, -1, {}, 0, s).add.w > 0); }
+    // a tab that plays keeps room for its icon, mute and close, however many tabs there are
+    for (float w = 576; w < 1700; w += 37) for (int n : { 3, 8, 15, 25 }) { bar::Shape s; s.active = 170; s.loud = { 1, 2 }; auto q = bar::arrange(w, n, 0, 2, -1, {}, 0, s); CHECK(q.tabs[1].w >= bar::kSoundMin - .1f && q.tabs[2].w >= bar::kSoundMin - .1f && q.close.x + q.close.w <= w + .5f && q.strip.x + q.strip.w <= q.add.x + .5f && q.fits(0));
+        if (q.last == n && q.first == 0) CHECK(q.tabs[n - 1].x + q.tabs[n - 1].w <= q.strip.x + q.strip.w + .5f); }
     // bar layout
     auto l = bar::arrange(1120, 4, 0, 0, -1); CHECK(l.last == 4 && l.all.w == 0 && l.tabs.size() == 4 && l.tabs[0].w > l.tabs[1].w); CHECK(l.close.x + l.close.w == 1120); CHECK(l.drag.w >= bar::kDragMin);
     l = bar::arrange(1120, 1, 0, 0, -1); CHECK(l.tabs[0].w == bar::kActive);

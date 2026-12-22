@@ -1,5 +1,6 @@
 // Peek's shield: keeps its settings, tells the blocking engine what to do, and stops what a list can't: tricks played on a click.
 #pragma once
+#include <future>
 #include "shield/rules.h"
 #include <windows.h>
 #include <functional>
@@ -25,6 +26,6 @@ public:
     void heard(const TabRef& t, const std::wstring& what, const std::wstring& id);   // from a page Peek is pointing at
     void stopPicking(const TabRef& t);
 private:
-    Shared& s_; ShieldState st_; Radar radar_; bool fetching_ = false; int run_ = 0;
+    Shared& s_; ShieldState st_; mutable Radar radar_; mutable std::future<Radar> loading_; const Radar& radar() const; bool fetching_ = false; int run_ = 0;
     void save(); void tally(const TabRef& t); void push(std::function<void()> then); void change(const TabRef& reload); void tell(); void pick(const TabRef& t, bool click); void judge(const TabRef& t); void count(const std::wstring& kind, const std::wstring& site); bool isAd(const std::wstring& url, std::wstring* host = nullptr) const;
 };

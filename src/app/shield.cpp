@@ -14,14 +14,16 @@
 #include <thread>
 
 static std::wstring file(const Shared& s, const wchar_t* n) { return s.data + L"\\" + n; }
-void Shield::begin() { std::string t; readFile(file(s_, L"shield.json"), t); st_ = readShield(t); if (readFile(file(s_, L"tracker-radar.json"), t)) readRadar(t, radar_); }
+void Shield::begin() { std::string t; readFile(file(s_, L"shield.json"), t); st_ = readShield(t); 
+    loading_ = std::async(std::launch::async, [f = file(s_, L"tracker-radar.json")] { Radar r; std::string t; if (readFile(f, t)) readRadar(t, r); return r; }); }   // 1.5 MB, so beside the start and not in its way
+const Radar& Shield::radar() const { if (loading_.valid()) radar_ = loading_.get(); return radar_; }
 void Shield::restore(const std::string& t) { st_ = readShield(t); st_.moved = true; change({}); }
 void Shield::save() { writeFile(file(s_, L"shield.json"), writeShield(st_)); }
 void Shield::tick() {   // DuckDuckGo's list, once a week and only while it is on
     if (!st_.radar || fetching_ || !s_.ext.blocking()) return; WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW(file(s_, L"tracker-radar.json").c_str(), GetFileExInfoStandard, &d)) { FILETIME n; GetSystemTimeAsFileTime(&n); ULONGLONG a = (ULONGLONG)n.dwHighDateTime << 32 | n.dwLowDateTime, b = (ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32 | d.ftLastWriteTime.dwLowDateTime; if (a - b < 7ull * 864000000000ull) return; }
     fetching_ = true; std::thread([hub = s_.hub, this] { auto a = webCall("GET", L"https://staticcdn.duckduckgo.com/trackerblocking/v6/current/extension-tds.json", {}, "", 16 << 20); auto* go = new std::function<void()>([this, body = a.status == 200 ? std::move(a.body) : std::string()]() mutable { radarDone(std::move(body)); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
 }
-void Shield::radarDone(std::string body) { fetching_ = false; Radar r; if (!readRadar(body, r)) { logLine(Level::Warn, "shield", L"the tracker list couldn't be read"); return; } writeFile(file(s_, L"tracker-radar.json"), body); radar_ = std::move(r); note("shield", L"tracker list updated"); push({}); }
+void Shield::radarDone(std::string body) { fetching_ = false; Radar r; if (!readRadar(body, r)) { logLine(Level::Warn, "shield", L"the tracker list couldn't be read"); return; } writeFile(file(s_, L"tracker-radar.json"), body); radar(); radar_ = std::move(r); note("shield", L"tracker list updated"); push({}); }
 
 // ---- the engine ----
 void Shield::engineReady(bool first) {
@@ -31,7 +33,7 @@ void Shield::engineReady(bool first) {
     push([this, first] { if (first && s_.last) s_.last->blockerReady(); }); tick();
 }
 void Shield::push(std::function<void()> then) {
-    if (!s_.ext.blocking()) { if (then) then(); return; } auto modes = engineModes(st_), sets = engineRulesets(st_), rules = engineRules(st_, radar_), lists = std::wstring(L"["); for (auto& l : st_.lists) lists += (lists.size() > 1 ? L"," : L"") + jsonQuote(l);
+    if (!s_.ext.blocking()) { if (then) then(); return; } auto modes = engineModes(st_), sets = engineRulesets(st_), rules = engineRules(st_, radar()), lists = std::wstring(L"["); for (auto& l : st_.lists) lists += (lists.size() > 1 ? L"," : L"") + jsonQuote(l);
     int i = s_.ext.find(kBlocker); auto all = toUtf8(s_.ext.all()[i].version + modes + sets + rules + lists + (st_.scam ? L"1" : L"0")); auto print = hex(sha256(all)); std::string was; if (readFile(file(s_, L"shield-sent.txt"), was) && was == print) { if (then) then(); return; } int run = ++run_;
     std::wstring js = L"(async()=>{const s=m=>chrome.runtime.sendMessage(m),N=chrome.declarativeNetRequest;for(let i=0;i<60;i++){if(await s({what:'getDefaultFilteringMode'}).catch(()=>0)!==undefined)break;await new Promise(r=>setTimeout(r,250))}"
         L"const have=(await s({what:'getImportedLists'}).catch(()=>[])||[]).map(l=>l.id||l.url||l),want=" + lists + L"];for(const u of want)if(!have.includes(u))await s({what:'importFilterList',url:u}).catch(()=>0);"
@@ -53,11 +55,11 @@ void Shield::panel(Window* w) {
 }
 void Shield::tally(const TabRef& t) {
     s_.ext.message(kBlocker, L"(async()=>{const u=" + jsonQuote(t->url) + L",d=await chrome.storage.session.get('peekTabs'),T=d.peekTabs||{};for(const k in T)if(T[k].u===u)return T[k];const h=new URL(u);for(const t of await chrome.tabs.query({}))if(t.url===u&&T[t.id])return T[t.id];return {n:0,by:{}}})()", [this](const Json& r) {
-        std::map<std::wstring, int> by; for (auto& [h, n] : r[L"by"].fields) by[companyOf(radar_, h)] += (int)n.number; std::vector<std::pair<std::wstring, int>> top(by.begin(), by.end()); std::sort(top.begin(), top.end(), [](auto& a, auto& b) { return a.second > b.second; }); updateShieldPanel((int)r[L"n"].number, top); });
+        std::map<std::wstring, int> by; for (auto& [h, n] : r[L"by"].fields) by[companyOf(radar(), h)] += (int)n.number; std::vector<std::pair<std::wstring, int>> top(by.begin(), by.end()); std::sort(top.begin(), top.end(), [](auto& a, auto& b) { return a.second > b.second; }); updateShieldPanel((int)r[L"n"].number, top); });
 }
 std::wstring Shield::json() const {
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring o = toWide(writeShield(st_)); o.pop_back(); int all = 0; for (auto& l : st_.learned) all += l.stopped;
-    return L"{\"shield\":" + o + L",\"on\":" + yes(s_.ext.blocking()) + L",\"stopped\":" + std::to_wstring(s_.store.number[L"traps"]) + L",\"haveRadar\":" + yes(!radar_.owner.empty()) + L",\"engine\":" + jsonQuote(s_.ext.find(kBlocker) < 0 ? L"" : s_.ext.all()[s_.ext.find(kBlocker)].version) + L"}}";
+    return L"{\"shield\":" + o + L",\"on\":" + yes(s_.ext.blocking()) + L",\"stopped\":" + std::to_wstring(s_.store.number[L"traps"]) + L",\"haveRadar\":" + yes(!radar().owner.empty()) + L",\"engine\":" + jsonQuote(s_.ext.find(kBlocker) < 0 ? L"" : s_.ext.all()[s_.ext.find(kBlocker)].version) + L"}}";
 }
 void Shield::tell() { auto j = json(); for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && (startsWith(t->url, L"peek://shield") || startsWith(t->url, L"peek://settings"))) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shield::asked(Tab* page, const std::wstring& what, const std::wstring& id) {

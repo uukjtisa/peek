@@ -31,10 +31,11 @@ bool get(const std::wstring& url, const std::wstring& to, long long most, std::s
     if (f != INVALID_HANDLE_VALUE) { FlushFileBuffers(f); CloseHandle(f); UCHAR d[32]; if (h) BCryptFinishHash(h, d, 32, 0); static const char x[] = "0123456789abcdef"; out.clear(); for (UCHAR k : d) { out += x[k >> 4]; out += x[k & 15]; } if (!ok) DeleteFileW(to.c_str()); }
     if (h) BCryptDestroyHash(h); return ok;
 }
-// The version written inside an exe, which must be the one GitHub promised.
+// The version written inside an exe, which must be the one GitHub promised. Read from the file: for a program that is
+// running, Windows answers from memory, even after another file has taken its name.
 std::wstring versionOf(const std::wstring& file) {
-    DWORD z, n = GetFileVersionInfoSizeW(file.c_str(), &z); std::vector<BYTE> b(n); VS_FIXEDFILEINFO* v = nullptr; UINT k = 0; if (!n || !GetFileVersionInfoW(file.c_str(), 0, n, b.data()) || !VerQueryValueW(b.data(), L"\\", (void**)&v, &k) || !v) return L"";
-    return std::to_wstring(HIWORD(v->dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(v->dwFileVersionMS)) + L"." + std::to_wstring(HIWORD(v->dwFileVersionLS));
+    std::string b; if (!readFile(file, b)) return L""; const char mark[] = { '\xBD', '\x04', '\xEF', '\xFE', 0, 0, 1, 0 }; size_t at = b.rfind(std::string(mark, 8)); if (at == std::string::npos || at + sizeof(VS_FIXEDFILEINFO) > b.size()) return L"";
+    VS_FIXEDFILEINFO v; memcpy(&v, b.data() + at, sizeof v); return std::to_wstring(HIWORD(v.dwFileVersionMS)) + L"." + std::to_wstring(LOWORD(v.dwFileVersionMS)) + L"." + std::to_wstring(HIWORD(v.dwFileVersionLS));
 }
 std::wstring self() { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); return e; }
 constexpr int kLookEvery = 6 * 3600 * 1000, kLookAgain = 600 * 1000, kOnceAn = 3600;   // ms, ms after a check that failed, and seconds: restarts and the API
@@ -109,6 +110,8 @@ bool Updater::swapIn(bool& again) const {
     again = restart_; if (file_.empty()) return false;
     // A running program can't be overwritten, but it can be renamed. If anything fails, the old one goes back.
     auto exe = self(), old = exe.substr(0, exe.find_last_of(L'.')) + L".previous.exe"; if (!DeleteFileW(old.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) old = exe.substr(0, exe.find_last_of(L'.')) + L".previous-" + std::to_wstring(GetCurrentProcessId()) + L".exe";
+    // Something newer may have been put here while this Peek was open. An update never goes backwards.
+    if (compareVersions(versionOf(exe), next_.version) >= 0) { DeleteFileW(file_.c_str()); note("update", L"the program is already " + versionOf(exe) + L", so " + next_.version + L" was dropped"); return false; }
     if (!MoveFileW(exe.c_str(), old.c_str())) { logLine(Level::Warn, "update", L"the program's folder can't be written"); return false; }
     if (!CopyFileW(file_.c_str(), exe.c_str(), TRUE)) { MoveFileW(old.c_str(), exe.c_str()); logLine(Level::Warn, "update", L"the new version couldn't be put in place"); return false; }
     DeleteFileW(file_.c_str()); return true;

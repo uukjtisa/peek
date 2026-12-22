@@ -64,7 +64,7 @@ private:
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it
     bool closable(int i) const { return carries ? false : i == m_.active || (l_.tabs[i].w >= bar::kCloseHover && !(i < (int)m_.tabs.size() && m_.tabs[i].pinned)); }
     float soundLeft(int i) const { return closeLeft(i) - 22; }
-    bool soundButton(int i) const { return i == m_.active || l_.tabs[i].w >= bar::kSoundMin; }   // narrower, a small speaker sits on the icon and a click opens the tab
+    bool soundButton(int i) const { return i == m_.active || l_.tabs[i].w >= bar::kSoundMin; }   // narrower (a pinned tab), a small speaker sits on the icon and a click opens the tab
     float closeLeft(int i) const { auto& t = l_.tabs[i]; return t.w - (i == m_.active || t.w >= bar::kCloseMin ? 25 : 20); }
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK editProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
