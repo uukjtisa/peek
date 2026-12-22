@@ -59,13 +59,28 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 
 ## How light it is
 
-Measured on one Windows 11 PC. Your pages will differ.
+The same 8 pages open in each browser, fresh from install with nothing changed:
 
-| | RAM |
-|---|---|
-| One local page, ad blocker on | 127 MB (Chrome with no blocker: 190 MB) |
-| 12 tabs, all awake | 513 MB |
-| 12 tabs, using one, **Save memory** on | 188 MB |
+| | RAM | Processes |
+|---|---|---|
+| **Peek 0.4.1** | **491 MB** | 15 |
+| Brave 159 | 641 MB | 15 |
+| Edge 159 | 1,025 MB | 40 |
+| Chrome 150 | 1,172 MB | 44 |
+
+Peek and Brave block ads from the start, which is much of the difference: ads bring their own processes. Chrome and
+Edge don't until you add a blocker.
+
+<details><summary>How this was measured</summary>
+
+One Windows 11 PC with 16 GB, December 2026. New profile, default settings, the middle of three rounds with the order
+changed each time. Pages: Wikipedia, GitHub, BBC News, Hacker News, python.org, MDN, The Guardian and Stack Overflow,
+read 20 seconds after the last one opened. RAM is the memory only that browser is using, added up over all its
+processes. Counting memory that is reserved but not in use, Brave was lowest at 849 MB, then Peek at 952, Edge at 1,486
+and Chrome at 1,669. Your pages and PC will differ.
+</details>
+
+With 12 tabs and one in use, **Save memory** takes Peek from 513 MB to 188 MB.
 
 A tab out of sight is frozen after 5 minutes. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
 let go after 10. A picture stays and shows the moment you come back, while the page loads behind it at the same scroll
