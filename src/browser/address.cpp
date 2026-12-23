@@ -16,11 +16,7 @@ std::wstring fileUrl(std::wstring path) {
     wchar_t full[4096];
     DWORD n = GetFullPathNameW(path.c_str(), 4096, full, nullptr);
     if (n && n < 4096) path = full;
-    std::wstring url(path.size() * 9 + 64, 0);
-    DWORD len = (DWORD)url.size();
-    if (FAILED(UrlCreateFromPathW(path.c_str(), url.data(), &len, 0))) return L"";
-    url.resize(len);
-    return url + tail;
+    auto url = addressOf(path); return url.empty() ? L"" : url + tail;
 }
 // Everything before the first / ? or #.
 std::wstring authority(const std::wstring& s) { return s.substr(0, s.find_first_of(L"/?#")); }
@@ -116,6 +112,22 @@ bool canShow(const std::wstring& path) {
     static const wchar_t* const kinds = L" .html .htm .xhtml .mhtml .pdf .png .jpg .jpeg .jfif .gif .webp .avif .bmp .ico .svg .mp4 .m4v .webm .ogv .mp3 .m4a .aac .wav .ogg .oga .opus .flac .txt .log .md .json .xml .css .js .mjs ";
     return std::wstring(kinds).find(L" " + lower(path.substr(dot)) + L" ") != std::wstring::npos;
 }
+std::wstring addressOf(const std::wstring& path) {
+    auto p = path; if (startsWith(p, L"\\\\?\\")) p = p.substr(4); bool share = startsWith(p, L"\\\\"); if (share) p = p.substr(2); else if (p.size() < 2 || p[1] != L':') return L"";
+    std::wstring o = share ? L"file://" : L"file:///"; for (unsigned char c : toUtf8(p)) if (c == '\\') o += L'/'; else if (c < 128 && (isalnum(c) || strchr("-_.~!$&'()*+,;=:@/", c))) o += (wchar_t)c; else { wchar_t b[4]; swprintf_s(b, L"%%%02X", c); o += b; } return o;
+}
+std::wstring pathOf(const std::wstring& url) {
+    if (!startsWith(lower(url.substr(0, 5)), L"file:")) return L"";
+    std::string in = toUtf8(url.substr(5, url.find_first_of(L"?#") == std::wstring::npos ? std::wstring::npos : url.find_first_of(L"?#") - 5)), o;
+    auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1; };
+    for (size_t i = 0; i < in.size(); i++) if (in[i] == '%' && i + 2 < in.size() && hex(in[i + 1]) >= 0 && hex(in[i + 2]) >= 0) { o += (char)(hex(in[i + 1]) * 16 + hex(in[i + 2])); i += 2; } else o += in[i];
+    if (o.empty() || o.find('\0') != std::string::npos) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, o.data(), (int)o.size(), nullptr, 0); UINT page = n ? CP_UTF8 : CP_ACP; if (!n) n = MultiByteToWideChar(page, 0, o.data(), (int)o.size(), nullptr, 0);   // old addresses may hold the PC's own letters
+    std::wstring p(n, 0); MultiByteToWideChar(page, 0, o.data(), (int)o.size(), p.data(), n); for (auto& c : p) if (c == L'/') c = L'\\';
+    size_t s = 0; while (s < p.size() && p[s] == L'\\') s++; auto bare = p.substr(s); if (startsWith(lower(bare), L"localhost\\") && s == 2) bare = bare.substr(10);
+    if (bare.size() > 1 && iswalpha(bare[0]) && bare[1] == L':') return bare.size() == 2 ? bare + L"\\" : bare;
+    return bare.empty() || s < 2 || s == 3 ? L"" : L"\\\\" + bare;   // file://server/share/x
+}
 std::wstring originOf(const std::wstring& url) {
     std::wstring low = lower(url);
     if (!startsWith(low, L"http://") && !startsWith(low, L"https://")) return L"";
@@ -126,10 +138,8 @@ std::wstring originOf(const std::wstring& url) {
 std::wstring shortAddress(const std::wstring& url) {
     std::wstring low = lower(url);
     if (startsWith(low, L"file:")) {
-        std::wstring u = url.substr(0, url.find_first_of(L"?#"));
-        wchar_t path[4096]; DWORD n = 4096;
-        if (SUCCEEDED(PathCreateFromUrlW(u.c_str(), path, &n, 0))) {
-            std::wstring p = path; size_t cut = p.find_last_of(L"\\/");
+        if (std::wstring p = pathOf(url); !p.empty()) {
+            size_t cut = p.find_last_of(L"\\/");
             if (cut != std::wstring::npos && cut + 1 < p.size()) return p.substr(cut + 1);
             return p;
         }
@@ -149,8 +159,7 @@ bool samePage(const std::wstring& a, const std::wstring& b) {
         if (startsWith(low, L"file:")) {
             size_t cut = u.find_first_of(L"?#");
             std::wstring tail = cut == std::wstring::npos ? L"" : u.substr(cut);
-            wchar_t p[4096]; DWORD n = 4096;
-            if (SUCCEEDED(PathCreateFromUrlW(u.substr(0, cut).c_str(), p, &n, 0))) return L"file:" + lower(p) + tail;
+            if (std::wstring p = pathOf(u); !p.empty()) return L"file:" + lower(p) + tail;
             return low;
         }
         size_t s = u.find(L"://");

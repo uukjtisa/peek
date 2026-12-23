@@ -20,7 +20,7 @@ const std::wstring kEnd = L".peekfile";
 std::wstring nameOf(const std::wstring& p) { return p.substr(p.find_last_of(L'\\') + 1); }
 std::wstring folderOf(const std::wstring& p) { auto i = p.find_last_of(L'\\'); auto d = i == std::wstring::npos ? L"" : p.substr(0, i); return d.size() == 2 && d[1] == L':' ? d + L"\\" : d; }
 std::wstring stem(const std::wstring& n) { auto i = n.find_last_of(L'.'); return i == std::wstring::npos ? n : n.substr(0, i); }
-std::wstring urlOf(const std::wstring& path) { wchar_t b[4200]; DWORD n = 4200; return SUCCEEDED(UrlCreateFromPathW(path.c_str(), b, &n, 0)) ? b : L""; }
+std::wstring urlOf(const std::wstring& path) { return addressOf(path); }
 // The file's time as text: a number that long doesn't fit in the page's own numbers.
 std::wstring stamp(const std::wstring& path, unsigned long long* size = nullptr) { WIN32_FILE_ATTRIBUTE_DATA d; if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return L"0"; if (size) *size = (unsigned long long)d.nFileSizeHigh << 32 | d.nFileSizeLow; return std::to_wstring((unsigned long long)d.ftLastWriteTime.dwHighDateTime << 32 | d.ftLastWriteTime.dwLowDateTime); }
 long long seconds(const std::wstring& stamp) { return (long long)((_wcstoui64(stamp.c_str(), nullptr, 10) - 116444736000000000ull) / 10000000); }
@@ -49,7 +49,7 @@ void Viewer::edit(const TabRef& t) { if (t->doc) { tell(t, L"edit"); return; } i
 
 void Viewer::starts(const TabRef& t, const std::wstring& url) {
     t->next.reset(); auto from = std::move(from_); from_.clear(); if (!startsWith(lower(url), L"file:")) return; auto kind = viewKind(url); auto q = url.find(L'?'); bool code = q != std::wstring::npos && startsWith(url.substr(q), L"?peek-edit"); if (kind.empty() || (kind == L"web" && !code)) return;
-    wchar_t p[4200]; DWORD n = 4200; if (FAILED(PathCreateFromUrlW(url.substr(0, url.find_first_of(L"?#")).c_str(), p, &n, 0))) return; DWORD a = GetFileAttributesW(p); if (a == INVALID_FILE_ATTRIBUTES || a & FILE_ATTRIBUTE_DIRECTORY) return;
+    auto p = pathOf(url); if (p.empty()) return; DWORD a = GetFileAttributesW(p.c_str()); if (a == INVALID_FILE_ATTRIBUTES || a & FILE_ATTRIBUTE_DIRECTORY) return;
     unsigned long long size = 0; stamp(p, &size); if (code || kind == L"text" || kind == L"markdown") { if (size > 64u << 20) return; if (code && kind != L"markdown" && kind != L"web") kind = L"text"; }   // bigger: the engine shows it plain
     auto d = std::make_shared<ViewDoc>(); d->url = url; d->path = p; d->kind = kind; d->key = toWide(hex(randomBytes(16))); d->from = from; t->next = d;
 }
@@ -61,7 +61,7 @@ void Viewer::arrived(const TabRef& t) {
 std::wstring Viewer::config(const ViewDoc& d) const {
     unsigned long long size = 0; auto at = stamp(d.path, &size); auto me = nameOf(d.path), dir = folderOf(d.path), base = lower(stem(me)); std::vector<std::wstring> near_, beside;
     WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + (dir.back() == L'\\' ? L"*" : L"\\*")).c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); bool list = d.kind == L"picture" || d.kind == L"video" || d.kind == L"sound" || d.kind == L"comic";
-    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(L"file:///" + n) == d.kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext == L".srt" || ext == L".vtt" || ext == L".lrc") && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
+    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(addressOf(L"C:\\" + n)) == d.kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext == L".srt" || ext == L".vtt" || ext == L".lrc") && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
     std::sort(near_.begin(), near_.end(), [](auto& a, auto& b) { return StrCmpLogicalW(a.c_str(), b.c_str()) < 0; });
     if (near_.size() > 2000) { auto k = std::find(near_.begin(), near_.end(), me) - near_.begin(); auto from = (std::max)((ptrdiff_t)0, k - 1000); near_ = { near_.begin() + from, near_.begin() + (std::min)((ptrdiff_t)near_.size(), from + 2000) }; }
     auto array = [](const std::vector<std::wstring>& v) { std::wstring o = L"["; for (auto& x : v) o += (o.size() > 1 ? L"," : L"") + jsonQuote(x); return o + L"]"; };

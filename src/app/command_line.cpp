@@ -21,7 +21,7 @@ const wchar_t* const kUsage =
 static bool missingFile(const std::wstring& a, const std::wstring& cwd) {
     std::wstring low = lower(a), base = a.substr(0, a.find_first_of(L"?#")), path;
     auto there = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; };
-    if (startsWith(low, L"file:")) { wchar_t p[4096]; DWORD n = 4096; return SUCCEEDED(PathCreateFromUrlW(base.c_str(), p, &n, 0)) && !there(p); }
+    if (startsWith(low, L"file:")) { auto p = pathOf(a); return !p.empty() && !there(p); }
     if (a.find(L"://") != std::wstring::npos || startsWith(low, L"about:") || startsWith(low, L"data:")) return false;
     bool absolute = a.size() > 1 && (a[1] == L':' || startsWith(a, L"\\\\"));
     if (absolute) return !there(a) && !there(base);

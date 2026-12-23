@@ -24,6 +24,8 @@ std::wstring searchUrl(const std::wstring& words);
 bool canShow(const std::wstring& path);
 // The viewer a file on this PC gets: text, markdown, web, picture, video, sound, book, comic; empty for none.
 std::wstring viewKind(const std::wstring& url);
+std::wstring addressOf(const std::wstring& path);   // the file: address of a full path. Windows' UrlCreateFromPath writes e-acute in the PC's old letters, which no browser understands
+std::wstring pathOf(const std::wstring& url);   // the file behind a file: address, without its ?query and #part; empty for any other. Windows' own PathCreateFromUrl garbles every letter outside plain English
 std::wstring hostOf(const std::wstring& url);
 // The extension ID on a Chrome Web Store page, or empty.
 std::wstring storeId(const std::wstring& url);
