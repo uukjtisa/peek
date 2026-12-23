@@ -42,7 +42,7 @@ static int tabsOf(const Shared& s, const std::wstring& id) {
     if (id == s.me) { int n = 0; for (auto& w : s.windows) if (!w->floating()) n += w->count(); return n; }
     std::string t; int n = 0; if (readFile(profileFolder(s.root, id) + L"\\session.txt", t)) for (auto& l : split(toWide(t), L'\n')) n += l.find(L'\t') != std::wstring::npos && !startsWith(l, L"window\t") && !startsWith(l, L"active\t"); return n;
 }
-static int extensionsOf(const Shared& s, const std::wstring& id) { std::string t; int n = 0; if (readFile(profileFolder(s.root, id) + L"\\extensions.txt", t)) for (auto& l : split(toWide(t), L'\n')) n += l.find(L"\ton") != std::wstring::npos && !startsWith(l, kBlocker); return n; }
+static int extensionsOf(const Shared& s, const std::wstring& id) { std::string t; int n = 0; if (readFile(profileFolder(s.root, id) + L"\\extensions.txt", t)) for (auto& l : split(toWide(t), L'\n')) n += l.find(L"\ton") != std::wstring::npos; return n; }
 std::wstring Shared::peopleJson() {
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring j = L",\"people\":{\"guest\":" + std::wstring(yes(guest())) + L",\"me\":" + jsonQuote(me) + L",\"links\":" + jsonQuote(people.links) + L",\"straight\":" + yes(people.straight) + L",\"list\":[";
     for (auto& p : people.all) j += (&p == &people.all[0] ? L"" : L",") + std::wstring(L"{\"id\":") + jsonQuote(p.id) + L",\"name\":" + jsonQuote(p.name) + L",\"color\":" + std::to_wstring(p.color) + L",\"pic\":" + jsonQuote(p.pic) + L",\"lock\":" + yes(p.lock) + L",\"line\":" + yes(p.line) + L",\"open\":" + yes(hubOf(root, p.id) != nullptr)
