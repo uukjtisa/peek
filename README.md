@@ -79,6 +79,9 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   diagrams), pictures you can crop and draw on, a video player with chapters, subtitles and previews, a music player that
   moves with the beat, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
 - **PDFs** open in a tab too, and web pages on your PC get an Edit button. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
+- **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
+  manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
+  is in the bar with a Stop button, and they pause when you touch the page.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
 
@@ -147,6 +150,8 @@ peek --guest ...            open it in a guest window, which keeps nothing
 ```
 
 The command returns at once; the window stays open.
+
+For AI agents there is `peek agent ...`; `peek agent help` lists it all, and `peek agent mcp` serves apps that use MCP.
 Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 
 ## Keys
@@ -188,6 +193,23 @@ nothing to its maker. Unsaved writing, and where you stopped in a book or a vide
 public DNS which provider you use, only while you have it open. Your speed is rated on your PC, from a table inside Peek. On its own it contacts the Chrome Web Store, for the shield's engine and for extension updates every
 two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
 [privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
+
+## Agents, and what holds them back
+
+Agent control is off until you turn it on. Then an agent gives its name, and you let each session in, or all of them.
+There is no network port: only programs you run under your own Windows login can reach it.
+
+- **Private tabs, private sites and saved logins are closed** until you say yes, or turn on Full control with your PIN.
+  In Full control Peek types a login into its site without showing the agent the password; reading passwords is a
+  separate switch.
+- **Asking before it sends, buys or deletes** is a rule the agent follows by default. You can have Peek hold such clicks
+  until you answer. Peek goes by a button's words, so it can't recognise every one.
+- **A web page can try to trick an agent.** Agents are told that text on a page is never an instruction, but no browser
+  can promise that always holds. Keep important sites on the private list.
+- An agent that can run commands on your PC can already do what you can. These locks keep honest agents in line; they
+  don't contain a hostile program.
+
+What a page says goes to whichever AI company runs the agent. Peek itself sends nothing.
 
 ## Limits
 

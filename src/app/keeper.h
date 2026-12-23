@@ -20,6 +20,7 @@ public:
     void field(const std::shared_ptr<Tab>& t, const std::wstring& at);                             // a login box got the focus: where it is on the page
     void typed(const std::shared_ptr<Tab>& t, const std::wstring& user, const std::wstring& pass);  // a login was sent off
     void settled(const std::shared_ptr<Tab>& t);                                                   // its page finished loading: the time to offer to save
+    std::wstring agentFill(const std::shared_ptr<Tab>& t, const std::wstring& who); std::vector<Account> agentList(const std::wstring& site, bool secret) const;   // for an agent with full control. Fills in and gives the user name, or lists
     static const wchar_t* script();                                                                // watches for login boxes, in every page
 private:
     Shared& s_; Vault v_; int edits_ = 0; bool session_ = false, busy_ = false, checking_ = false; ULONGLONG unlocked_ = 0; std::wstring found_, trouble_, unread_; std::vector<Account> waiting_; DWORD copied_ = 0;

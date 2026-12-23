@@ -13,6 +13,7 @@ const wchar_t* const kUsage =
     L"  peek --add-extension DIR  add an unpacked extension\n"
     L"  peek --profile ID ...     open it in that profile (its shortcut has the ID)\n"
     L"  peek --guest ...          open it in a guest window, which keeps nothing\n"
+    L"  peek agent ...            for AI agents: peek agent help\n"
     L"  peek --version\n\n"
     L"Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found\n";
 
@@ -49,7 +50,7 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args, const std::w
         else if (a == L"--reload") c.reload = true;
         else if (a == L"--host") c.host = true;
         else if (a == L"--guest") c.profile = L"guest";
-        else if (a == L"--start") c.start = true; else if (a == L"--seed") c.seed = true; else if (a == L"--forget-guest") c.forgetGuest = true;   // Peek's own helpers
+        else if (a == L"--start") c.start = true; else if (a == L"--behind") c.behind = true; else if (a == L"--seed") c.seed = true; else if (a == L"--forget-guest") c.forgetGuest = true;   // Peek's own helpers
         else if (a == L"--profile" && i + 1 < args.size()) c.profile = args[++i];
         else if (a == L"--after" && i + 1 < args.size()) c.after = wcstoul(args[++i].c_str(), nullptr, 10);
         else if (a == L"--help" || a == L"-h") c.help = true;

@@ -22,7 +22,7 @@ LRESULT CALLBACK Bar::proc(HWND h, UINT m, WPARAM w, LPARAM l) {
 const bar::Span* Bar::span(Part p, int i) const {
     switch (p) {
     case Part::Back: return &l_.back; case Part::Forward: return &l_.forward; case Part::Reload: return &l_.reload; case Part::AllTabs: return &l_.all; case Part::Add: return &l_.add;
-    case Part::Lead: return &l_.lead; case Part::Face: return &l_.face; case Part::Pin: return &l_.pin; case Part::More: return &l_.more; case Part::Minimise: return &l_.minimise; case Part::Maximise: return &l_.maximise; case Part::Close: return &l_.close;
+    case Part::Agent: return &l_.agent; case Part::AgentStop: return &l_.stop; case Part::Lead: return &l_.lead; case Part::Face: return &l_.face; case Part::Pin: return &l_.pin; case Part::More: return &l_.more; case Part::Minimise: return &l_.minimise; case Part::Maximise: return &l_.maximise; case Part::Close: return &l_.close;
     case Part::Tab: case Part::CloseTab: case Part::Sound: return i >= 0 && i < (int)l_.tabs.size() ? &l_.tabs[i] : nullptr;
     case Part::Extension: return i >= 0 && i < (int)l_.extensions.size() ? &l_.extensions[i] : nullptr;
     case Part::Group: return i >= 0 && i < (int)l_.chips.size() ? &l_.chips[i] : nullptr;
@@ -40,7 +40,7 @@ Part Bar::hit(POINT pt, int* index) const {
         }
         return Part::Drag;
     }
-    for (auto p : { Part::Lead, Part::Face, Part::Back, Part::Forward, Part::Reload, Part::AllTabs, Part::Add, Part::Pin, Part::More, Part::Minimise, Part::Maximise, Part::Close }) if (span(p, 0)->has(x)) return p;
+    for (auto p : { Part::Agent, Part::AgentStop, Part::Lead, Part::Face, Part::Back, Part::Forward, Part::Reload, Part::AllTabs, Part::Add, Part::Pin, Part::More, Part::Minimise, Part::Maximise, Part::Close }) if (span(p, 0)->has(x)) return p;
     for (int i = 0; i < (int)l_.extensions.size(); i++) if (l_.extensions[i].has(x)) { *index = i; return Part::Extension; }
     return Part::Drag;
 }
@@ -60,8 +60,8 @@ float Bar::chipWidth(const BarGroup& g) const {
 }
 // The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
 bar::Shape Bar::shape() const {
-    bar::Shape s; s.lead = m_.lead != 0; s.face = m_.face != nullptr; s.start = near_; s.list = list_; s.shown = shownNow_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
-    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
+    bar::Shape s; if (!m_.agent.empty() && !carries) { RECT r; GetClientRect(hwnd_, &r); float w = r.right / scaleOf(hwnd_); s.agent = w < 820 ? 24.f : (std::min)(230.f, Canvas::measure(m_.agent, { 12, true }) + 32); s.stop = 44; } s.lead = m_.lead != 0; s.face = m_.face != nullptr; s.start = near_; s.list = list_; s.shown = shownNow_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
+    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound || t.priv ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
     return s;
 }
 std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
@@ -123,6 +123,7 @@ std::wstring Bar::tipFor(Part p, int i) const {
     case Part::Group: if (i < (int)m_.groups.size()) { auto& g = m_.groups[i]; return (g.name.empty() ? L"Tab group" : g.name) + L", " + std::to_wstring(g.count) + (g.count == 1 ? L" tab" : L" tabs") + (g.folded ? L"\nClick to unfold" : L"\nClick to fold, right-click for more"); } break;
     case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
+    case Part::Agent: return m_.agent + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return L"Stop. It has to ask before it can come back";
     case Part::Lead: return m_.lead == 1 ? L"Main window. Closing it closes the side windows too" : L"Move these tabs back to the main window"; case Part::Face: return m_.who;
     case Part::Pin: return L"Stay on top (F7)"; case Part::More: return L"More";
     default: break;
@@ -169,10 +170,11 @@ void Bar::paint() {
         else { std::wstring n = b.title.empty() ? b.address : b.title; c.box(x, y + 6, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
         x += 23;
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
-            float right = beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
+            const bool lock = b.priv && !heard; float right = lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
             if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
+        if (b.priv && !heard && !(a && edit_)) { if (a || s.w >= bar::kCloseMin + 16) c.icon(0xE72E, s.x + closeLeft(i) - 18, y + 4, 16, 20, agentColor(1), 11); else { c.box(x - 15, y + 14, 13, 12, h ? t.hover : t.bar, 3); c.icon(0xE72E, x - 15, y + 14, 13, 12, agentColor(1), 9); } }
         if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
         if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
         if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, t.line, 3); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? t.text : t.dim, 9); }
@@ -194,6 +196,9 @@ void Bar::paint() {
         if (!e.badge.empty()) { std::wstring b = e.badge.substr(0, 4); float w = (std::max)(12.f, Canvas::measure(b, { 9, true }) + 6); c.box(s.x + s.w - w, y + 15, w, 12, t.badge, 3); c.text(b, s.x + s.w - w, y + 15, w, 12, t.white, { 9, true, Align::Center }); }
     }
     button(l_.pin, Part::Pin, m_.pinned ? 0xE840 : 0xE718, m_.pinned); button(l_.more, Part::More, 0xE712);
+    if (l_.agent.w > 0) {   // one pill: a dot, the name, Stop
+        auto k = agentColor(m_.agentState); float x = l_.agent.x, w = l_.agent.w + l_.stop.w; c.box(x, y + 1, w, 26, hot_ == Part::Agent ? t.hover : t.bar, 13); c.ring(x, y + 1, w, 26, k, 13, 1); c.box(x + 11, y + 11, 6, 6, k, 3); if (l_.agent.w > 40) c.text(m_.agent, x + 24, y, l_.agent.w - 26, bar::kButtonH, t.text, { 12, true });
+        c.box(l_.stop.x + 1, y + 4, l_.stop.w - 4, 20, t.danger, 10, hot_ == Part::AgentStop ? .8f : 1); c.text(L"Stop", l_.stop.x + 1, y + 4, l_.stop.w - 4, 20, t.white, { 12, true, Align::Center }); }
     if (l_.lead.w > 0) { button(l_.lead, Part::Lead, m_.lead == 2 ? 0xE944 : 0); if (m_.lead == 1 && m_.mark) c.picture(m_.mark, l_.lead.x + 6, y + 4, 20); }
     if (l_.face.w > 0) { button(l_.face, Part::Face, 0); c.picture(m_.face, l_.face.x + 6, y + 4, 20); }
     auto cap = [&](const bar::Span& s, Part p, wchar_t g) { if (s.w <= 0) return; bool h = hot_ == p, x = p == Part::Close; if (h) c.box(s.x, 0, s.w, bar::kHeight - 1, x ? t.danger : t.hover); c.icon(g, s.x, 0, s.w, bar::kHeight - 1, h && x ? t.white : t.text, 10); };

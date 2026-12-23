@@ -31,6 +31,7 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Peek's pages share one sidebar in one order (`nav.js`, `page.css`). Below 680 wide the bar puts Forward and stay on top in the menu, and a group's name shrinks to a dot before the open tab gets unreadable.
 - A card can also carry good news: accent edge instead of red. Same size, same place.
 - Left end of the bar, only while a side window is open: Peek's mark on the main window, a move-back button on side windows. Same place, so one glance tells which it is.
+- An agent at work has one colour, `agentColor`: orange while it works, grey while it waits, red with full control. It is used for its cursor, the 2 px edge of the window, the pill in the bar (26 high, corners 13, always with Stop) and the lock on a private tab, and for nothing else.
 - A profile's face is a 20 px circle left of the menu, always there. Its colour comes from `faceColor`; the line under the bar in that colour is a choice, off at first.
 - The start window and the lock window are Peek's own (`app/start_window`), drawn with the same `Canvas` and theme. They are the only windows that open before the engine.
 - Google's rows and buttons are not shown at all without a Google login. A choice that is only impossible on this page is faint instead.

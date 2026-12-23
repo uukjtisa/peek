@@ -31,6 +31,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     int n = 0; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); std::vector<std::wstring> args(v + 1, v + n); LocalFree(v);
     wchar_t cwd[4096]; if (!GetCurrentDirectoryW(4096, cwd)) cwd[0] = 0;
+    if (!args.empty() && args[0] == L"agent") return runAgentClient({ args.begin() + 1, args.end() }, defaultRoot(), cwd); if (args.size() > 2 && args[0] == L"--data" && args[2] == L"agent") return runAgentClient({ args.begin() + 3, args.end() }, parseCommandLine({ L"--data", args[1] }, cwd).data, cwd);
     CommandLine c = parseCommandLine(args, cwd);
     if (!c.error.empty()) { print(c.missing ? c.error + L"\n" : c.error + L"\n\n" + kUsage); return c.missing ? 3 : 2; }
     if (c.help) { print(kUsage); return 0; } if (c.version) { print(L"Peek " PEEK_VERSION L"\n"); return 0; }
@@ -47,7 +48,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     if (HWND h = FindWindowW(cls.c_str(), nullptr)) if (send(h, c)) return 0;
     if (HWND h = start ? nullptr : FindWindowW(lock.c_str(), nullptr)) return send(h, c) ? 0 : 1;
     if (!c.host) {
-        std::wstring exe(MAX_PATH, 0); exe.resize(GetModuleFileNameW(nullptr, exe.data(), MAX_PATH)); std::wstring cmd = L"\"" + exe + L"\" --host --data" + quoted(root) + (start ? L" --start" : L" --profile " + id); if (c.phone) cmd += L" --phone"; if (c.reload) cmd += L" --reload"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);
+        std::wstring exe(MAX_PATH, 0); exe.resize(GetModuleFileNameW(nullptr, exe.data(), MAX_PATH)); std::wstring cmd = L"\"" + exe + L"\" --host --data" + quoted(root) + (start ? L" --start" : L" --profile " + id); if (c.phone) cmd += L" --phone"; if (c.behind) cmd += L" --behind"; if (c.reload) cmd += L" --reload"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);
         STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
         if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, root.c_str(), &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, root.c_str(), &si, &pi)) return 1;
         AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread);
@@ -68,7 +69,7 @@ own:
     if (id == kGuest) { if (!startGuest(root)) { MessageBoxW(nullptr, L"The last guest window is still closing. Try again in a moment.", L"Peek", MB_ICONINFORMATION); return 1; } }
     else { plantSeed(root, data); if (auto* p = people.find(id); p->lock && !unlockProfile(root, *p, c.open)) return 0; }
     {
-        Shared peek{ .drag = TabDrag(peek) }; peek.root = root; peek.me = id; peek.people = std::move(people); if (!peek.begin(cls, data, c.open, c.phone, c.addExtension)) return 1;
+        Shared peek{ .drag = TabDrag(peek) }; peek.root = root; peek.me = id; peek.people = std::move(people); if (!peek.begin(cls, data, c.open, c.phone, c.addExtension, c.behind)) return 1;
         MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!peek.translate(m)) { TranslateMessage(&m); DispatchMessageW(&m); }
         code = (int)m.wParam;
     }

@@ -11,7 +11,7 @@ HWND hubOf(const std::wstring& root, const std::wstring& id);  // null while tha
 void tellPeek(HWND hub, const std::wstring& lines);            // doesn't wait for long
 void tellEveryPeek(const std::wstring& root, const std::wstring& lines, HWND but = nullptr);
 // `id` empty: decided like a launch from outside. Returns the new process, which only hands over and ends.
-bool openPeek(const std::wstring& root, const std::wstring& id, const std::vector<std::wstring>& open = {}, bool phone = false, bool reload = false);
+bool openPeek(const std::wstring& root, const std::wstring& id, const std::vector<std::wstring>& open = {}, bool phone = false, bool reload = false, bool behind = false);   // behind: its window opens under the others
 std::wstring quoted(std::wstring s);                           // one argument, with a space in front
 
 Face faceOf(const std::wstring& root, const Profile& p); Face guestFace();

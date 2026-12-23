@@ -174,3 +174,7 @@ void Keeper::offer(const std::shared_ptr<Tab>& t) {
             else if (old.empty()) { v_.never.push_back(site); save(); } closeCard(); }, true);
         return S_OK; }).Get());
 }
+
+// ---- for agents with full control ----
+std::wstring Keeper::agentFill(const std::shared_ptr<Tab>& t, const std::wstring& who) { auto w = lower(who); for (int i : accountsFor(v_, t->url)) if (auto& a = v_.all[i]; w.empty() || lower(a.user).find(w) != std::wstring::npos) { auto n = a.user.empty() ? siteOf(a.url) : a.user; fill(t, a.id); return n; } return L""; }
+std::vector<Account> Keeper::agentList(const std::wstring& site, bool secret) const { std::vector<Account> o; auto w = lower(site); for (auto& a : v_.all) if (!a.gone && (w.empty() || lower(a.url).find(w) != std::wstring::npos || lower(a.name).find(w) != std::wstring::npos)) { Account k; k.url = a.url; k.user = a.user; if (secret) k.pass = a.pass; o.push_back(k); } return o; }

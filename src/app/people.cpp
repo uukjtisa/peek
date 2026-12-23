@@ -75,11 +75,11 @@ void Shared::peopleAsked(Tab* from, const std::wstring& what, const std::wstring
         const bool wasLocked = p.lock; auto old = p; p.name = cleanName(j[L"name"].text); if (p.name.empty()) return; p.color = std::clamp((int)j[L"color"].number, 0, 7); p.pic = j[L"pic"].text; p.lock = j[L"lock"].flag; p.line = j[L"line"].flag;
         if (startsWith(p.pic, L"@new-")) { auto n = L"@" + p.id + p.pic.substr(4); if (MoveFileW((root + L"\\Faces\\" + p.pic.substr(1)).c_str(), (root + L"\\Faces\\" + n.substr(1)).c_str())) p.pic = n; }
         { Profiles k; k.all = { p }; k.all[0].id = kMain; p.pic = readProfiles(writeProfiles(k)).all[0].pic; }   // the page's word is checked like the file's
-        const bool copy = j[L"copy"].flag, desk = j[L"desk"].flag, start = j[L"start"].flag, fromGoogle = j[L"google"].flag;
+        const bool copy = j[L"copy"].flag, desk = j[L"desk"].flag, start = j[L"start"].flag, fromGoogle = j[L"google"].flag, hush = j[L"quiet"].flag;
         auto go = [=, this] {
             if (fresh) { people.all.push_back(p); note("profiles", L"one made, " + std::to_wstring(people.all.size()) + L" now"); } else if (auto* o = people.find(p.id)) *o = p; else return;
             peopleChanged(true); if (!fresh && (old.name != p.name || old.pic != p.pic || old.color != p.color)) freshShortcuts(root, p); setShortcut(root, p, false, desk); setShortcut(root, p, true, start); tellSettings();
-            if (fromGoogle) { if (p.id == me) peopleAsked(last && last->count() ? last->current().get() : nullptr, L"google", L""); else openPeek(root, p.id, { L"peek://settings/?google" }); } else if (fresh) openPeek(root, p.id); };
+            if (fromGoogle) { if (p.id == me) peopleAsked(last && last->count() ? last->current().get() : nullptr, L"google", L""); else openPeek(root, p.id, { L"peek://settings/?google" }); } else if (fresh) openPeek(root, p.id, {}, false, false, hush); };
         // A new one's files are copied on another thread: on a slow drive that takes many seconds.
         auto begin = [=, this] { if (!fresh) { go(); return; } if (last) last->say(L"Making " + p.name + L"\u2026"); std::thread([=, this, to = hub] { fillProfile(root, me, p.id, copy); auto* then = new std::function<void()>(go); if (!PostMessageW(to, kLater, 0, (LPARAM)then)) delete then; }).detach(); };
         if (p.lock != wasLocked) keeper.ifOwner(p.lock ? L"Lock the profile " + p.name : L"Unlock the profile " + p.name, begin, true); else begin(); }

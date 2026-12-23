@@ -48,7 +48,7 @@ if __name__ == "__main__":
     # The same signs as small pictures: for Peek's own pages, and for files, in tabs and on the home screen.
     out = HERE / "marks"; out.mkdir(exist_ok=True)
     PAGES = {"shield": ("#0f766e", "\uEA18"), "settings": ("#5b6b7f", "\uE713"), "accounts": ("#7c5cff", "\uE77B"), "monitoring": ("#d9303e", "\uE9D9"), "extensions": ("#2f7fe0", "\uEA86"),
-             "downloads": ("#0f9d76", "\uE896"), "log": ("#c98a00", "\uE9F9"), "about": ("#e2477f", "\uE946")}
+             "downloads": ("#0f9d76", "\uE896"), "log": ("#c98a00", "\uE9F9"), "about": ("#e2477f", "\uE946"), "agents": ("#d97a12", "\uE99A")}
     for k, (colour, sign) in PAGES.items():
         im = Image.new("RGBA", (S, S)); d = ImageDraw.Draw(im); d.rounded_rectangle((32, 32, S - 32, S - 32), 230, fill=colour)
         middle(d, sign, ImageFont.truetype(SIGNS, 620), (32, 32, S - 32, S - 32)); im.resize((64, 64), Image.LANCZOS).save(out / f"{k}.png")

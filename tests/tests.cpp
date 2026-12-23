@@ -1,5 +1,6 @@
 #include "net/standards.h"
 #include "shield/rules.h"
+#include "pilot/rules.h"
 #include "app/store.h"
 #include "vault/accounts.h"
 #include "vault/crypto.h"
@@ -24,6 +25,17 @@ static void check(bool ok, const char* what, int line) { ran++; if (!ok) { faile
 static void is(const std::wstring& a, const std::wstring& b, int line) { ran++; if (a != b) { failed++; printf("FAIL line %d: got \"%ls\", want \"%ls\"\n", line, a.c_str(), b.c_str()); } }
 #define IS(a, b) is(a, b, __LINE__)
 
+static void agentTests() {
+    // ---- agents: the user's rules, what a click looks like, and how a command is read ----
+    { AgentRules r; CHECK(!r.on && r.ask && !r.full && r.send == Lock::Soft); r.on = r.full = r.read = true; r.ask = false; r.send = Lock::Hard; r.remove = Lock::Off; r.mine = 2; r.sites = { L"messenger.com", L"bank.co.uk" }; r.in = { { L"claude.exe:1:2|Claire", L"Claire", L"claude.exe", 5 } }; r.stopped = { L"x" }; auto b = readAgentRules(writeAgentRules(r));
+      CHECK(b.on && b.full && b.read && !b.ask && b.send == Lock::Hard && b.remove == Lock::Off && b.mine == 2 && b.sites == r.sites && b.find(L"claude.exe:1:2|Claire") && b.stopped.size() == 1); CHECK(!readAgentRules("{\"on\":true,\"read\":true}").read); CHECK(!readAgentRules("nonsense").on && readAgentRules("{}").ask);
+      for (auto u : { L"https://messenger.com/", L"https://www.messenger.com/t/1", L"http://a.MESSENGER.com:80/x", L"https://user:p@messenger.com/", L"view-source:https://messenger.com/", L"https://messenger.com./", L"https://messenger-com.translate.goog/x", L"https://bank.co.uk?x" }) CHECK(privateSite(b, u)); for (auto u : { L"https://notmessenger.com/", L"https://messenger.com.evil.net/", L"https://x.y/?u=messenger.com", L"https://co.uk/", L"peek://home/", L"" }) CHECK(!privateSite(b, u)); }
+    IS(hostWord(L" https://WWW.Example.com/a?b "), L"example.com"); IS(hostWord(L"example"), L""); IS(hostWord(L"a b.com"), L""); IS(hostWord(L""), L""); IS(agentName(L" Claire\n\x202E "), L"Claire"); CHECK(agentName(std::wstring(99, L'a')).size() == 32); CHECK(sealedPage(L"peek://agents/") && sealedPage(L"PEEK://accounts/?x") && sealedPage(L"devtools://x") && !sealedPage(L"peek://settings/"));
+    { auto k = [](const wchar_t* l, const wchar_t* tag = L"button", bool form = false) { Target t; t.label = l; t.tag = tag; t.form = form; return riskOf(t); };
+      for (auto l : { L"Send", L"Post comment", L"Buy now", L"Place order", L"Check out", L"Pay \u20b1500", L"Submit" }) CHECK(k(l) == Risk::Send); for (auto l : { L"Delete", L"Sign out", L"Log out", L"Clear all", L"Remove item", L"Burahin" }) CHECK(k(l) == Risk::Remove); for (auto l : { L"Search", L"Next", L"Open the post", L"Show comments", L"Postal code", L"Cancel", L"" }) CHECK(k(l) == Risk::None);
+      CHECK(k(L"Continue", L"button", true) == Risk::Send); Target t; t.label = L"Post office"; t.tag = L"a"; t.href = L"/x"; CHECK(riskOf(t) == Risk::None); t.label = L"Log out"; CHECK(riskOf(t) == Risk::Remove); t.label = L"Buy"; t.href = L"javascript:x()"; CHECK(riskOf(t) == Risk::Send); t = {}; t.label = L"Submit"; t.form = t.search = true; CHECK(riskOf(t) == Risk::None); }
+    { auto w = agentWords(L"type \"Your name\" 'it''s' a\\\"b \"\" C:\\x\\y"); CHECK(w.size() == 6 && w[1] == L"Your name" && w[2] == L"its" && w[3] == L"a\"b" && w[4].empty() && w[5] == L"C:\\x\\y"); AgentCall c; std::wstring why; CHECK(readAgentCall({ L"grab", L".it", L"--pages", L"3", L"--csv", L"--", L"--x" }, c, why) && c.words.size() == 3 && c.number(L"pages", 1) == 3 && c.has(L"csv") && c.word(2) == L"--x"); AgentCall d; CHECK(!readAgentCall({ L"x", L"--nope" }, d, why) && !readAgentCall({ L"x", L"--tab" }, d, why)); IS(c.rest(1), L".it --x"); }
+}
 int main() {
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
@@ -199,5 +211,8 @@ int main() {
     { Store s; wchar_t d[MAX_PATH]; GetTempPathW(MAX_PATH, d); s.folder = std::wstring(d) + L"peek-tests-windows"; CreateDirectoryW(s.folder.c_str(), nullptr); SavedWindow a, b; a.tabs = { { L"https://a.b/", L"A" } }; b.tabs = { { L"https://c.d/", L"C", false, 3 }, { L"https://e.f/", L"E", true } }; b.main = true; b.w = 900; s.saveSession({ a, b });
       std::vector<Closed> gone(7); for (auto& g : gone) g.window = std::make_shared<SavedWindow>(b); gone.push_back({ { L"https://x.y/", L"one tab" } }); s.saveClosed(gone); Store back; back.load(s.folder); CHECK(back.session.size() == 2 && !back.session[0].main && back.session[1].main && back.session[1].w == 900 && back.session[1].tabs[0].group == 3 && back.session[1].tabs[1].pinned); CHECK(back.closedWindows().size() == 5 && back.closedWindows()[0].tabs.size() == 2);
       for (auto f : { L"\\session.txt", L"\\closed.txt" }) DeleteFileW((s.folder + f).c_str()); RemoveDirectoryW(s.folder.c_str()); }
+    agentTests();
+    // an agent's name in the bar covers nothing, at every width
+    for (float w = 400; w < 2000; w += 7) for (int n : { 1, 4, 30 }) { bar::Shape s; s.face = true; s.agent = w < 820 ? 24.f : 180; s.stop = 44; auto q = bar::arrange(w, n, n / 2, 3, -1, {}, 0, s); bool ok = q.agent.w > 0 && q.agent.x >= q.add.x + q.add.w - .5f && q.stop.x + q.stop.w <= (q.extensions.empty() ? q.face.x : q.extensions[0].x) + .5f && q.close.x + q.close.w <= w + .5f && q.fits(n / 2); if (!ok) { printf("width %g, %d tabs\n", w, n); CHECK(!"the agent's name overlaps"); w = 9999; break; } }
     printf("%d checks, %d failed\n", ran, failed); return failed ? 1 : 0;
 }

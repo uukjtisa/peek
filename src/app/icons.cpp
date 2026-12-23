@@ -14,7 +14,7 @@ void Icons::open(const std::wstring& folder) {
 }
 // Peek's own pages, and files on this PC, have theirs inside the program: the number of a resource, or 0.
 static int built(const std::wstring& url) {
-    if (startsWith(url, L"peek://")) { auto n = url.substr(7); n = n.substr(0, n.find_first_of(L"/?#")); int i = 60; for (auto p : { L"home", L"shield", L"settings", L"accounts", L"monitoring", L"extensions", L"downloads", L"log", L"about" }) { if (n == p) return i; i++; } return 0; }
+    if (startsWith(url, L"peek://")) { auto n = url.substr(7); n = n.substr(0, n.find_first_of(L"/?#")); int i = 60; for (auto p : { L"home", L"shield", L"settings", L"accounts", L"monitoring", L"extensions", L"downloads", L"log", L"about", L"agents" }) { if (n == p) return i; i++; } return 0; }
     if (!startsWith(lower(url), L"file:")) return 0; auto k = viewKind(url), p = lower(url.substr(0, url.find_first_of(L"?#"))); auto ends = [&](const std::wstring& e) { return p.size() > e.size() && p.compare(p.size() - e.size(), e.size(), e) == 0; };
     if (k == L"comic") k = L"book"; if (ends(L".pdf")) k = L"pdf"; if (k == L"text") for (auto e : { L".json", L".xml", L".yaml", L".yml", L".toml", L".csv" }) if (ends(e)) k = L"data";
     int i = 70; for (auto n : { L"web", L"pdf", L"picture", L"video", L"sound", L"text", L"data", L"markdown", L"book" }) { if (k == n) return i; i++; } return 0;

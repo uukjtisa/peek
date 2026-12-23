@@ -32,8 +32,8 @@ static bool run(const std::wstring& args, DWORD flags, const std::wstring& in) {
     if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, in.c_str(), &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, in.c_str(), &si, &pi)) return false;
     AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return true;
 }
-bool openPeek(const std::wstring& root, const std::wstring& id, const std::vector<std::wstring>& open, bool phone, bool reload) {
-    auto a = profileArgs(root, id); if (phone) a += L" --phone"; if (reload) a += L" --reload"; a += L" --"; for (auto& u : open) a += quoted(u); return run(a, 0, root);
+bool openPeek(const std::wstring& root, const std::wstring& id, const std::vector<std::wstring>& open, bool phone, bool reload, bool behind) {
+    auto a = profileArgs(root, id); if (behind) a += L" --behind"; if (phone) a += L" --phone"; if (reload) a += L" --reload"; a += L" --"; for (auto& u : open) a += quoted(u); return run(a, 0, root);
 }
 
 // ---- faces and icons ----

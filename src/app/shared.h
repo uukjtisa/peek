@@ -8,6 +8,7 @@
 #include "browser/engine.h"
 #include "browser/extensions.h"
 #include "app/keeper.h"
+#include "app/pilot.h"
 #include "app/shield.h"
 #include "app/monitor.h"
 #include "app/tab_drag.h"
@@ -25,14 +26,15 @@ struct Shared {
     Profiles people; bool guest() const { return me == kGuest; } const Profile* mine() const { return people.find(me); }   // null for a guest
     Picture mark() const; Picture face(); std::wstring pictureFor; void usePicture(const std::wstring& who, const std::wstring& url); void peopleChanged(bool tell); void wearAll();
     std::wstring peopleJson(); void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    bool quiet = false;   // an agent is moving things: no window comes to the front
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
     std::vector<Closed> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; bool redDotAsked = false; int downloads = 0;
     int engineRun = 0;                     // every tab reports a dead engine; only the first report for a run counts
     ULONGLONG sleepMs = 5 * 60 * 1000, dropMs = 10 * 60 * 1000;
 
-    bool begin(const std::wstring& cls, const std::wstring& data, const std::vector<std::wstring>& open, bool phone, const std::wstring& extension);
+    bool begin(const std::wstring& cls, const std::wstring& data, const std::vector<std::wstring>& open, bool phone, const std::wstring& extension, bool behind = false);
     bool translate(MSG& m);
     Window* open(const RECT* at, bool floating = false);          // a new, empty, hidden window
     void startEngine(); void nameDevTools(ICoreWebView2* v);      // the engine opens that window itself; it gets Peek's name and icon
@@ -68,3 +70,4 @@ struct Shared {
     static LRESULT CALLBACK hubProc(HWND, UINT, WPARAM, LPARAM);
 };
 enum HubMessage { kStoreDone = WM_APP + 1, kEngineGone, kWindowGone, kPageNews, kUpdateNews, kKeeperNews, kLater };
+constexpr UINT_PTR kPilotTimer = 3;

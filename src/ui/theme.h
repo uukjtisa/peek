@@ -17,4 +17,5 @@ constexpr int kGroupColors = 8;
 D2D1_COLOR_F groupColor(int i);            // tab groups; readable under groupInk in light and dark
 D2D1_COLOR_F groupInk();
 D2D1_COLOR_F faceColor(int i);             // profiles
+D2D1_COLOR_F agentColor(int state); D2D1_COLOR_F agentInk();   // an agent: 1 working, 2 waiting for the user, 3 full control
 void darkFrame(HWND h);                    // window border and shadow follow the theme

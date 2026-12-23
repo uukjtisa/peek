@@ -11,6 +11,7 @@ constexpr float kSoundMin = 82;   // a tab that plays never gets thinner: its ic
 constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300, kSpare = 18;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
 struct Span { float x = 0, w = 0; bool has(float p) const { return p >= x && p < x + w; } };
 struct Layout {
+    Span agent, stop;                     // an agent at work: its name, and Stop
     Span lead, face;                      // which window this is (nothing when there is only one), and whose
     Span back, forward, reload, strip, all, add, drag, pin, more, minimise, maximise, close;
     std::vector<Span> chips;              // the coloured names in front of tab groups
@@ -22,7 +23,7 @@ struct Layout {
 struct Held { float active = 0, tab = 0; };   // widths to keep while the mouse is closing tabs; 0 = none
 // A tab group: its first tab, how many, how wide its name is. Folded, only the name shows.
 struct Chip { int first = 0, count = 0; float w = 0; bool folded = false; };
-struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; int shown = 0; bool lead = false, face = false; };   // `active`: what the open tab's text needs
+struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; int shown = 0; bool lead = false, face = false; float agent = 0, stop = 0; };   // `active`: what the open tab's text needs
 // How many extension buttons fit: the list and the shield always, others while the tabs keep a fair share.
 int extensionRoom(float width);
 // `from`: the first tab to show; -1 keeps the open tab in view and otherwise stays near `shape.start`. `shape.list`: the list is open, so its button stays. `shape.edit`: an address is being typed. `loud`: tabs that play sound. `shown`: how many tabs show now; one more needs kSpare of extra room, so a hand resizing at the edge doesn't make tabs come and go.

@@ -49,7 +49,7 @@ void Shared::showLog(const std::wstring& run, const Tab* to) {
     for (size_t i = 0; i < runs.size(); i++) j += (i ? L"," : L"") + jsonQuote(runs[i]);
     for (auto& w : windows) w->tellPages(j + L"],\"log\":" + jsonQuote(toWide(logRead(n))) + L"}", to);
 }
-bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const std::vector<std::wstring>& urls, bool phone, const std::wstring& extension) {
+bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const std::vector<std::wstring>& urls, bool phone, const std::wstring& extension, bool under) {
     windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
     wchar_t env[32]; if (GetEnvironmentVariableW(L"PEEK_TEST_SLEEP_MS", env, 32)) { sleepMs = _wtoi(env); dropMs = sleepMs * 2; }
     if (GetEnvironmentVariableW(L"PEEK_TEST_DROP_MS", env, 32)) dropMs = _wtoi(env);
@@ -57,7 +57,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
     logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("state", state());
     // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
-    updater.begin(); keeper.begin(); shield.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
+    updater.begin(); keeper.begin(); shield.begin(); pilot.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back({ p }); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
     { std::vector<Closed> before; for (auto& v : store.closedWindows()) if (!v.tabs.empty()) before.push_back({ {}, std::make_shared<SavedWindow>(v) }); closed.insert(closed.begin(), before.begin(), before.end()); }
     main = nullptr; Window* chief = nullptr;
@@ -70,7 +70,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     for (auto& u : urls) front = openUrl(u, false);
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
-    front->start(true); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
+    front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
     // Each kind of file has its own icon since 0.10.9. Windows leaves types chosen before that on the web page icon, so say so once.
     if (refreshFileTypes() && me == kMain && store.number[L"iconsaid"] != 1) if (auto old = oldIconTypes(); !old.empty()) { store.number[L"iconsaid"] = 1; store.saveNumbers(); std::wstring list; for (auto& e : old) list += (list.empty() ? L"" : L", ") + e; last->after(5000, [this, list] {
         if (last) card(last->hwnd(), L"Files have their own icons now", L"Windows asks you to choose Peek once more for " + list + L". Until then they show the web page icon.", { L"Open Settings", L"Later" }, [this](int i) { closeCard(); if (i == 0) ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); }, true); }); }
@@ -126,7 +126,7 @@ void Shared::receive(const std::wstring& m) {
     note("command", L"from a terminal or another program");
     bool reload = false, phone = false; Window* at = last;
     for (auto& l : split(m, L'\n')) {
-        if (l == L"profiles") { peopleChanged(false); return; } if (l == L"quit") { PostMessageW(hub, kLater, 0, (LPARAM) new std::function<void()>([this] { downloads = 0; quit(); })); return; }
+        if (l == L"profiles") { peopleChanged(false); return; } if (l == L"agents") { pilot.changed(); return; } if (l == L"quit") { PostMessageW(hub, kLater, 0, (LPARAM) new std::function<void()>([this] { downloads = 0; quit(); })); return; }
         if (l == L"reload") reload = true; else if (l == L"phone") phone = true;
         else if (startsWith(l, L"open ")) at = openUrl(l.substr(5), reload, true);
         else if (startsWith(l, L"ext ")) { if (ext.attached()) ext.add(l.substr(4), true); else pendingExt.push_back(l.substr(4)); }
@@ -232,8 +232,8 @@ void Shared::tellPages(const Tab* only) {
 }
 void Shared::serve(ICoreWebView2WebResourceRequestedEventArgs* a) {
     ComPtr<ICoreWebView2WebResourceRequest> r; CoText u; a->get_Request(&r); r->get_Uri(&u); std::wstring url = u.str().substr(0, u.str().find_first_of(L"?#")), type = L"text/html; charset=utf-8"; int id = 0; std::string body;
-    if (url == L"peek://extensions/") id = 10; else if (url == L"peek://downloads/") id = 11; else if (url == L"peek://log/") id = 13; else if (url == L"peek://monitoring/") id = 14; else if (url == L"peek://home/") id = 15; else if (url == L"peek://about/") id = 17; else if (url == L"peek://accounts/") id = 19; else if (url == L"peek://shield/") id = 20; else if (url == L"peek://settings/") id = 21; else if (url == L"peek://about/Fraunces.ttf") { id = 18; type = L"font/ttf"; }
-    else if (url == L"peek://home/icon" || url == L"peek://downloads/icon") { wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)); if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) body = icons.png(toUrl(d)); type = L"image/png"; } else if (url == L"peek://extensions/page.css" || url == L"peek://downloads/page.css" || url == L"peek://log/page.css") { id = 12; type = L"text/css"; } else if (url == L"peek://extensions/nav.js" || url == L"peek://downloads/nav.js" || url == L"peek://log/nav.js") { id = 24; type = L"text/javascript; charset=utf-8"; }
+    if (url == L"peek://extensions/") id = 10; else if (url == L"peek://downloads/") id = 11; else if (url == L"peek://log/") id = 13; else if (url == L"peek://monitoring/") id = 14; else if (url == L"peek://home/") id = 15; else if (url == L"peek://about/") id = 17; else if (url == L"peek://accounts/") id = 19; else if (url == L"peek://shield/") id = 20; else if (url == L"peek://settings/") id = 21; else if (url == L"peek://agents/") id = 25; else if (url == L"peek://about/Fraunces.ttf") { id = 18; type = L"font/ttf"; }
+    else if (url == L"peek://home/icon" || url == L"peek://downloads/icon") { wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)); if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) body = icons.png(toUrl(d)); type = L"image/png"; } else if (url == L"peek://extensions/page.css" || url == L"peek://downloads/page.css" || url == L"peek://log/page.css" || url == L"peek://agents/page.css") { id = 12; type = L"text/css"; } else if (url == L"peek://extensions/nav.js" || url == L"peek://downloads/nav.js" || url == L"peek://log/nav.js" || url == L"peek://agents/nav.js") { id = 24; type = L"text/javascript; charset=utf-8"; }
     else if (startsWith(url, L"peek://extensions/icon/")) { int i = ext.find(url.substr(23)); if (i >= 0) readFile(ext.all()[i].iconFile, body); type = L"image/png"; }
     if (url == L"peek://downloads/pic" || url == L"peek://downloads/long") {   // a file on the list, looked at on another thread
         wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)), path; if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) for (auto& k : store.downloads) if (k->path == d && k->state == 1) path = d;
@@ -297,7 +297,7 @@ void Shared::saveAll() {
     store.saveSession(all); store.saveRecent(); store.saveNumbers();
 }
 int Shared::realWindows() const { int n = 0; for (auto& w : windows) n += !w->floating(); return n; }
-void Shared::closed_(Window* w) {
+void Shared::closed_(Window* w) { pilot.gone(w);
     windows.erase(std::remove_if(windows.begin(), windows.end(), [&](auto& x) { return x.get() == w; }), windows.end());
     if (last == w) { last = nullptr; for (HWND h = GetTopWindow(nullptr); h && !last; h = GetWindow(h, GW_HWNDNEXT)) for (auto& x : windows) if (x->hwnd() == h && !x->floating()) last = x.get(); }
     if (main == w) main = last;
@@ -309,7 +309,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto* s = (Shared*)GetWindowLongPtrW(h, GWLP_USERDATA); if (!s) return DefWindowProcW(h, m, w, l);
     switch (m) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
-    case WM_TIMER: if (w == kStateTimer) { note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
+    case WM_TIMER: if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
     case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }
     case kLater: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }

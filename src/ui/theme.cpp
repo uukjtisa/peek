@@ -29,6 +29,8 @@ D2D1_COLOR_F groupColor(int i) {   // blue, red, amber, green, pink, purple, tea
     return c((theme().dark ? dark : light)[((i % kGroupColors) + kGroupColors) % kGroupColors]);
 }
 D2D1_COLOR_F groupInk() { return c(theme().dark ? 0x17181a : 0xffffff); }
+D2D1_COLOR_F agentColor(int state) { bool d = theme().dark; return c(state == 3 ? (d ? 0xff6b6b : 0xc42b1c) : state == 2 ? (d ? 0xaaaaaa : 0x6b6b6b) : d ? 0xff9d3c : 0xc75f00); }
+D2D1_COLOR_F agentInk() { return c(theme().dark ? 0x231300 : 0xffffff); }
 void darkFrame(HWND h) {
     BOOL d = theme().dark; DwmSetWindowAttribute(h, 20 /*immersive dark mode*/, &d, sizeof d);
     COLORREF line = gdi(theme().line); DwmSetWindowAttribute(h, 34 /*border colour*/, &line, sizeof line);
