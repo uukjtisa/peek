@@ -162,11 +162,19 @@ void Window::adopt(const TabPtr& t, int at) {
     if (t->ctl) t->ctl->put_ParentWindow(h_);
     select(at, false); SetWindowPos(bar_.hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
+int Window::clearOf(const TabPtr& t, int to) const {
+    auto m = mateOf(t); if (m && (t->pinned || m->pinned)) m = nullptr; int add = m && t->right ? 1 : 0, at = to - add; std::vector<TabPtr> rest; for (auto& k : tabs_) if (k != t && k != m) rest.push_back(k);
+    if (at <= 0 || at >= (int)rest.size() || mateOf(rest[at - 1]) != rest[at]) return to; int now = indexOf((add ? m : t).get()); return (now >= 0 && now < at ? at - 1 : at + 1) + add;   // it hops over once it is past both
+}
+std::vector<Window::Tie> Window::ties(const std::vector<TabPtr>& of) const { std::vector<Tie> o; for (auto& t : of) if (auto m = mateOf(t); m && !t->right && std::find(of.begin(), of.end(), m) != of.end()) o.push_back({ t, m, t->part }); return o; }
+void Window::retie(const std::vector<Tie>& all) {
+    for (auto& [l, r, part] : all) if (l->win == this && r->win == this && !float_) { l->mate = r; r->mate = l; l->right = false; r->right = true; l->part = r->part = part; if (!l->pinned && !r->pinned) r->group = l->group; } fixGroups(); refresh(); bar_.relayout();
+}
 void Window::reorder(int from, int to) {
-    if (from < 0 || from >= count() || to < 0 || to >= count() || from == to) return;
+    if (from < 0 || from >= count() || to < 0 || to >= count()) return; to = clearOf(tabs_[from], to); if (from == to) return;
     auto cur = current(), t = tabs_[from]; tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, t); cur_ = indexOf(cur.get()); refresh(); bar_.relayout(); later();
 }
-void Window::settle() { if (!float_) s_.last = this; pairUp(current()); if (auto t = current(); t->ctl) t->ctl->NotifyParentWindowPositionChanged(); layout(); refresh(); focusPage(); later(); }
+void Window::settle() { if (!float_) s_.last = this; pairUp(current()); for (auto& t : { current(), besideNow() }) if (picker(t)) pickAsked(t, L"hello", L"");   /* other tabs to choose from in this window */ if (auto t = current(); t->ctl) t->ctl->NotifyParentWindowPositionChanged(); layout(); refresh(); focusPage(); later(); }
 void Window::closeEmpty() {
     if (tabs_.empty()) dropSpare();
     if (tabs_.empty()) { ShowWindow(h_, SW_HIDE); DestroyWindow(h_); } }
@@ -280,12 +288,12 @@ void Window::closeWhere(const TabPtr& keep, const std::function<bool(int)>& whic
     if (at >= 0) { cur_ = at; refresh(); later(); } else { cur_ = indexOf(keep.get()); select(cur_); }
     say(n == 1 ? L"1 tab closed. Ctrl+Shift+T brings it back." : std::to_wstring(n) + L" tabs closed. Ctrl+Shift+T brings them back.");
 }
-void Window::moveTo(const TabPtr& t, Window* w) {
-    t->group = 0;
+void Window::moveTo(const TabPtr& t, Window* w, bool alone) {
+    auto m = alone || t->pinned ? nullptr : mateOf(t); if (m && m->pinned) m = nullptr; if (!w && m && count() == 2) return; std::vector<TabPtr> go; if (m && t->right) go.push_back(m); go.push_back(t); if (m && !t->right) go.push_back(m); auto tied = ties(go); for (auto& k : go) k->group = 0;
     if (!w) {
         RECT r; WINDOWPLACEMENT p{ sizeof p }; GetWindowPlacement(h_, &p); r = p.rcNormalPosition; int d = (int)(28 * scaleOf(h_)); OffsetRect(&r, d, d);
-        w = s_.open(&r); if (!w) return; release(t); w->adopt(t, 0); ShowWindow(w->hwnd(), s_.quiet ? SW_SHOWNOACTIVATE : SW_SHOW);
-    } else { release(t); w->adopt(t, w->count()); }
+        w = s_.open(&r); if (!w) return; for (auto& k : go) release(k); for (int i = 0; i < (int)go.size(); i++) w->adopt(go[i], i); w->retie(tied); w->select(w->indexOf(t.get()), false); ShowWindow(w->hwnd(), s_.quiet ? SW_SHOWNOACTIVATE : SW_SHOW);
+    } else { for (auto& k : go) release(k); for (auto& k : go) w->adopt(k, w->count()); w->retie(tied); w->select(w->indexOf(t.get()), false); }
     if (!s_.quiet) SetForegroundWindow(w->hwnd()); w->settle(); closeEmpty();
 }
 void Window::tabActions(int i, POINT at) {
@@ -350,11 +358,11 @@ void Window::reopen() {
 bool Window::side() const { return s_.main != this && s_.realWindows() > 1; }
 // A side window's tabs move to the main one, with their groups, and it closes. The pages keep running.
 void Window::bringHome() {
-    Window* m = s_.main; if (!m || m == this || float_) return; s_.syncGroups(); bar_.stopEdit(); bar_.remember(); auto front = current(); auto all = tabs_; int n = 0;
+    Window* m = s_.main; if (!m || m == this || float_) return; s_.syncGroups(); bar_.stopEdit(); bar_.remember(); auto front = current(); auto all = tabs_; auto tied = ties(all); int n = 0;
     bool spare = m->count() == 1 && m->blank(); auto empty = spare ? m->current() : nullptr;
-    for (auto& t : all) { if (t->url.empty() && all.size() > 1) { dropView(t); tabs_.erase(tabs_.begin() + indexOf(t.get())); cur_ = std::clamp(cur_, 0, (std::max)(0, count() - 1)); t->win = nullptr; if (t == front) front = nullptr; continue; } release(t); m->adopt(t, m->count()); n++; }
-    if (empty) if (int i = m->indexOf(empty.get()); i >= 0 && m->count() > 1) m->closeTab(i);
-    if (int i = front ? m->indexOf(front.get()) : -1; i >= 0) m->select(i, false); m->raise(); m->settle(); m->say(n == 1 ? L"1 tab moved here." : std::to_wstring(n) + L" tabs moved here."); closeEmpty();
+    for (auto& t : all) { if (t->url.empty() && all.size() > 1 && std::none_of(tied.begin(), tied.end(), [&](auto& k) { return k.left == t || k.right == t; })) { dropView(t); tabs_.erase(tabs_.begin() + indexOf(t.get())); cur_ = std::clamp(cur_, 0, (std::max)(0, count() - 1)); t->win = nullptr; if (t == front) front = nullptr; continue; } release(t); m->adopt(t, m->count()); n++; }
+    m->retie(tied); if (empty) if (int i = m->indexOf(empty.get()); i >= 0 && m->count() > 1) m->closeTab(i);
+    int i = front ? m->indexOf(front.get()) : -1; m->select(i >= 0 ? i : m->cur_, false); m->raise(); m->settle(); m->say(n == 1 ? L"1 tab moved here." : std::to_wstring(n) + L" tabs moved here."); closeEmpty();
 }
 void Window::leadMenu() {
     if (menuJustClosed(kLeadMenu)) return; std::vector<Row> r{ { 1, 0xE944, L"Move every side window's tabs here", L"" }, {} }; std::vector<Window*> sides; for (auto& w : s_.windows) if (w.get() != this && !w->float_ && !w->tabs_.empty()) sides.push_back(w.get());
@@ -815,7 +823,7 @@ void Window::pairUp(const TabPtr& t) {
     bar_.remember(); auto front = current(); m->group = t->group; tabs_.erase(tabs_.begin() + k); tabs_.insert(tabs_.begin() + indexOf(t.get()) + (t->right ? 0 : 1), m); cur_ = indexOf(front.get()); fixGroups(); refresh(); bar_.relayout(); later();
 }
 void Window::carry(const TabPtr& t, int to) {
-    auto m = mateOf(t); if (!m || t->pinned || m->pinned) { reorder(indexOf(t.get()), to); return; } auto front = current(), l = t->right ? m : t, r = t->right ? t : m; int at = to - (t->right ? 1 : 0); m->group = t->group;
+    auto m = mateOf(t); if (!m || t->pinned || m->pinned) { reorder(indexOf(t.get()), to); return; } to = clearOf(t, to); if (to == indexOf(t.get()) && indexOf(m.get()) == to + (t->right ? -1 : 1)) return; auto front = current(), l = t->right ? m : t, r = t->right ? t : m; int at = to - (t->right ? 1 : 0); m->group = t->group;
     tabs_.erase(tabs_.begin() + indexOf(l.get())); tabs_.erase(tabs_.begin() + indexOf(r.get())); at = std::clamp(at, pins(), count()); tabs_.insert(tabs_.begin() + at, r); tabs_.insert(tabs_.begin() + at, l); cur_ = indexOf(front.get()); refresh(); bar_.relayout(); later();
 }
 void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; if (auto m = mateOf(t); m && !m->pinned && !t->pinned) m->group = id; refresh(); bar_.relayout(); later(); }
@@ -864,7 +872,7 @@ void Window::moveGroupTo(int id, int at) {
 void Window::groupToWindow(int id) {
     std::vector<TabPtr> block; for (auto& t : tabs_) if (t->group == id) block.push_back(t); if (block.empty() || (int)block.size() == count()) return;
     RECT r; WINDOWPLACEMENT p{ sizeof p }; GetWindowPlacement(h_, &p); r = p.rcNormalPosition; int d = (int)(28 * scaleOf(h_)); OffsetRect(&r, d, d); Window* w = s_.open(&r); if (!w) return;
-    for (auto& t : block) { release(t); w->adopt(t, w->count()); } w->select(0, false); ShowWindow(w->hwnd(), SW_SHOW); SetForegroundWindow(w->hwnd()); w->settle();
+    auto tied = ties(block); for (auto& t : block) { release(t); w->adopt(t, w->count()); } w->retie(tied); w->select(0, false); ShowWindow(w->hwnd(), SW_SHOW); SetForegroundWindow(w->hwnd()); w->settle();
 }
 void Window::groupActions(int id, POINT at) {
     Group* g = store_.group(id); if (!g) return; int n = 0; for (auto& t : tabs_) n += t->group == id; bool part = n < count();

@@ -29,7 +29,7 @@ void Window::splitMenu(POINT at) {
     showMenu(h_, 80, at, false, 300, m, [this, wl = std::weak_ptr<Tab>(l), wr = std::weak_ptr<Tab>(r)](int id) {
         auto l = wl.lock(), r = wr.lock(); if (!l || !r || l->win != this || mateOf(l) != r) return;   // something closed while the menu was open
         if (id == 1) { if (picker(l) || picker(r)) closeTab(indexOf((picker(l) ? l : r).get())); else unpair(l); } else if (id == 2) swapSides(); else if (id == 3) { setPart(.5f); later(); } else if (id == 4) chooseFor(l); else if (id == 5) chooseFor(r);
-        else if (id == 6) { select(indexOf(l.get())); moveTo(r, nullptr); } else if (id == 7 || id == 8) { auto gone = id == 7 ? l : r, stay = id == 7 ? r : l; unpair(gone, false); select(indexOf(stay.get())); closeTab(indexOf(gone.get())); } });
+        else if (id == 6) { select(indexOf(l.get())); moveTo(r, nullptr, true); } else if (id == 7 || id == 8) { auto gone = id == 7 ? l : r, stay = id == 7 ? r : l; unpair(gone, false); select(indexOf(stay.get())); closeTab(indexOf(gone.get())); } });
 }
 // A small copy of a page's picture, as text a page can show. Never written to disk.
 static std::wstring smallShot(const std::vector<BYTE>& full) {

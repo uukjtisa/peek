@@ -43,7 +43,7 @@ void TabDrag::tearOff(POINT p) {
 int TabDrag::landing(Window* w, POINT p) {
     auto& m = w->bar().model(); int was = -1; for (int g = 0; g < (int)m.groups.size(); g++) if (tab_->group && m.groups[g].id == tab_->group) was = g;
     if (w->upright()) return w->slotFor(tab_, w->indexOf(tab_.get()) >= 0 ? w->indexOf(tab_.get()) : w->count());
-    auto d = w->bar().dropFor(p, inTab_, w->indexOf(tab_.get()), was); int at = w->slotFor(tab_, d.at); tab_->group = tab_->pinned || d.group < 0 || at != d.at ? 0 : m.groups[d.group].id; return at;
+    auto d = w->bar().dropFor(p, inTab_, w->indexOf(tab_.get()), was); int at = w->slotFor(tab_, d.at); tab_->group = tab_->pinned || d.group < 0 || at != d.at ? 0 : m.groups[d.group].id; return w->clearOf(tab_, at);
 }
 void TabDrag::move(POINT p) {
     if (!tab_) return;
