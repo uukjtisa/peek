@@ -54,7 +54,7 @@ public:
     void regroup(const TabPtr& t, int group);              // joins it (0: leaves). The tab stays where it is.
     void fixGroups();                                      // a group's tabs stay side by side
     TabPtr current() const { return tabs_[cur_]; }
-    void closeWhere(const TabPtr& keep, const std::function<bool(int)>& which, bool sure = false); void pin(const TabPtr& t, bool on); void rest(const TabPtr& t, bool drop);
+    void closeWhere(const TabPtr& keep, const std::function<bool(int)>& which, bool sure = false); void pin(const TabPtr& t, bool on); void rest(const TabPtr& t, bool drop, std::function<void(const wchar_t*)> kept = {}); void letGoNow(const TabPtr& t);   // `kept`: the user asked for it, so say why it can't be done; pinned tabs and pages of this PC may go then
     bool homeShows() const { return !tabs_.empty() && current()->home == 2; }
     RECT onScreen(RECT page) const;                         // a box on the page, in page pixels
     void signOutEverywhere(); void settingsAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id);

@@ -283,7 +283,7 @@ void Window::tabActions(int i, POINT at) {
         for (auto& g : bar_.model().groups) if (g.id != t->group && shown++ < 5) { Row k = row(200 + g.id, 0, L"Add to " + (g.name.empty() ? L"group of " + std::to_wstring(g.count) : g.name)); k.group = g.color; r.push_back(k); }
         if (t->group) r.push_back(row(21, 0xE711, L"Remove from group"));
     }
-    r.push_back({}); r.push_back(row(4, 0xE72C, L"Reload", L"", !t->url.empty())); r.push_back(row(5, 0xE8C8, L"Duplicate", L"", !t->url.empty()));
+    r.push_back({}); r.push_back(row(4, 0xE72C, L"Reload", L"", !t->url.empty())); r.push_back(row(5, 0xE8C8, L"Duplicate", L"", !t->url.empty())); r.push_back(row(25, 0xEC4A, L"Let go", L"Frees memory", t->ctl != nullptr && !t->url.empty() && n > 1));
     r.push_back(row(6, t->pinned ? 0xE77A : 0xE718, t->pinned ? L"Unpin" : L"Pin")); r.push_back(row(22, 0xE80F, L"Add to home screen", L"", !t->url.empty() && !startsWith(t->url, L"peek://"))); r.push_back(row(23, 0xE7F4, L"Add to the desktop", L"", !t->url.empty())); if (s_.people.many() || s_.guest()) r.push_back(row(24, 0xE77B, L"Open in another profile\u2026", L"", !t->url.empty())); r.push_back(row(7, t->muted ? 0xE767 : 0xE74F, t->muted ? L"Unmute tab" : L"Mute tab", L"", t->view != nullptr && !t->url.empty()));
     r.push_back({}); r.push_back(row(8, 0xE8BB, L"Close", i == cur_ ? L"Ctrl+W" : L"")); r.push_back(row(9, L' ', L"Close other tabs", L"", loose > 0)); r.push_back(row(10, L' ', L"Close tabs to the left", L"", left > 0)); r.push_back(row(11, L' ', L"Close tabs to the right", L"", right > 0));
     r.push_back({}); r.push_back(row(12, 0xE7A7, L"Reopen closed tab", L"Ctrl+Shift+T", !s_.closed.empty()));
@@ -296,6 +296,7 @@ void Window::tabActions(int i, POINT at) {
         case 20: newGroup(t, bar_.below(Part::Tab, i)); break; case 21: leaveGroup(t); break;
         case 3: moveTo(t, nullptr); break;
         case 4: if (t->view) t->view->Reload(); else ensureView(t); break;
+        case 25: letGoNow(t); break;
         case 5: { auto d = addTab(t->url, t->title, false, i + 1); d->group = t->group; fixGroups(); select(indexOf(d.get())); break; }
         case 6: pin(t, !t->pinned); break; case 7: mute(t, !t->muted); break; case 8: closeTab(i); break;
         case 9: closeWhere(t, [this](int k) { return !tabs_[k]->pinned; }); break;
@@ -528,16 +529,23 @@ void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventAr
 // Never let go: pinned tabs, and pages served by this PC, whose server may stop when its last page leaves.
 // A tab that is playing, or has something typed in it, is left alone.
 // Freezes a tab, or lets it go, unless it is in use: showing, loading, playing, or holding something typed.
-void Window::rest(const TabPtr& t, bool drop) {
+// Right click, Let go: the open tab too, by going to the one looked at before it.
+void Window::letGoNow(const TabPtr& t) {
+    if (!t->ctl || t->leaving) return; bool open = t == current();
+    if (open) { int back = -1; for (int k = 0; k < count(); k++) { auto* g = store_.group(tabs_[k]->group); if (tabs_[k] == t || (g && g->folded)) continue; if (back < 0 || tabs_[k]->turn > tabs_[back]->turn) back = k; } if (back < 0) return; select(back); }
+    rest(t, true, [t, open](const wchar_t* why) { if (!t->win) return; if (open) t->win->select(t->win->indexOf(t.get())); t->win->say(why); });
+}
+void Window::rest(const TabPtr& t, bool drop, std::function<void(const wchar_t*)> kept) {
+    if (kept && t->loading) { kept(L"That tab is still loading, so it stays."); return; }
     if (t == current() || !t->ctl || t->loading || t->leaving) return;
     if (t->home) { dropView(t); return; }   // it holds nothing, and is back in a moment
-    if ((drop && (t->pinned || isLocalSite(t->url)))) return;
-    if (auto c = t->child.lock(); c && c->win && c->win->floating()) return;
-    ComPtr<ICoreWebView2_8> v8; BOOL loud = FALSE; if (SUCCEEDED(t->view.As(&v8))) v8->get_IsDocumentPlayingAudio(&loud); if (loud) { t->seen = GetTickCount64(); return; }
+    if (drop && !kept && (t->pinned || isLocalSite(t->url))) return;
+    if (auto c = t->child.lock(); c && c->win && c->win->floating()) { if (kept) kept(L"Its floating player is open, so it stays."); return; }
+    ComPtr<ICoreWebView2_8> v8; BOOL loud = FALSE; if (SUCCEEDED(t->view.As(&v8))) v8->get_IsDocumentPlayingAudio(&loud); if (loud) { t->seen = GetTickCount64(); if (kept) kept(L"That tab is playing sound, so it stays."); return; }
     if (t->suspended) { if (drop) letGo(t); return; }   // checked before it was frozen, and nothing ran since
     t->view->ExecuteScript(L"[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended)||[...document.querySelectorAll('input,textarea')].some(e=>!['hidden','checkbox','radio','submit','button'].includes(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]')].some(e=>e.textContent.trim())",
-        Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t, drop](HRESULT, LPCWSTR r) {   // the tab may have changed windows, or closed, by the time its page answers
-            if (!t->win || t == t->win->current() || !t->ctl) return S_OK; if (r && !wcscmp(r, L"true")) { t->seen = GetTickCount64(); return S_OK; }
+        Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t, drop, kept](HRESULT, LPCWSTR r) {   // the tab may have changed windows, or closed, by the time its page answers
+            if (!t->win || t == t->win->current() || !t->ctl) return S_OK; if (r && !wcscmp(r, L"true")) { t->seen = GetTickCount64(); if (kept) t->win->after(0, [kept] { kept(L"That tab has a video playing or something typed on it, so it stays."); }); return S_OK; }
             if (drop) { t->win->letGo(t); return S_OK; }
             ComPtr<ICoreWebView2_3> v3; if (SUCCEEDED(t->view.As(&v3))) v3->TrySuspend(Callback<ICoreWebView2TrySuspendCompletedHandler>([t](HRESULT, BOOL ok) { if (ok && t->win && t != t->win->current()) { note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"frozen"); t->suspended = true; t->win->refresh(); } return S_OK; }).Get());
             return S_OK; }).Get());
