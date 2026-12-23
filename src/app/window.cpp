@@ -813,7 +813,11 @@ void Window::pairUp(const TabPtr& t) {
     auto m = mateOf(t); if (!m || t->pinned || m->pinned) return; int i = indexOf(t.get()), k = indexOf(m.get()); if (k == i + (t->right ? -1 : 1) && m->group == t->group) return;
     bar_.remember(); auto front = current(); m->group = t->group; tabs_.erase(tabs_.begin() + k); tabs_.insert(tabs_.begin() + indexOf(t.get()) + (t->right ? 0 : 1), m); cur_ = indexOf(front.get()); fixGroups(); refresh(); bar_.relayout(); later();
 }
-void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; refresh(); bar_.relayout(); later(); }
+void Window::carry(const TabPtr& t, int to) {
+    auto m = mateOf(t); if (!m || t->pinned || m->pinned) { reorder(indexOf(t.get()), to); return; } auto front = current(), l = t->right ? m : t, r = t->right ? t : m; int at = to - (t->right ? 1 : 0); m->group = t->group;
+    tabs_.erase(tabs_.begin() + indexOf(l.get())); tabs_.erase(tabs_.begin() + indexOf(r.get())); at = std::clamp(at, pins(), count()); tabs_.insert(tabs_.begin() + at, r); tabs_.insert(tabs_.begin() + at, l); cur_ = indexOf(front.get()); refresh(); bar_.relayout(); later();
+}
+void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; if (auto m = mateOf(t); m && !m->pinned && !t->pinned) m->group = id; refresh(); bar_.relayout(); later(); }
 void Window::joinGroup(const TabPtr& t, int id) {
     if (!store_.group(id) || indexOf(t.get()) < 0) return; bar_.remember(); if (t->pinned) pin(t, false);
     int from = indexOf(t.get()), end = -1; for (int i = 0; i < count(); i++) if (tabs_[i]->group == id && i != from) end = i;

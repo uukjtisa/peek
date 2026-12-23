@@ -46,6 +46,10 @@ Drop dropTab(const std::vector<float>& w, const std::vector<Chip>& chips, int dr
     if (was >= 0 && chips[was].count == 1 && dragged == chips[was].first && left > chipX[was] - 24 && left < chipX[was] + chips[was].w + w[dragged] * .6f) d.group = was;
     return d;
 }
+Drop dropPair(std::vector<float> w, std::vector<Chip> chips, int first, float left, int group) {
+    if (first < 0 || first + 1 >= (int)w.size()) return dropTab(w, chips, first, left, group);
+    w[first] += kGap + w[first + 1]; w.erase(w.begin() + first + 1); for (auto& c : chips) if (first >= c.first && first < c.first + c.count) c.count--; else if (c.first > first) c.first--; return dropTab(w, chips, first, left, group);
+}
 std::vector<Line> listLines(int n, const std::vector<Chip>& chips) {
     std::vector<Line> o; for (int i = 0; i < n; i++) { int g = -1; for (int k = 0; k < (int)chips.size(); k++) if (i >= chips[k].first && i < chips[k].first + chips[k].count) g = k; if (g >= 0 && chips[g].first == i) o.push_back({ -1, g, true }); if (g < 0 || !chips[g].folded) o.push_back({ i, g }); } return o;
 }

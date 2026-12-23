@@ -36,6 +36,7 @@ Layout floating(float width);   // a floating player: its name, which moves the 
 // `was` is the group it is in now; it takes a little more to leave a group than to stay.
 struct Drop { int at = 0, group = -1; };
 Drop dropTab(const std::vector<float>& widths, const std::vector<Chip>& chips, int dragged, float left, int was);
+Drop dropPair(std::vector<float> widths, std::vector<Chip> chips, int first, float left, int group);   // two joined tabs held as one, `first` and the one after it. `at` is where the first of them goes
 // The list of all tabs: one line per tab and per group name, top to bottom as the row is left to right. A folded group is only its name.
 struct Line { int tab = -1, group = -1; bool head = false; };
 std::vector<Line> listLines(int tabs, const std::vector<Chip>& chips);

@@ -9,8 +9,12 @@ static constexpr float kStart = 5, kLeave = 22;   // how far before a drag begin
 
 void TabDrag::hold(Window* w) { switching_ = true; holder_ = w; SetCapture(w->bar().hwnd()); SetFocus(w->bar().hwnd()); switching_ = false; }
 void TabDrag::press(Window* w, int i, POINT p, bool was) {
-    tab_ = w->tab(i); fromGroup_ = tab_->group; holder_ = from_ = w; fromIndex_ = i; start_ = p; wasActive_ = was; moving_ = floating_ = false; alone_ = w->count() == 1;
+    tab_ = w->tab(i); fromGroup_ = tab_->group; holder_ = from_ = w; fromIndex_ = i; start_ = p; wasActive_ = was; moving_ = floating_ = false; alone_ = w->count() == 1 || (w->count() == 2 && w->mateOf(tab_));
     GetWindowRect(w->hwnd(), &fromRect_); inTab_ = w->bar().insideTab(i, p); SetCapture(w->bar().hwnd());
+}
+void TabDrag::bring(Window* from, Window* to, int at) {
+    auto m = from->mateOf(tab_); if (!m || m->pinned || tab_->pinned) { from->release(tab_); to->adopt(tab_, at); return; }
+    bool right = tab_->right; float part = tab_->part; m->group = tab_->group; from->release(m); from->release(tab_); to->adopt(m, at); to->adopt(tab_, at); to->pair(m, tab_, right); to->setPart(part);
 }
 void TabDrag::finish() { tab_.reset(); holder_ = from_ = nullptr; moving_ = floating_ = false; }
 
@@ -32,7 +36,7 @@ void TabDrag::tearOff(POINT p) {
     grip_ = { (LONG)((holder_->bar().stripStart() + inTab_) * s) + GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER), (LONG)(bar::kHeight / 2 * s) };
     RECT at{ p.x - grip_.x, p.y - grip_.y, p.x - grip_.x + (n.right - n.left), p.y - grip_.y + (n.bottom - n.top) };
     Window* old = holder_; Window* fresh = s_.open(&at); if (!fresh) return;
-    bool phone = old->phone(); tab_->group = 0; old->release(tab_); fresh->adopt(tab_, 0); if (phone) fresh->setPhone(true);
+    bool phone = old->phone(); tab_->group = 0; bring(old, fresh, 0); if (phone) fresh->setPhone(true); grip_.x = (LONG)((fresh->bar().leftOf(fresh->indexOf(tab_.get())) + inTab_) * s) + GetSystemMetrics(SM_CXSIZEFRAME) + GetSystemMetrics(SM_CXPADDEDBORDER);
     old->bar().drag(-1, 0); ShowWindow(fresh->hwnd(), SW_SHOW); hold(fresh); floating_ = true; follow(p);
 }
 // Where the held tab goes in this window. It joins or leaves a group on the way, by where it is held.
@@ -60,13 +64,13 @@ void TabDrag::move(POINT p) {
     if (floating_) {
         if (Window* w = barUnder(p)) {
             if (over_) { over_->holdEnd(); over_ = nullptr; }
-            Window* old = holder_; int i = landing(w, p); old->release(tab_); w->adopt(tab_, i); hold(w); floating_ = false;
+            Window* old = holder_; int i = landing(w, p); bring(old, w, i); hold(w); floating_ = false;
             SetWindowPos(w->hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); if (old == from_) from_ = nullptr; old->closeEmpty();
         } else {
             Window* w2 = alone_ ? nullptr : barUnder(p, true); if (over_ && over_ != w2) over_->holdEnd(); over_ = w2 && w2->holdOver(tab_, p, false) ? w2 : nullptr; follow(p); return; }
     }
     if (!holder_->overBar(p, kLeave)) { if (holder_->holdOver(tab_, p, false)) return; tearOff(p); return; } holder_->holdOver(tab_, p, false);
-    int now = holder_->indexOf(tab_.get()), group = tab_->group, want = landing(holder_, p); if (want != now) holder_->reorder(now, want); else if (group != tab_->group) { int to = tab_->group; tab_->group = group; holder_->regroup(tab_, to); }
+    int now = holder_->indexOf(tab_.get()), group = tab_->group, want = landing(holder_, p); if (want != now) { holder_->carry(tab_, want); want = holder_->indexOf(tab_.get()); } else if (group != tab_->group) { int to = tab_->group; tab_->group = group; holder_->regroup(tab_, to); }
     holder_->bar().drag(want, holder_->bar().tabLeft(p, inTab_));
 }
 void TabDrag::drop(POINT p) {
@@ -85,9 +89,9 @@ void TabDrag::cancel() {
     auto t = tab_; if (over_) { over_->holdEnd(); over_ = nullptr; } t->group = fromGroup_; Window* at = holder_; at->holdOver(t, { -32000, -32000 }, false); at->holdEnd(); Window* home = from_; int i = fromIndex_; RECT r = fromRect_; bool alone = alone_, moved = moving_; finish();
     switching_ = true; ReleaseCapture(); switching_ = false; at->bar().drag(-1, 0);
     if (!moved) return;
-    if (home && home != at) { at->release(t); home->adopt(t, i); at->closeEmpty(); SetForegroundWindow(home->hwnd()); home->settle(); return; }
+    if (home && home != at) { tab_ = t; bring(at, home, i); tab_.reset(); at->closeEmpty(); SetForegroundWindow(home->hwnd()); home->settle(); return; }
     if (home && alone) SetWindowPos(home->hwnd(), nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
-    else if (home) { at->reorder(at->indexOf(t.get()), i); at->fixGroups(); at->refresh(); }
+    else if (home) { at->carry(t, i); at->fixGroups(); at->refresh(); }
     at->settle();
 }
 // Something else took the mouse (a system dialog, Alt+Tab): leave the tab where it is.

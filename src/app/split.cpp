@@ -76,6 +76,7 @@ static void lightHalf(HWND owner, const RECT* r) {
     SetWindowPos(ghost_, HWND_TOPMOST, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 bool Window::holdOver(const TabPtr& t, POINT p, bool drop) {
+    if (t && t->win && t->win->mateOf(t)) { lightHalf(h_, nullptr); heldSide_ = 0; return false; }   // two pages can't go into one half
     const bool mine = t && t->win == this; int side = 0;   // a tab already torn off, or from another window, can be dropped here too
     if (!float_ && !phone_ && t && !tabs_.empty() && (!mine || count() > 1)) { RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); LONG edge = (r.right - r.left) * 24 / 100; if (PtInRect(&r, p) && r.right - r.left > 300 * scaleOf(h_)) side = p.x < r.left + edge ? 1 : p.x > r.right - edge ? 2 : 0; }
     auto with = heldWith_.lock(); if (!with || with == t || with->win != this) with = mine ? lastLooked(t) : current(); if (side && !with) side = 0;
@@ -92,7 +93,7 @@ float Window::rail() const { if (!upright() || full_ || hidden_) return 0; auto 
 void Window::sideSetUp() {
     if (float_) return; side_.create(h_); side_.pick = [this](int i) { if (i < count() && i != cur_) select(i); }; side_.close = [this](int i) { closeTab(i); }; side_.sound = [this](int i) { if (i < count()) mute(tabs_[i], !tabs_[i]->muted); }; side_.menu = [this](int i, POINT p) { if (i < count()) tabActions(i, p); };
     side_.groupMenu = [this](int id, POINT p) { groupActions(id, p); }; side_.fold = [this](int id) { if (auto* g = store_.group(id)) foldGroup(id, !g->folded); }; side_.add = [this] { press(Part::Add, 0); }; side_.resize = [this] { auto& n = store_.number[L"railnarrow"]; n = n == 1 ? 0 : 1; store_.saveNumbers(); for (auto& w : s_.windows) { w->refresh(); w->layout(); InvalidateRect(w->h_, nullptr, FALSE); } };
-    side_.move = [this](int from, int to, int group) { if (from >= count()) return; auto t = tabs_[from]; if (to > from) to--; if (!t->pinned) t->group = group; to = slotFor(t, to); if (to != from) reorder(from, to); fixGroups(); refresh(); later(); };
+    side_.move = [this](int from, int to, int group) { if (from >= count()) return; auto t = tabs_[from]; if (to > from) to--; if (!t->pinned) t->group = group; to = slotFor(t, to); if (to != from) reorder(from, to); pairUp(t); fixGroups(); refresh(); later(); };
     side_.away = [this](int i, POINT p, bool drop) { if (i >= count()) return false; auto t = tabs_[i]; if (holdOver(t, p, drop)) return true; if (drop) { RECT r; GetWindowRect(h_, &r); for (auto& w : s_.windows) if (w.get() != this && w->overBar(p, 0) && !w->float_) { moveTo(t, w.get()); return false; } if (count() > 1 && !PtInRect(&r, p)) moveTo(t, nullptr); } return false; };
     side_.cancelled = [this] { if (heldSide_) { holdEnd(); } };
 }

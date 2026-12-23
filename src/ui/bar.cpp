@@ -67,7 +67,9 @@ bar::Shape Bar::shape() const {
 }
 std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
 std::vector<bar::Chip> Bar::chipsNow() const { auto c = shape().chips; for (size_t i = 0; i < c.size() && i < l_.chips.size(); i++) if (l_.chips[i].w > 0) c[i].w = l_.chips[i].w; return c; }   // as wide as they are drawn
-bar::Drop Bar::dropFor(POINT p, float in, int dragged, int was) const { return bar::dropTab(rowWidths(), chipsNow(), dragged, l_.inRow(tabLeft(p, in)), was); }
+bar::Drop Bar::dropFor(POINT p, float in, int dragged, int was) const {
+    if (dragged >= 0 && dragged < (int)m_.tabs.size() && m_.tabs[dragged].join && m_.tabs.size() == l_.tabs.size()) { bool right = m_.tabs[dragged].join == 2; int first = dragged - right; if (first >= 0 && first + 1 < (int)l_.tabs.size()) { auto d = bar::dropPair(rowWidths(), chipsNow(), first, l_.inRow(tabLeft(p, in) - (right ? l_.tabs[first].w + bar::kGap : 0)), was); d.at += right; return d; } }
+    return bar::dropTab(rowWidths(), chipsNow(), dragged, l_.inRow(tabLeft(p, in)), was); }
 int Bar::groupSlot(int g, float edge) const { return bar::dropGroup(rowWidths(), chipsNow(), g, l_.inRow(edge)); }
 // Where everything that can move belongs. A tab that doesn't fit is a sliver at the end it left by.
 std::vector<Bar::Spot> Bar::spots() const {
@@ -78,7 +80,7 @@ std::vector<Bar::Spot> Bar::spots() const {
 Bar::Spot Bar::drawn(const void* id, float x, float w) const { for (auto& s : shown_) if (s.id == id) return s; return { id, x, w }; }
 int Bar::hidden() const { int n = 0; for (int i = 0; i < (int)l_.tabs.size(); i++) n += !l_.fits(i) && l_.tabs[i].w > 0; return n; }
 void Bar::remember() { if (l_.tabs.empty()) return; auto now = spots(); for (auto& s : now) s = drawn(s.id, s.x, s.w); shown_ = std::move(now); SetTimer(hwnd_, 3, 10, nullptr); }
-float Bar::chipLeft(int g) const { auto& c = m_.groups[g]; auto& k = l_.chips[g]; if (dragged_ >= 0 && !c.folded && c.first < (int)l_.tabs.size() && c.first != dragged_ && l_.fits(c.first)) return shownLeft(c.first) - k.w - bar::kGap; return drawn((const void*)(INT_PTR)c.id, k.x, k.w).x; }
+float Bar::chipLeft(int g) const { auto& c = m_.groups[g]; auto& k = l_.chips[g]; if (dragged_ >= 0 && !c.folded && c.first < (int)l_.tabs.size() && !held(c.first) && l_.fits(c.first)) return shownLeft(c.first) - k.w - bar::kGap; return drawn((const void*)(INT_PTR)c.id, k.x, k.w).x; }
 void Bar::set(BarModel m) {
     if (m.tabs.size() > m_.tabs.size()) held_ = {};
     bool same = m.active == m_.active && m.tabs.size() == m_.tabs.size(); const bool inView = l_.fits(m_.active);   // only scrolling the row by hand may leave the open tab out
@@ -102,18 +104,20 @@ void Bar::letGo() {
 void Bar::drag(int i, float at) {
     if (i < 0 && dragged_ < 0) return;
     if (dragged_ < 0) { remember(); hover(Part::None, 0); }
-    if (i < 0 && dragged_ < (int)m_.tabs.size()) for (auto& s : shown_) if (s.id == m_.tabs[dragged_].id) s.x = dragLeft_;
+    if (i < 0 && dragged_ < (int)m_.tabs.size()) { int o = other(); for (auto& s : shown_) if (s.id == m_.tabs[dragged_].id) s.x = dragLeft_; else if (o >= 0 && s.id == m_.tabs[o].id) s.x = shownLeft(o); }
     dragged_ = i; dragLeft_ = at; SetTimer(hwnd_, 3, 10, nullptr); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 float Bar::shownLeft(int i) const {
-    if (i == dragged_) return std::clamp(dragLeft_, l_.strip.x, std::max(l_.strip.x, l_.strip.x + l_.strip.w - l_.tabs[i].w));
+    if (held(i) && i < (int)l_.tabs.size() && dragged_ < (int)l_.tabs.size()) {   // both halves of a split move as one block
+        int o = other(), first = o >= 0 ? (std::min)(o, dragged_) : dragged_; float lead = o >= 0 && first != dragged_ ? l_.tabs[first].w + bar::kGap : 0, all = o >= 0 ? l_.tabs[o].w + l_.tabs[dragged_].w + bar::kGap : l_.tabs[dragged_].w;
+        return std::clamp(dragLeft_ - lead, l_.strip.x, std::max(l_.strip.x, l_.strip.x + l_.strip.w - all)) + (i == first ? 0 : l_.tabs[first].w + bar::kGap); }
     return drawn(m_.tabs[i].id, l_.tabs[i].x, l_.tabs[i].w).x;
 }
 // Each tab covers a third of the distance home every frame, which eases out by itself.
 void Bar::slide() {
     BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0); bool still = true; auto next = spots();
     auto step = [&](float now, float to) { float d = to - now; if (!moves || (d < .6f && d > -.6f)) return to; still = false; return now + d * .33f; };
-    for (auto& s : next) { auto was = drawn(s.id, s.x, s.w); if (dragged_ >= 0 && dragged_ < (int)m_.tabs.size() && s.id == m_.tabs[dragged_].id) s.x = dragLeft_; else s.x = step(was.x, s.x); s.w = step(was.w, s.w); }
+    for (auto& s : next) { auto was = drawn(s.id, s.x, s.w); if (dragged_ >= 0 && dragged_ < (int)m_.tabs.size() && s.id == m_.tabs[dragged_].id) s.x = dragLeft_; else if (int o = other(); o >= 0 && s.id == m_.tabs[o].id) s.x = shownLeft(o); else s.x = step(was.x, s.x); s.w = step(was.w, s.w); }
     shown_ = std::move(next); if (still && dragged_ < 0) { shown_.clear(); KillTimer(hwnd_, 3); } InvalidateRect(hwnd_, nullptr, FALSE);
 }
 std::wstring Bar::tipFor(Part p, int i) const {
@@ -156,11 +160,11 @@ void Bar::paint() {
         if (n.empty() || (l_.chips[g].w > 0 && l_.chips[g].w <= bar::kDot)) c.box(x + 3, y + 7, 14, 14, ink, 7, on ? .8f : 1); else { c.box(x, y + 4, w, 20, ink, 6, on ? .85f : 1); c.text(n, x + 9, y + 4, l_.chips[g].w > 0 ? l_.chips[g].w - 14 : w, 20, groupInk(), { 12, true }); if (on) c.ring(x, y + 4, w, 20, t.text, 6, 1); }
         c.unclip();
     }
-    for (int turn = 0, total = (int)std::min(l_.tabs.size(), m_.tabs.size()); turn <= total; turn++) {
-        int i = turn == total ? dragged_ : turn; if (i < 0 || i >= total || (turn < total && i == dragged_)) continue;   // the held tab is drawn last, on top
-        bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || i == dragged_ ? s.x : 0, l_.fits(i) || i == dragged_ ? s.w : 0); s = { shownLeft(i), i == dragged_ ? s.w : at.w }; if (!l_.fits(i) && i != dragged_) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
-        if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && i != dragged_) h = false;
-        if (i == dragged_) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
+    for (int turn = 0, total = (int)std::min(l_.tabs.size(), m_.tabs.size()); turn <= total + 1; turn++) {
+        int i = turn == total ? other() : turn > total ? dragged_ : turn; if (i < 0 || i >= total || (turn < total && held(i))) continue;   // the held tab is drawn last, on top
+        bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || held(i) ? s.x : 0, l_.fits(i) || held(i) ? s.w : 0); s = { shownLeft(i), held(i) ? s.w : at.w }; if (!l_.fits(i) && !held(i)) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
+        if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && !held(i)) h = false;
+        if (held(i)) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
         const bool one = joined(i), pairOn = one && (a || i + (b.join == 1 ? 1 : -1) == m_.active);
         if (one) { float x0 = s.x - (b.join == 2 ? bar::kGap / 2 : 0), w0 = s.w + bar::kGap / 2; auto k = a ? t.tab : h ? t.hover : t.tab; float o = a || h ? 1.f : pairOn ? .5f : 0.f; if (o > 0) { c.box(x0, y, w0, bar::kButtonH, k, 4, o); if (o == 1) c.box(b.join == 1 ? x0 + w0 - 4 : x0, y, 4, bar::kButtonH, k); } }
         else if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
@@ -188,7 +192,7 @@ void Bar::paint() {
         c.unclip();
     }
     for (int i = 0; i + 1 < (int)m_.tabs.size(); i++) if (m_.tabs[i].join == 1 && joined(i)) {   // one outline around both halves of a split, and a thin line between them
-        float x0 = shownLeft(i), x1 = shownLeft(i + 1); if (x0 > stripEnd || x1 < x0) continue; float end = x1 + drawn(m_.tabs[i + 1].id, l_.tabs[i + 1].x, l_.tabs[i + 1].w).w; bool on = i == m_.active || i + 1 == m_.active, asleep = m_.tabs[i].asleep && m_.tabs[i + 1].asleep;
+        float x0 = shownLeft(i), x1 = shownLeft(i + 1); if (x0 > stripEnd || x1 < x0) continue; float end = x1 + (held(i) ? l_.tabs[i + 1].w : drawn(m_.tabs[i + 1].id, l_.tabs[i + 1].x, l_.tabs[i + 1].w).w); bool on = i == m_.active || i + 1 == m_.active, asleep = m_.tabs[i].asleep && m_.tabs[i + 1].asleep;
         if (!(on && edit_)) { c.ring(x0, y, end - x0, bar::kButtonH, on || !asleep ? t.strong : t.edge, 4, 1); c.box(x1 - bar::kGap / 2 - .5f, y + 6, 1, bar::kButtonH - 12, t.strong); } }
     c.unclip();
     if (l_.all.w > 0) {

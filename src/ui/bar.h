@@ -56,6 +56,7 @@ public:
     void drag(int tab, float left);                   // draw this tab there; -1 lets it slide home
     float insideTab(int tab, POINT screen) const;     // how far into the tab a point is
     float tabLeft(POINT screen, float inTab) const;
+    float leftOf(int tab) const { return tab >= 0 && tab < (int)l_.tabs.size() ? l_.tabs[tab].x : l_.strip.x; }
     float stripStart() const { return l_.strip.x; }
     bar::Drop dropFor(POINT screen, float inTab, int dragged, int was) const;   // where a tab held here belongs; groups are indexes into the model's
     int groupSlot(int group, float left) const;
@@ -68,7 +69,9 @@ private:
     int heldGroup_ = 0; float inGroup_ = 0; POINT groupAt_{}; bool groupMoves_ = false; std::vector<float> rowWidths() const; std::vector<bar::Chip> chipsNow() const;
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it
     bool closable(int i) const { return carries ? false : i == m_.active || (l_.tabs[i].w >= bar::kCloseHover && !(i < (int)m_.tabs.size() && m_.tabs[i].pinned)); }
-    bool joined(int i) const { if (i < 0 || i >= (int)m_.tabs.size() || i >= (int)l_.tabs.size() || !m_.tabs[i].join || carries) return false; int o = i + (m_.tabs[i].join == 1 ? 1 : -1); return o >= 0 && o < (int)m_.tabs.size() && o < (int)l_.tabs.size() && m_.tabs[o].join && l_.fits(i) && l_.fits(o) && i != dragged_ && o != dragged_; }   // drawn as one with its other half
+    int other() const { if (dragged_ < 0 || dragged_ >= (int)m_.tabs.size() || !m_.tabs[dragged_].join) return -1; int o = dragged_ + (m_.tabs[dragged_].join == 1 ? 1 : -1); return o >= 0 && o < (int)m_.tabs.size() ? o : -1; }   // the half that travels with the held one
+    bool held(int i) const { return i >= 0 && (i == dragged_ || i == other()); }
+    bool joined(int i) const { if (i < 0 || i >= (int)m_.tabs.size() || i >= (int)l_.tabs.size() || !m_.tabs[i].join || carries) return false; int o = i + (m_.tabs[i].join == 1 ? 1 : -1); return o >= 0 && o < (int)m_.tabs.size() && o < (int)l_.tabs.size() && m_.tabs[o].join && ((l_.fits(i) && l_.fits(o)) || held(i)); }   // drawn as one with its other half
     bool starAt(int i) const { return i == m_.active && i < (int)m_.tabs.size() && m_.tabs[i].canStar && !edit_ && !carries && l_.tabs[i].w >= 170; }
     float starLeft(int i) const { auto& t = m_.tabs[i]; return closeLeft(i) - (t.sound || t.priv ? 44 : 22); }
     float soundLeft(int i) const { return closeLeft(i) - 22; }
