@@ -46,7 +46,7 @@ std::wstring AgentCall::rest(size_t from) const { std::wstring s; for (size_t i 
 int AgentCall::number(const wchar_t* k, int otherwise) const { auto v = get(k); return v.empty() || !iswdigit(v[0]) ? otherwise : _wtoi(v.c_str()); }
 bool readAgentCall(const std::vector<std::wstring>& args, AgentCall& c, std::wstring& why) {
     static const wchar_t* const valued[] = { L"as", L"tab", L"profile", L"window", L"out", L"next", L"pages", L"scroll", L"urls", L"timeout", L"frame", L"css", L"text", L"html", L"attr", L"width", L"height", L"max", L"name", L"color", L"slow", L"group" };
-    static const wchar_t* const flags[] = { L"ok", L"json", L"links", L"full", L"add", L"enter", L"site", L"file", L"here", L"new", L"force", L"all", L"csv", L"copy", L"double", L"right", L"idle", L"gone", L"load", L"images" };
+    static const wchar_t* const flags[] = { L"ok", L"json", L"links", L"full", L"add", L"enter", L"site", L"file", L"here", L"new", L"force", L"all", L"csv", L"copy", L"double", L"right", L"idle", L"gone", L"load", L"images", L"left", L"remove" };
     for (size_t i = 0; i < args.size(); i++) { auto& a = args[i]; if (a == L"--") { for (i++; i < args.size(); i++) c.words.push_back(args[i]); break; } if (!startsWith(a, L"--") || a.size() < 3) { c.words.push_back(a); continue; }
         auto k = a.substr(2); std::wstring v; bool given = false; if (size_t e = k.find(L'='); e != std::wstring::npos) { v = k.substr(e + 1); k = k.substr(0, e); given = true; }
         if (std::find(std::begin(valued), std::end(valued), k) != std::end(valued)) { if (!given) { if (i + 1 >= args.size()) { why = L"--" + k + L" needs a value"; return false; } v = args[++i]; } c.options[k] = v; }

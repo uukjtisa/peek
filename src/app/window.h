@@ -4,6 +4,7 @@
 #include "app/shared.h"
 #include "ui/bar.h"
 #include "ui/marks_bar.h"
+#include "ui/side_tabs.h"
 #include "ui/flyout.h"
 #include <memory>
 
@@ -16,6 +17,7 @@ struct Tab {
     std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
+    std::weak_ptr<Tab> mate; bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
@@ -91,17 +93,22 @@ public:
     void storeDone(std::unique_ptr<Fetched> f);
     void blockerReady(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
+    // Split view and the tabs on the left: see split.cpp
+    TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
+    bool holdOver(const TabPtr& t, POINT screen, bool drop); void holdEnd(); void setUpright(bool on); bool upright() const;
     void focusPage(); void closeTab(int i); void marksChanged(); void reopenAt(int i); void starMenu();
     void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:
     friend struct AgentJob; friend class Pilot;
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
+    std::vector<std::weak_ptr<Tab>> on_; HWND hands_[2]{}; ULONGLONG handsUntil_ = 0, splitAt_ = 0; bool splitHeld_ = false; int splitFrom_ = 0, heldSide_ = 0; std::weak_ptr<Tab> heldWith_; std::vector<BarGroup> groupsNow_; SideTabs side_;
+    void showNow(); void splitKey(); RECT splitBar() const; void paintSplit(Canvas& c); bool splitMouse(UINT m, POINT p); void setPart(float k); void paneButtons(); static LRESULT CALLBACK paneProc(HWND, UINT, WPARAM, LPARAM); float rail() const; void sideSetUp(); int inBar() const { return upright() ? 0 : cur_; }
     HWND h_ = nullptr; Bar bar_; MarksBar marks_; void marksBarSetUp(); bool marksShow() const; std::vector<TabPtr> tabs_; int cur_ = 0;
     bool float_ = false, closing_ = false; void becomeFloat(int w, int h, HWND beside); void backToTab(); void floatOut(const TabPtr& t, int w, int h); void closeChild(const TabPtr& t);
     bool phone_ = false, land_ = false, pinned_ = false, hidden_ = false, revealed_ = false, full_ = false, pageFull_ = false, dirty_ = false;
     int width_ = 0, hot_ = -1, engineTries_ = 0; float slide_ = 1; ULONGLONG slideAt_ = 0, awaySince_ = 0; WINDOWPLACEMENT before_{ sizeof(WINDOWPLACEMENT) };
-    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare, kScene };
+    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare, kScene, kHands };
     const Tab* scene_ = nullptr; int moving_ = -1; bool covered() const;   // the home screen on show, and what it was told
     int words_ = 0; void typing(const std::wstring& text); void showWords(const std::wstring& text, const std::vector<std::wstring>& more);
     void awake();   // the first page is there

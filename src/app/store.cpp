@@ -14,12 +14,12 @@ static std::vector<SavedWindow> windows(const std::wstring& path) {
         auto f = split(l, L'\t'); if (f.size() < 2) continue;
         if (f[0] == L"active") { r.emplace_back(); r.back().active = _wtoi(f[1].c_str()); }
         else if (f[0] == L"window" && f.size() >= 7) { SavedWindow w; w.x = _wtoi(f[1].c_str()); w.y = _wtoi(f[2].c_str()); w.w = _wtoi(f[3].c_str()); w.h = _wtoi(f[4].c_str()); w.max = f[5] == L"1"; w.active = _wtoi(f[6].c_str()); w.main = f.size() > 7 && f[7] == L"main"; r.push_back(w); }
-        else { if (r.empty()) r.emplace_back(); r.back().tabs.push_back({ f[0], f[1], f.size() > 2 && f[2] == L"pin", f.size() > 2 && f[2].size() > 1 && f[2][0] == L'g' ? _wtoi(f[2].c_str() + 1) : 0, f.back() == L"private" && f.size() > 2 }); }
+        else { if (r.empty()) r.emplace_back(); r.back().tabs.push_back({ f[0], f[1], f.size() > 2 && f[2] == L"pin", f.size() > 2 && f[2].size() > 1 && f[2][0] == L'g' ? _wtoi(f[2].c_str() + 1) : 0, f.back() == L"private" && f.size() > 2 }); auto& p = r.back().tabs.back(); for (auto& k : f) if (int n = 0, side = 0, part = 0; startsWith(k, L"split:") && swscanf_s(k.c_str(), L"split:%d:%d:%d", &n, &side, &part) == 3 && n > 0) { p.beside = n; p.right = side == 1; p.part = std::clamp(part, 200, 800) / 1000.f; } }
     }
     return r;
 }
 static std::string lines(const std::vector<Page>& v) {
-    std::wstring s; for (auto& p : v) { std::wstring t = p.title; for (auto& c : t) if (c < 32) c = L' '; s += p.url + L"\t" + t + (p.pinned ? std::wstring(L"\tpin") : p.group ? L"\tg" + std::to_wstring(p.group) : L"") + (p.priv ? L"\tprivate" : L"") + L"\n"; } return toUtf8(s);
+    std::wstring s; for (auto& p : v) { std::wstring t = p.title; for (auto& c : t) if (c < 32) c = L' '; s += p.url + L"\t" + t + (p.pinned ? std::wstring(L"\tpin") : p.group ? L"\tg" + std::to_wstring(p.group) : L"") + (p.beside ? L"\tsplit:" + std::to_wstring(p.beside) + (p.right ? L":1:" : L":0:") + std::to_wstring((int)(p.part * 1000 + .5f)) : L"") + (p.priv ? L"\tprivate" : L"") + L"\n"; } return toUtf8(s);
 }
 Group* Store::group(int id) const { for (auto& g : groups) if (id && g->id == id) return g.get(); return nullptr; }
 Group* Store::addGroup() {

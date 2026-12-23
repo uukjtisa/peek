@@ -163,6 +163,7 @@ void Bar::paint() {
         if (i == dragged_) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
         if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
         if (!carries) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
+        if (b.beside) c.box(s.x + 5, y, s.w - 10, 2, t.accent, 1);   // on show beside the open tab
         for (auto& g : m_.groups) if (!g.folded && i >= g.first && i < g.first + g.count) c.box(s.x + 5, bar::kHeight - 6, s.w - 10, 2, groupColor(g.color), 1);
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);

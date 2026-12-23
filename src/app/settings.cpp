@@ -8,12 +8,12 @@
 #include <algorithm>
 #include <commdlg.h>
 
-static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate", L"suggest", L"noapps" };   // what a backup holds, besides the home screen and the shield
+static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"vertical", L"railnarrow", L"marksbar", L"asknotify", L"askplace", L"noupdate", L"suggest", L"noapps" };   // what a backup holds, besides the home screen and the shield
 static int engineOf(const std::wstring& data) { std::string s; Json j; return readFile(data + L"\\home.json", s) && Json::parse(s, j) ? (int)j[L"S"][L"eng"].number : 0; }
 std::wstring Shared::settingsJson() const {
     auto n = [&](const wchar_t* k) { auto i = store.number.find(k); return i == store.number.end() ? 0 : i->second; }; auto yes = [](bool b) { return b ? L"true" : L"false"; };
     return L"{\"settings\":{\"closenext\":" + std::to_wstring(n(L"closenext")) + L",\"startnew\":" + std::to_wstring(n(L"startnew")) + L",\"warn\":" + yes(n(L"nowarn") != 1) + L",\"theme\":" + std::to_wstring(n(L"theme")) + L",\"engine\":" + std::to_wstring(engineOf(data)) + L",\"level\":" + jsonQuote(levelName(shield.start())) + L",\"fill\":" + yes(n(L"nofill") != 1) + L",\"save\":" + yes(n(L"nosave") != 1) + L",\"leak\":" + yes(n(L"noleak") != 1)
-        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + L",\"google\":" + google.settings() + const_cast<Shared*>(this)->peopleJson() + L"}}";
+        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"vertical\":" + yes(n(L"vertical") == 1) + L",\"marksbar\":" + yes(n(L"marksbar") == 1) + L",\"perm\":" + permissions.json() + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + L",\"google\":" + google.settings() + const_cast<Shared*>(this)->peopleJson() + L"}}";
 }
 void Shared::tellSettings() { auto j = settingsJson(); for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://settings")) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shared::applyTheme() {
@@ -34,6 +34,7 @@ void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std:
     else if (what == L"engine") searchEngine(s_, (std::min)(v, 3));
     else if (what == L"level") s_.shield.setStart(levelOf(id, s_.shield.start()));
     else if (what == L"fill" || what == L"save" || what == L"leak" || what == L"reuse") s_.keeper.asked(t.get(), L"toggle", what);
+    else if (what == L"vertical") { setUpright(!upright()); return; } else if (what == L"marksbar") { flip(L"marksbar"); s_.memory.changedMarks(); } else if (startsWith(what, L"perm-")) s_.permissions.asked(what.substr(5), id);
     else if (what == L"saver") flip(L"saver"); else if (what == L"update") s_.updater.turn(!s_.updater.automatic());
     else if (startsWith(what, L"dl-")) s_.downloadAsked(what.substr(3));
     else if (what == L"default") setDefault(); else if (what == L"customize") { s_.customize = true; addTab(L"", L"New tab", true); restFocus(); }
