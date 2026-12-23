@@ -212,7 +212,7 @@ void Bar::edit(const std::wstring& text) {
         edit_ = CreateWindowExW(0, L"EDIT", text.c_str(), WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL, 0, 0, 10, 10, hwnd_, nullptr, GetModuleHandleW(nullptr), nullptr);
         SendMessageW(edit_, EM_SETLIMITTEXT, 1 << 20, 0); SendMessageW(edit_, WM_SETFONT, (WPARAM)font_, FALSE);
         SetWindowSubclass(edit_, editProc, 1, (DWORD_PTR)this);
-    } else SetWindowTextW(edit_, text.c_str());
+    } else { quiet_ = true; SetWindowTextW(edit_, text.c_str()); quiet_ = false; }
     relayout(); SetFocus(edit_); SendMessageW(edit_, EM_SETSEL, 0, -1); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 std::wstring Bar::typed() const { if (!edit_) return L""; int n = GetWindowTextLengthW(edit_); std::wstring s(n + 1, 0); GetWindowTextW(edit_, s.data(), n + 1); s.resize(n); return s; }
@@ -232,6 +232,7 @@ LRESULT CALLBACK Bar::editProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWO
     if (m == WM_CHAR && (w == L'\r' || w == 27 || w == 1 || w == 127 || w == L'\t')) return 0;
     if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) {
         bool ctrl = GetKeyState(VK_CONTROL) < 0;
+        if (!ctrl && b->listKey && b->listKey((UINT)w)) return 0;
         if (w == VK_ESCAPE) { b->stopEdit(); return 0; }
         if (w == VK_RETURN) { int n = GetWindowTextLengthW(h); std::wstring s(n + 1, 0); GetWindowTextW(h, s.data(), n + 1); s.resize(n); b->stopEdit(); if (b->go) b->go(s); return 0; }
         if (ctrl && w == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
@@ -264,6 +265,7 @@ LRESULT Bar::on(UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEWHEEL: if (hidden()) { near_ = std::clamp(l_.first + (GET_WHEEL_DELTA_WPARAM(w) < 0 ? 1 : -1), 0, (int)m_.tabs.size() - 1); int to = near_; remember(); l_.first = to; relayout(false); } return 0;
     case WM_TIMER: if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;
+    case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && edit_ && (HWND)l == edit_ && !quiet_ && typing) typing(typed()); return 0;
     case WM_SIZE: relayout(); return 0;
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(); return 0;

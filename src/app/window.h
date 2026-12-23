@@ -10,6 +10,7 @@ struct Tab {
     int id = ++count; static inline int count = 0;   // for the log
     ULONGLONG turn = 0; static inline ULONGLONG turns = 0;   // the order tabs were looked at, for closing one
     ULONGLONG twinAt = 0; std::weak_ptr<Tab> twin;   // it just opened a page of its own site in a new tab: see the click trap in wire()
+    bool aside = false;   // a small window of Peek's own, not a page's player
     bool again = false;   // only here to fetch a file once more
     std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
@@ -58,7 +59,7 @@ public:
     RECT onScreen(RECT page) const;                         // a box on the page, in page pixels
     void signOutEverywhere(); void settingsAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id);
     void after(UINT ms, std::function<void()> f);
-    void tellFront(bool on) const;                         // the home screen moves only while Peek is the app in use
+    void watchScene(bool again = false);                   // the home screen moves while any pixel of it can be seen
     void showTab(int i) { select(i); } void fillGroup(const Group& g); void dropGroupTabs(int id);
     void settle();                                         // after a drag: focus the page, save
     void closeEmpty();
@@ -95,7 +96,10 @@ private:
     bool float_ = false, closing_ = false; void becomeFloat(int w, int h, HWND beside); void backToTab(); void floatOut(const TabPtr& t, int w, int h); void closeChild(const TabPtr& t);
     bool phone_ = false, land_ = false, pinned_ = false, hidden_ = false, revealed_ = false, full_ = false, pageFull_ = false, dirty_ = false;
     int width_ = 0, hot_ = -1, engineTries_ = 0; float slide_ = 1; ULONGLONG slideAt_ = 0, awaySince_ = 0; WINDOWPLACEMENT before_{ sizeof(WINDOWPLACEMENT) };
-    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare };
+    enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare, kScene };
+    const Tab* scene_ = nullptr; int moving_ = -1; bool covered() const;   // the home screen on show, and what it was told
+    int words_ = 0; void typing(const std::wstring& text); void showWords(const std::wstring& text, const std::vector<std::wstring>& more);
+    void searchPart(); void translateBit(const std::wstring& text); void googleMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);
     TabPtr spare_;                                         // a home screen kept ready out of sight: the next new tab, so it opens at once. One for all of Peek
     void makeSpare(); void dropSpare();
 

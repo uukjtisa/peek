@@ -6,5 +6,6 @@ struct Face { int color = 0; std::wstring letter; wchar_t symbol = 0; std::wstri
 Picture facePicture(const Face& f, UINT px);
 Picture appPicture(UINT px);                                                  // Peek's own icon
 std::string facePng(const Face& f, UINT px);
+std::string pngOf(const Picture& p); Picture fitPicture(const Picture& p, UINT most); Picture cutPicture(const Picture& p, RECT box);   // no side longer than `most`; a part of it
 bool keepFace(const std::vector<BYTE>& image, const std::wstring& file);      // any picture, cut to a circle and saved as a PNG
 bool badgeIcon(const Face& f, const std::wstring& file);                      // writes an .ico with every size Windows asks for

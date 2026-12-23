@@ -57,6 +57,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   and their own shortcut. A profile can ask for your Windows PIN, and a guest window forgets everything when it closes.
 - **A main window and side windows.** Closing a side window closes only its tabs. Closing the main one closes Peek, and every
   window is back next time.
+- **Google, once you sign in to it.** Its apps on the home screen, Lens for a picture or any part of a page, Translate, and
+  search suggestions while you type (off until you turn them on). Without a Google login, none of it shows.
 - **Tab groups that stay.** Right-click a tab to start one, then drag tabs in and out. Click its name to fold it. A
   closed group is kept, even after a restart, until you delete it.
 - **Accounts.** Peek saves your logins, fills them in, and warns about leaked, reused and weak passwords. Bring them in
@@ -155,6 +157,7 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+Tab, Ctrl+1 to 9 | switch tabs |
 | Ctrl+L | edit the address |
 | Ctrl+N, Ctrl+O, Ctrl+J | new window, open a file, downloads |
+| Ctrl+Shift+L | search part of the page with Google Lens, when signed in to Google |
 | F7, F8, F9 | stay on top, phone size, hide the bar |
 | F11, F12 | full screen, developer tools |
 | Ctrl+Shift+Del, Ctrl+, | accounts, settings |

@@ -29,6 +29,8 @@ public:
     std::function<void(int, POINT)> groupMenu;        // right click on a group's name; the group's id
     std::function<void(int, float)> groupMove;        // its name is being dragged; id, and where its left edge is in the row
     std::function<void(const std::wstring&)> go;      // Enter in the address
+    std::function<void(const std::wstring&)> typing;  // the address, at every keystroke
+    std::function<bool(UINT vk)> listKey;             // Up, Down and Enter, when a list is open under it
     std::function<bool(UINT vk)> key;                 // shortcuts while the address has focus
     std::function<void()> left;                       // editing ended
 
@@ -71,6 +73,6 @@ private:
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK editProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
     LRESULT on(UINT, WPARAM, LPARAM);
-    void paint(); void placeEdit(); void hover(Part p, int i); std::wstring tipFor(Part p, int i) const;
+    bool quiet_ = false; void paint(); void placeEdit(); void hover(Part p, int i); std::wstring tipFor(Part p, int i) const;
     const bar::Span* span(Part p, int i) const;
 };

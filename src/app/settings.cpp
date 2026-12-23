@@ -8,12 +8,12 @@
 #include <algorithm>
 #include <commdlg.h>
 
-static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate" };   // what a backup holds, besides the home screen and the shield
+static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate", L"suggest", L"noapps" };   // what a backup holds, besides the home screen and the shield
 static int engineOf(const std::wstring& data) { std::string s; Json j; return readFile(data + L"\\home.json", s) && Json::parse(s, j) ? (int)j[L"S"][L"eng"].number : 0; }
 std::wstring Shared::settingsJson() const {
     auto n = [&](const wchar_t* k) { auto i = store.number.find(k); return i == store.number.end() ? 0 : i->second; }; auto yes = [](bool b) { return b ? L"true" : L"false"; };
     return L"{\"settings\":{\"closenext\":" + std::to_wstring(n(L"closenext")) + L",\"startnew\":" + std::to_wstring(n(L"startnew")) + L",\"warn\":" + yes(n(L"nowarn") != 1) + L",\"theme\":" + std::to_wstring(n(L"theme")) + L",\"engine\":" + std::to_wstring(engineOf(data)) + L",\"level\":" + jsonQuote(levelName(shield.start())) + L",\"fill\":" + yes(n(L"nofill") != 1) + L",\"save\":" + yes(n(L"nosave") != 1) + L",\"leak\":" + yes(n(L"noleak") != 1)
-        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + const_cast<Shared*>(this)->peopleJson() + L"}}";
+        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + L",\"google\":" + google.settings() + const_cast<Shared*>(this)->peopleJson() + L"}}";
 }
 void Shared::tellSettings() { auto j = settingsJson(); for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://settings")) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shared::applyTheme() {
@@ -37,7 +37,7 @@ void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std:
     else if (what == L"saver") flip(L"saver"); else if (what == L"update") s_.updater.turn(!s_.updater.automatic());
     else if (startsWith(what, L"dl-")) s_.downloadAsked(what.substr(3));
     else if (what == L"default") setDefault(); else if (what == L"customize") { s_.customize = true; addTab(L"", L"New tab", true); restFocus(); }
-    else if (what == L"signout") askThen(L"Sign out of every site?", L"Sites will ask you to sign in again. Your saved accounts stay.", L"Sign out", [this] { signOutEverywhere(); say(L"Signed out everywhere."); });
+    else if (what == L"signout") askThen(L"Sign out of every site?", L"Sites will ask you to sign in again. Your saved accounts stay.", L"Sign out", [this] { signOutEverywhere(); say(L"Signed out everywhere."); after(1500, [this] { s_.google.check(); }); });
     else if (what == L"recent") { store_.recent.clear(); s_.saveAll(); s_.tellHome(); say(L"Recent pages cleared."); }
     else if (what == L"page") { s_.monitor.asked(t.get(), L"page", id); return; }
     else if (what == L"backup" || what == L"restore") {
@@ -48,6 +48,7 @@ void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std:
         for (auto k : kKept) if (j[L"numbers"][k].kind == Json::Number) n[k] = std::clamp((int)j[L"numbers"][k].number, 0, 2); store_.saveNumbers(); if (auto& d = j[L"folder"].text; !d.empty() && GetFileAttributesW(d.c_str()) != INVALID_FILE_ATTRIBUTES) writeFile(s_.data + L"\\download-folder.txt", toUtf8(d));
         if (j[L"home"].kind == Json::Object) { writeFile(s_.data + L"\\home.json", toUtf8(jsonText(j[L"home"]))); searchWith((int)j[L"home"][L"S"][L"eng"].number); s_.tellHome(); } if (j[L"shield"].kind == Json::Object) s_.shield.restore(toUtf8(jsonText(j[L"shield"])));
         s_.applyTheme(); s_.tellPages(); say(L"Settings loaded."); }
+    else if (startsWith(what, L"g-")) { s_.google.asked(what.substr(2), id); if (what == L"g-signin") return; }
     else if (startsWith(what, L"prof-")) { s_.peopleAsked(t.get(), what.substr(5), id); return; }
     s_.tellSettings();
 }

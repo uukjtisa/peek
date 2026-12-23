@@ -137,7 +137,7 @@ void Shared::refreshAll() { for (auto& w : windows) w->refresh(); tellPages(); }
 void Shared::tellUpdate() { auto j = L"{\"update\":" + updater.json() + L"}"; for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && (t->home == 2 || startsWith(t->url, L"peek://about"))) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shared::quit() { if (!last) return; saveAll(); quitting = true; PostMessageW(last->hwnd(), WM_CLOSE, 0, 0); }
 std::wstring Shared::homeState(bool) const {
-    std::string saved; readFile(data + L"\\home.json", saved); std::wstring j = L"{\"customize\":" + std::wstring(customize ? L"true" : L"false") + L",\"engine\":" + std::to_wstring(wantEngine) + L",\"state\":" + jsonQuote(toWide(saved)) + L",\"update\":" + updater.json() + L",\"version\":\"" PEEK_VERSION L"\",\"recent\":["; bool first = true; int n = 0;
+    std::string saved; readFile(data + L"\\home.json", saved); std::wstring j = L"{\"customize\":" + std::wstring(customize ? L"true" : L"false") + L",\"engine\":" + std::to_wstring(wantEngine) + L",\"state\":" + jsonQuote(toWide(saved)) + L",\"google\":" + google.json() + L",\"update\":" + updater.json() + L",\"version\":\"" PEEK_VERSION L"\",\"recent\":["; bool first = true; int n = 0;
     for (auto& p : store.recent) { if (n++ == 50) break; j += (first ? L"[" : L",[") + jsonQuote(p.title) + L"," + jsonQuote(p.url) + L"]"; first = false; }
     j += L"],\"groups\":["; first = true; for (auto& g : store.groups) if (!g->open) { j += (first ? L"[" : L",[") + std::to_wstring(g->id) + L"," + jsonQuote(g->name) + L"," + std::to_wstring(g->color) + L"," + std::to_wstring(g->tabs.size()) + L"]"; first = false; }
     std::string add; readFile(data + L"\\home-add.txt", add); j += L"],\"add\":["; first = true; for (auto& l : split(toWide(add), L'\n')) { auto f = split(l, L'\t'); if (f.size() < 2) continue; j += (first ? L"[" : L",[") + jsonQuote(f[1]) + L"," + jsonQuote(f[0]) + L"]"; first = false; }
@@ -151,6 +151,7 @@ bool Shared::pageShortcut(const std::wstring& name, const std::wstring& url) {
     if (url.find(L'"') != std::wstring::npos) return false; auto args = people.many() && !guest() ? profileArgs(root, me) + L" " : L"";
     return makeShortcut(desktopFolder(), { name.empty() ? shortAddress(url) : name, args + L"\"" + url + L"\"", icons.shortcutIcon(url), name.substr(0, 80) + L" in Peek" });
 }
+void Shared::googleChanged() { tellHome(); tellSettings(); }
 void Shared::updateAsked(const std::wstring& what) {   // from the home screen or the About page
     if (what == L"restart") updater.restart(); else if (what == L"skip") updater.skip(); else if (startsWith(what, L"rest ")) updater.rest(std::clamp(_wtoi(what.c_str() + 5), 1, 720)); else if (what == L"look") updater.look(true);
     else if (what == L"auto-on" || what == L"auto-off") updater.turn(what == L"auto-on"); else if (what == L"news") { Json j; if (Json::parse(toUtf8(updater.json()), j) && !j[L"page"].text.empty()) openUrl(j[L"page"].text, false); } else if (what == L"hello") tellUpdate();
@@ -161,7 +162,7 @@ void Shared::homeAsked(Tab* from, const std::wstring& what, const std::wstring& 
         if (id.size() > 400000) return; writeFile(data + L"\\home.json", toUtf8(id)); DeleteFileW((data + L"\\home-add.txt").c_str()); Json j; if (Json::parse(toUtf8(id), j)) searchWith((int)j[L"S"][L"eng"].number);
         auto now = L"{\"home\":" + homeState(false) + L"}"; for (auto& k : windows) for (int i = 0; i < k->count(); i++) if (auto t = k->tab(i); t.get() != from && t->view && t->home == 2) t->view->PostWebMessageAsJson(now.c_str());
     }
-    else if (what == L"hello") from->view->PostWebMessageAsJson((L"{\"home\":" + homeState(false) + L"}").c_str());
+    else if (what == L"hello") google.check(), from->view->PostWebMessageAsJson((L"{\"home\":" + homeState(false) + L"}").c_str());
     else if (what == L"open" || what == L"type") { auto u = toUrl(id); if (u.empty()) return; if (what == L"open" && startsWith(u, L"peek://")) openUrl(u, false); else w->navigate(w->tab(w->indexOf(from)), u); }
     else if (what == L"tab") { auto u = toUrl(id); if (!u.empty()) w->addTab(u, L"", false, w->indexOf(from) + 1); }
     else if (what == L"customized") customize = false; else if (what == L"clear") { store.recent.clear(); saveAll(); tellHome(); }
@@ -244,6 +245,7 @@ void Shared::serve(ICoreWebView2WebResourceRequestedEventArgs* a) {
     if (id == 17) { size_t at = body.find("/*version*/'0'"); if (at != std::string::npos) body.replace(at, 14, "'" + toUtf8(PEEK_VERSION) + "'"); }
     if (id == 15) {   // the home screen carries its data, so its first picture is already right
         auto j = toUtf8(homeState(true)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c; size_t at = body.find("/*home*/null"); if (at != std::string::npos) body.replace(at, 12, safe); }
+    if (url == L"peek://home/face") { body = facePng(mine() ? faceOf(root, *mine()) : guestFace(), 64); type = L"image/png"; }
     if (url == L"peek://settings/face") { auto q = u.str().substr((std::min)(u.str().size(), url.size() + 1)); q = q.substr(0, q.find(L'&')); const Profile* p = people.find(q); if (q.size() > 1 && q[0] == L'@') { Profile k; k.pic = q; auto f = faceOf(root, k); if (!f.file.empty()) body = facePng(f, 128); } else if (p) body = facePng(faceOf(root, *p), 128); type = L"image/png"; }
     ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)body.data(), (UINT)body.size())); ComPtr<ICoreWebView2WebResourceResponse> out;
     std::wstring head = L"Content-Type: " + type + L"\r\nCache-Control: no-store\r\nX-Frame-Options: DENY";
@@ -306,7 +308,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
     case WM_TIMER: if (w == kStateTimer) { note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
-    case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) s->keeper.askAgain(); return 0;
+    case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }
     case kLater: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }
     case kUpdateNews: { std::unique_ptr<UpdateNews> n((UpdateNews*)l); s->updater.news(std::move(*n)); return 0; }

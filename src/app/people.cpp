@@ -56,7 +56,9 @@ void Shared::peopleAsked(Tab* from, const std::wstring& what, const std::wstring
     auto say = [&](const std::wstring& t) { if (last) last->say(t); }; if (guest()) { say(L"Open one of your profiles to change them."); return; }
     if (what == L"seed") { prepareSeed(root); return; } if (what == L"open") { if (people.find(id)) openPeek(root, id); return; } if (what == L"guest") { openPeek(root, kGuest); return; }
     if (what == L"links") { people.links = people.find(id) ? id : L""; peopleChanged(true); return; } if (what == L"straight") { people.straight = id == L"1"; peopleChanged(true); return; }
-    if (what == L"google") { pictureFor = me; if (from && from->win) { say(L"Sign in to Google if it asks. Peek takes the picture from your account page."); from->win->addTab(L"https://myaccount.google.com/", L"", true); } return; }
+    if (what == L"google") {
+        auto visit = [this] { pictureFor = me; if (last) { last->say(L"Sign in to Google. Peek takes the picture from your account page."); last->addTab(L"https://myaccount.google.com/", L"", true); } };
+        if (!google.on()) visit(); else google.picture([this, visit](std::wstring u) { if (u.empty()) visit(); else usePicture(me, u); }); return; }
     if (what == L"pick") {
         wchar_t f[MAX_PATH] = L""; OPENFILENAMEW o{ sizeof o }; o.hwndOwner = last ? last->hwnd() : nullptr; o.lpstrFilter = L"Pictures\0*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.gif;*.ico\0"; o.lpstrFile = f; o.nMaxFile = MAX_PATH; o.Flags = OFN_NOCHANGEDIR | OFN_DONTADDTORECENT | OFN_FILEMUSTEXIST; if (!GetOpenFileNameW(&o)) return;
         std::string t; std::wstring pic; if (readFile(f, t) && t.size() < 64u << 20) pic = freshPicture(root, L"new", std::vector<BYTE>(t.begin(), t.end())); if (pic.empty()) { say(L"That picture can't be read."); return; }
@@ -73,21 +75,26 @@ void Shared::peopleAsked(Tab* from, const std::wstring& what, const std::wstring
         const bool wasLocked = p.lock; auto old = p; p.name = cleanName(j[L"name"].text); if (p.name.empty()) return; p.color = std::clamp((int)j[L"color"].number, 0, 7); p.pic = j[L"pic"].text; p.lock = j[L"lock"].flag; p.line = j[L"line"].flag;
         if (startsWith(p.pic, L"@new-")) { auto n = L"@" + p.id + p.pic.substr(4); if (MoveFileW((root + L"\\Faces\\" + p.pic.substr(1)).c_str(), (root + L"\\Faces\\" + n.substr(1)).c_str())) p.pic = n; }
         { Profiles k; k.all = { p }; k.all[0].id = kMain; p.pic = readProfiles(writeProfiles(k)).all[0].pic; }   // the page's word is checked like the file's
-        const bool copy = j[L"copy"].flag, desk = j[L"desk"].flag, start = j[L"start"].flag, google = j[L"google"].flag;
+        const bool copy = j[L"copy"].flag, desk = j[L"desk"].flag, start = j[L"start"].flag, fromGoogle = j[L"google"].flag;
         auto go = [=, this] {
-            if (fresh) { fillProfile(root, me, p.id, copy); people.all.push_back(p); note("profiles", L"one made, " + std::to_wstring(people.all.size()) + L" now"); } else if (auto* o = people.find(p.id)) *o = p; else return;
+            if (fresh) { people.all.push_back(p); note("profiles", L"one made, " + std::to_wstring(people.all.size()) + L" now"); } else if (auto* o = people.find(p.id)) *o = p; else return;
             peopleChanged(true); if (!fresh && (old.name != p.name || old.pic != p.pic || old.color != p.color)) freshShortcuts(root, p); setShortcut(root, p, false, desk); setShortcut(root, p, true, start); tellSettings();
-            if (google) { if (p.id == me) peopleAsked(last && last->count() ? last->current().get() : nullptr, L"google", L""); else openPeek(root, p.id, { L"peek://settings/?google" }); } else if (fresh) openPeek(root, p.id); };
-        if (p.lock != wasLocked) keeper.ifOwner(p.lock ? L"Lock the profile " + p.name : L"Unlock the profile " + p.name, go, true); else go(); }
+            if (fromGoogle) { if (p.id == me) peopleAsked(last && last->count() ? last->current().get() : nullptr, L"google", L""); else openPeek(root, p.id, { L"peek://settings/?google" }); } else if (fresh) openPeek(root, p.id); };
+        // A new one's files are copied on another thread: on a slow drive that takes many seconds.
+        auto begin = [=, this] { if (!fresh) { go(); return; } if (last) last->say(L"Making " + p.name + L"\u2026"); std::thread([=, this, to = hub] { fillProfile(root, me, p.id, copy); auto* then = new std::function<void()>(go); if (!PostMessageW(to, kLater, 0, (LPARAM)then)) delete then; }).detach(); };
+        if (p.lock != wasLocked) keeper.ifOwner(p.lock ? L"Lock the profile " + p.name : L"Unlock the profile " + p.name, begin, true); else begin(); }
 }
 // The picture of the Google account that is signed in here, from the account page the user can see. Only asked for by the button.
 void Shared::lookForPicture(const std::shared_ptr<Tab>& t) {
     if (pictureFor.empty() || !t->view || !startsWith(t->url, L"https://myaccount.google.com/")) return; static int tries = 0; std::weak_ptr<Tab> weak = t;
-    t->view->ExecuteScript(L"(()=>{const i=[...document.querySelectorAll('img')].map(x=>x.src).find(s=>/^https:\\/\\/lh3\\.googleusercontent\\.com\\/a[\\/-]/.test(s));return i?i.replace(/=s\\d+[^=]*$/,'=s256-c'):''})()", Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, weak](HRESULT, LPCWSTR r) {
+    t->view->ExecuteScript(kAccountPicture, Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, weak](HRESULT, LPCWSTR r) {
         auto t = weak.lock(); Json j; if (!t || !t->win || pictureFor.empty()) return S_OK; if (r) Json::parse(toUtf8(r), j); auto url = j.text;
         if (!startsWith(url, L"https://lh3.googleusercontent.com/a")) { if (++tries < 8) t->win->after(1500, [this, weak] { if (auto k = weak.lock()) lookForPicture(k); }); else { tries = 0; pictureFor.clear(); t->win->say(L"No picture was found on your account page."); } return S_OK; }
         tries = 0; auto who = pictureFor; pictureFor.clear();
-        std::thread([this, who, url, to = hub] { auto a = webCall("GET", url, {}, "", 8 << 20); auto* go = new std::function<void()>([this, who, a = std::move(a)] {
-            auto pic = a.status == 200 ? freshPicture(root, who, std::vector<BYTE>(a.body.begin(), a.body.end())) : L""; auto* p = people.find(who); if (pic.empty() || !p) { if (last) last->say(L"The picture couldn't be loaded."); return; }
-            p->pic = pic; auto now = *p; peopleChanged(true); freshShortcuts(root, now); if (last) last->say(L"Your Google picture is on this profile now."); }); if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach(); return S_OK; }).Get());
+        usePicture(who, url); return S_OK; }).Get());
+}
+void Shared::usePicture(const std::wstring& who, const std::wstring& url) {
+    std::thread([this, who, url, to = hub] { auto a = webCall("GET", url, {}, "", 8 << 20); auto* go = new std::function<void()>([this, who, a = std::move(a)] {
+        auto pic = a.status == 200 ? freshPicture(root, who, std::vector<BYTE>(a.body.begin(), a.body.end())) : L""; auto* p = people.find(who); if (pic.empty() || !p) { if (last) last->say(L"The picture couldn't be loaded."); return; }
+        p->pic = pic; auto now = *p; peopleChanged(true); freshShortcuts(root, now); if (last) last->say(L"Your Google picture is on this profile now."); }); if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach();
 }

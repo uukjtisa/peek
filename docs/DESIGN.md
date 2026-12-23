@@ -33,4 +33,5 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Left end of the bar, only while a side window is open: Peek's mark on the main window, a move-back button on side windows. Same place, so one glance tells which it is.
 - A profile's face is a 20 px circle left of the menu, always there. Its colour comes from `faceColor`; the line under the bar in that colour is a choice, off at first.
 - The start window and the lock window are Peek's own (`app/start_window`), drawn with the same `Canvas` and theme. They are the only windows that open before the engine.
-
+- Google's rows and buttons are not shown at all without a Google login. A choice that is only impossible on this page is faint instead.
+- Marking a part of the page (`ui/snip`): the page freezes under a dim, the box is clear with an accent edge, and its one action sits just below it.

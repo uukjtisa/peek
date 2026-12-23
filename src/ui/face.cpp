@@ -56,3 +56,12 @@ bool badgeIcon(const Face& f, const std::wstring& file) {
     for (size_t i = 0; i < all.size(); i++) { head += le(sizes[i] & 255, 1) + le(sizes[i] & 255, 1) + le(0, 2) + le(1, 2) + le(32, 2) + le(all[i].size(), 4) + le(at + body.size(), 4); body += all[i]; }
     return writeFile(file, head + body);
 }
+std::string pngOf(const Picture& p) { return png(p); }
+Picture fitPicture(const Picture& p, UINT most) {
+    UINT w = 0, h = 0; if (!p || FAILED(p->GetSize(&w, &h)) || !w || !h) return nullptr; if (w <= most && h <= most) return p; double k = (double)most / (std::max)(w, h); ComPtr<IWICBitmapScaler> s; Picture o;
+    if (FAILED(wic()->CreateBitmapScaler(&s)) || FAILED(s->Initialize(p.Get(), (std::max)(1u, (UINT)(w * k)), (std::max)(1u, (UINT)(h * k)), WICBitmapInterpolationModeFant))) return nullptr; wic()->CreateBitmapFromSource(s.Get(), WICBitmapCacheOnLoad, &o); return o;
+}
+Picture cutPicture(const Picture& p, RECT b) {
+    UINT w = 0, h = 0; if (!p || FAILED(p->GetSize(&w, &h))) return nullptr; RECT all{ 0, 0, (LONG)w, (LONG)h }, r; if (!IntersectRect(&r, &all, &b)) return nullptr; WICRect k{ r.left, r.top, r.right - r.left, r.bottom - r.top }; ComPtr<IWICBitmapClipper> c; Picture o;
+    if (FAILED(wic()->CreateBitmapClipper(&c)) || FAILED(c->Initialize(p.Get(), &k))) return nullptr; wic()->CreateBitmapFromSource(c.Get(), WICBitmapCacheOnLoad, &o); return o;
+}

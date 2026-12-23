@@ -7,6 +7,7 @@
 #include "ui/flyout.h"
 #include "ui/flyout_tags.h"
 #include "ui/group_card.h"
+#include "ui/snip.h"
 #include "ui/tab_list.h"
 #include "ui/theme.h"
 #include <commdlg.h>
@@ -41,7 +42,8 @@ bool Window::create(const RECT* at, bool floating) {
     bar_.tabMenu = [this](int i, POINT at) { if (i < count()) tabActions(i, at); };
     bar_.groupMenu = [this](int id, POINT at) { groupActions(id, at); }; bar_.groupMove = [this](int id, float left) { moveGroup(id, left); };
     bar_.key = [this](UINT k) { return key(k); };
-    bar_.left = [this] { if (GetFocus() == nullptr || GetFocus() == bar_.hwnd()) focusPage(); };
+    bar_.typing = [this](const std::wstring& t) { typing(t); }; bar_.listKey = [](UINT k) { return suggestKey(k); };
+    bar_.left = [this] { words_++; endSuggest(); if (GetFocus() == nullptr || GetFocus() == bar_.hwnd()) focusPage(); };
     bar_.go = [this](const std::wstring& t) { auto u = toUrl(t); if (!u.empty()) navigate(current(), u); };
     bar_.grab = [this](int i, POINT p, bool was) { if (i < count()) s_.drag.press(this, i, p, was); };
     bar_.dragMove = [this](POINT p) { s_.drag.move(p); }; bar_.dragDrop = [this](POINT p) { s_.drag.drop(p); }; bar_.dragCancel = [this] { s_.drag.cancel(); }; bar_.dragLost = [this](HWND to) { s_.drag.captureLost(to); };
@@ -110,7 +112,7 @@ void Window::extensionList() {
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
-        if (what == L"home-ready") { t->home = 2; s_.monitor.loaded(kHome, 0); if (t == current()) { if (DWORD app = 0; GetWindowThreadProcessId(GetForegroundWindow(), &app), app && app != GetCurrentProcessId()) tellFront(false); showView(t, true); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        if (what == L"home-ready") { t->home = 2; s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
     if (startsWith(what, L"acc-")) { if (!startsWith(t->url, L"peek://accounts")) return; if (what == L"acc-page") s_.monitor.asked(t.get(), L"page", id); else if (what == L"acc-join") s_.openUrl(L"https://bitwarden.com/go/start-free/", false); else s_.keeper.asked(t.get(), what.substr(4), id); return; }
@@ -170,7 +172,21 @@ TabPtr Window::addTab(const std::wstring& url, const std::wstring& title, bool f
     if (front) select(at); else refresh();
     later(); return t;
 }
-void Window::tellFront(bool on) const { if (!tabs_.empty() && current()->home == 2) current()->view->PostWebMessageAsJson(on ? L"{\"front\":true}" : L"{\"front\":false}"); }
+// True only when no pixel of the page can be seen: minimised, on another desktop, off the screen, behind the lock screen, or under other windows.
+bool Window::covered() const {
+    auto cloaked = [](HWND h) { DWORD c = 0; DwmGetWindowAttribute(h, DWMWA_CLOAKED, &c, sizeof c); return c != 0; }; if (s_.locked || !IsWindowVisible(h_) || IsIconic(h_) || cloaked(h_)) return true;
+    RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); HRGN left = CreateRectRgn(0, 0, 0, 0); struct Add { HRGN to; RECT page; } add{ left, r };
+    EnumDisplayMonitors(nullptr, &r, [](HMONITOR, HDC, LPRECT m, LPARAM p) -> BOOL { auto& a = *(Add*)p; RECT k; if (IntersectRect(&k, m, &a.page)) { HRGN g = CreateRectRgnIndirect(&k); CombineRgn(a.to, a.to, g, RGN_OR); DeleteObject(g); } return TRUE; }, (LPARAM)&add);
+    RECT box; bool none = GetRgnBox(left, &box) == NULLREGION;
+    for (HWND w = GetWindow(h_, GW_HWNDPREV); w && !none; w = GetWindow(w, GW_HWNDPREV)) {   // everything above it. See-through windows don't count
+        if (!IsWindowVisible(w) || IsIconic(w) || (GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) || cloaked(w)) continue; RECT k; if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &k, sizeof k)) && !GetWindowRect(w, &k)) continue;
+        int round = IsZoomed(w) ? 0 : (int)(16 * scaleOf(w)); HRGN g = CreateRoundRectRgn(k.left, k.top, k.right + 1, k.bottom + 1, round, round); none = CombineRgn(left, left, g, RGN_DIFF) == NULLREGION; DeleteObject(g); }
+    DeleteObject(left); return none;
+}
+void Window::watchScene(bool again) {
+    auto* t = tabs_.empty() ? nullptr : current().get(); if (!t || t->home != 2 || !t->view) { KillTimer(h_, kScene); scene_ = nullptr; return; }
+    int on = covered() ? 0 : 1; if (again || scene_ != t || moving_ != on) { scene_ = t; moving_ = on; t->view->PostWebMessageAsJson(on ? L"{\"front\":true}" : L"{\"front\":false}"); } SetTimer(h_, kScene, 400, nullptr);
+}
 void Window::makeSpare() {
     KillTimer(h_, kSpare); if (float_ || spare_ || tabs_.empty() || !engine_.ready() || s_.quitting || s_.last != this || IsIconic(h_)) return;
     if (current()->creating || current()->loading) { SetTimer(h_, kSpare, 500, nullptr); return; }   // the page someone waits for goes first
@@ -192,7 +208,7 @@ void Window::select(int i, bool focus) {
     if (old && old != t) { old->seen = GetTickCount64(); showView(old, false); }
     endSuggest(); bar_.stopEdit(); t->seen = GetTickCount64(); t->turn = ++Tab::turns;
     if (t->ctl) showView(t, true); else ensureView(t);
-    layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); if (focus) focusPage(); later(); SetTimer(h_, kBadge, 400, nullptr);
+    layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); if (focus) focusPage(); later(); watchScene(); SetTimer(h_, kBadge, 400, nullptr);
 }
 void Window::focusPage() { auto t = current(); if (GetForegroundWindow() != h_) return; if (t->ctl && (!t->url.empty() || t->home == 2)) t->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); else SetFocus(h_); }
 void Window::closeTab(int i) {
@@ -321,6 +337,7 @@ void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) 
     if (t->waking) after(6000, [t] { if (t->win) t->win->wake(t); });   // however slow the page is
     HWND in = nullptr; c->get_ParentWindow(&in); if (in != h_) c->put_ParentWindow(h_);   // dragged to another window while it was starting
     bool front = t == current(); if (t == spare_) c->put_Bounds(pageRect()); showView(t, front); s_.attachExtensions(t->view.Get());
+    if (static bool asked = false; !asked) { asked = true; s_.google.check(); }   // later ones come from Google's own pages and the home screen
     SetWindowPos(bar_.hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (front && !bar_.editing() && !s_.drag.pressed()) focusPage();
     refresh();
@@ -376,7 +393,7 @@ void Window::wire(const TabPtr& t) {
             return S_OK; }
         Json m; if (Json::parse(toUtf8(j.str()), m)) k->win->pageAsked(k, m[L"do"].text, m[L"id"].text); return S_OK; }).Get(), nullptr);
     v->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* a) {
-        if (auto k = weak.lock(); k && k->win) k->win->s_.lookForPicture(k);
+        if (auto k = weak.lock(); k && k->win) { k->win->s_.lookForPicture(k); auto h = hostOf(k->url); for (auto e : { L"google.com", L"youtube.com" }) if (h == e || (h.size() > wcslen(e) && h.compare(h.size() - wcslen(e) - 1, std::wstring::npos, L"." + std::wstring(e)) == 0)) { k->win->s_.google.check(); break; } }
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; k->loading = false; if (k->home) return S_OK;
         if (k->again && k->view) W.after(700, [k] { if (k->win && k->again && k->view) k->view->ExecuteScript((L"(n=>{const d=document;if(/html/.test(d.contentType)&&!d.querySelector('body>video,body>audio,body>img,embed'))return 0;const a=d.createElement('a');a.href=location.href;a.download=n;d.documentElement.append(a);a.click();return 1})(" + jsonQuote(k->title) + L")").c_str(), Callback<ICoreWebView2ExecuteScriptCompletedHandler>([k](HRESULT, LPCWSTR r) {   // Peek would show this file: ask for it as a download
             if (!k->win || !k->again || (r && *r == L'1')) return S_OK; k->again = false; k->win->select(k->win->indexOf(k.get())); k->win->say(L"That address opens a page now, not the file. It may still be on it."); return S_OK; }).Get()); });   // a real download has begun by now
@@ -457,6 +474,7 @@ void Window::floatOut(const TabPtr& t, int w, int h) {
 }
 void Window::backToTab() {   // the player closes, and its page takes the video back
     if (tabs_.empty()) return; auto me = current(); for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (w->tab(i)->child.lock() == me) { w->select(i); w->raise(); PostMessageW(h_, WM_CLOSE, 0, 0); return; }
+    if (me->aside && s_.last) { s_.last->raise(); s_.last->addTab(me->url, me->title, true); }
     PostMessageW(h_, WM_CLOSE, 0, 0);
 }
 void Window::becomeFloat(int w, int h, HWND beside) {
@@ -643,7 +661,7 @@ bool Window::key(UINT k) {
     if (!c || a) return false;
     if (s && k == VK_DELETE) { s_.openUrl(L"peek://accounts/", false); return true; }
     if (k == VK_TAB) { moveOn(s ? -1 : 1); return true; } if (k == VK_NEXT) { moveOn(1); return true; } if (k == VK_PRIOR) { moveOn(-1); return true; }
-    if (s && k == 'T') { reopen(); return true; }
+    if (s && k == 'T') { reopen(); return true; } if (s && k == 'L' && s_.google.on()) { searchPart(); return true; }
     if (s) return false;
     if (k == 'E' && (current()->doc || Viewer::editable(current()->url))) { s_.viewer.edit(current()); return true; }
     if (k == 'T') { press(Part::Add, 0); return true; } if (k == 'N') { newWindow(); return true; } if (k == 'O') { openFile(); return true; } if (k == 'J') { s_.openUrl(L"peek://downloads/", false); return true; } if (k == 'W' || k == VK_F4) { closeTab(cur_); return true; } if (k == 'L') { editAddress(); return true; }
@@ -680,14 +698,15 @@ void Window::press(Part p, int i) {
 // ---- menus ----
 void Window::moreMenu() {
     if (menuJustClosed(kMoreMenu)) return;
-    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 20, 0xE77B, L"Profiles", s_.guest() ? L"Guest" : s_.mine()->name }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 21, 0xE7F4, L"Add this page to the desktop", L"" }, { 12, 0xE894, L"Close all tabs", L"" }, { 15, 0xF168, L"Tab groups", store_.groups.empty() ? L"" : std::to_wstring(store_.groups.size()) }, {}, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 16, 0xE9D9, L"Monitoring", L"" }, { 14, 0xE9F9, L"Log", L"" }, { 6, 0xE77B, L"Accounts", L"Ctrl+Shift+Del" }, { 18, 0xE713, L"Settings", L"Ctrl+," }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" }, { 17, 0xE946, L"About Peek", s_.updater.ready() ? L"Update ready" : L"" } };
-    for (auto& k : r) if (k.id == 21) k.off = current()->url.empty();
+    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 20, 0xE77B, L"Profiles", s_.guest() ? L"Guest" : s_.mine()->name }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 21, 0xE7F4, L"Add this page to the desktop", L"" }, { 12, 0xE894, L"Close all tabs", L"" }, { 15, 0xF168, L"Tab groups", store_.groups.empty() ? L"" : std::to_wstring(store_.groups.size()) }, {}, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 22, 0xE721, L"Search part of the page", L"Ctrl+Shift+L" }, { 23, 0xE8C1, L"Translate this page", L"" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 16, 0xE9D9, L"Monitoring", L"" }, { 14, 0xE9F9, L"Log", L"" }, { 6, 0xE77B, L"Accounts", L"Ctrl+Shift+Del" }, { 18, 0xE713, L"Settings", L"Ctrl+," }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" }, { 17, 0xE946, L"About Peek", s_.updater.ready() ? L"Update ready" : L"" } };
+    if (!s_.google.on()) { size_t i = 0; while (r[i].id != 22) i++; r.erase(r.begin() + i, r.begin() + i + 3); }
+    for (auto& k : r) { if (k.id == 21) k.off = current()->url.empty(); if (k.id == 22) k.off = !current()->view; if (k.id == 23) { k.off = !s_.google.canTranslate(current()->url); k.right = s_.google.language(); } }
     if (bar_.tight() && bar_.model().canForward) r.insert(r.begin(), { { 19, 0xE72A, L"Forward", L"Alt+Right" }, {} });   // a narrow window has no room for its button
     if (!storeId(current()->url).empty()) r.insert(r.begin(), { { 11, 0xE896, L"Add this extension to Peek", L"" }, {} });
     showMenu(h_, kMoreMenu, bar_.below(Part::More, 0, true), true, 290, r, [this](int id) {
         switch (id) { case 1: setPhone(!phone_); moreMenu(); break; case 2: setPin(!pinned_); moreMenu(); break;   // switches leave the menu open
             case 13: { auto& on = store_.number[L"saver"]; on = on != 1; store_.saveNumbers(); moreMenu(); break; }
-            case 3: setHidden(!hidden_); break; case 4: if (current()->view) current()->view->OpenDevToolsWindow(); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: s_.openUrl(L"peek://accounts/", false); break; case 18: s_.openUrl(L"peek://settings/", false); break; case 19: press(Part::Forward, 0); break; case 20: profileMenu(); break; case 21: say(s_.pageShortcut(current()->title, current()->url) ? L"Added to the desktop." : L"The shortcut couldn't be made."); break; case 7: setDefault(); break; case 14: s_.openUrl(L"peek://log/", false); break; case 15: groupsMenu(); break; case 17: s_.openUrl(L"peek://about/", false); break; case 16: s_.openUrl(L"peek://monitoring/", false); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
+            case 3: setHidden(!hidden_); break; case 4: if (current()->view) current()->view->OpenDevToolsWindow(); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: s_.openUrl(L"peek://accounts/", false); break; case 18: s_.openUrl(L"peek://settings/", false); break; case 19: press(Part::Forward, 0); break; case 20: profileMenu(); break; case 22: after(150, [this] { searchPart(); }); break; case 23: navigate(current(), s_.google.translatePage(current()->url)); break; case 21: say(s_.pageShortcut(current()->title, current()->url) ? L"Added to the desktop." : L"The shortcut couldn't be made."); break; case 7: setDefault(); break; case 14: s_.openUrl(L"peek://log/", false); break; case 15: groupsMenu(); break; case 17: s_.openUrl(L"peek://about/", false); break; case 16: s_.openUrl(L"peek://monitoring/", false); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
 }
 // ---- tab groups ----
 void Window::fixGroups() {
@@ -797,18 +816,52 @@ static void copyText(HWND h, const std::wstring& t) { if (!OpenClipboard(h)) ret
 void Window::pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a) {
     if (t != current() || t->doc || t->home) return; ComPtr<ICoreWebView2ContextMenuTarget> g; if (FAILED(a->get_ContextMenuTarget(&g)) || !g) return;
     CoText from; g->get_PageUri(&from); COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND kind; g->get_Kind(&kind); BOOL has = FALSE, typing = FALSE, link = FALSE; g->get_HasSelection(&has); g->get_IsEditable(&typing); g->get_HasLinkUri(&link);
-    const bool pdf = from.str().find(L"/edge_pdf/") != std::wstring::npos, web = Viewer::editable(t->url); if ((!pdf && !web) || typing || (web && !pdf && kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE && kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT)) return;   // the engine's own menu knows pictures and text boxes better
+    const bool pdf = from.str().find(L"/edge_pdf/") != std::wstring::npos, web = Viewer::editable(t->url); if ((!pdf && !web) || typing || (web && !pdf && kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE && kind != COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_SELECTED_TEXT)) { googleMenu(t, a); return; }   // the engine's own menu knows pictures and text boxes better
     a->put_Handled(TRUE); std::wstring picked, to; if (has) { CoText x; g->get_SelectionText(&x); picked = x.str(); } if (link) { CoText x; g->get_LinkUri(&x); to = x.str(); }
     std::wstring path; wchar_t p[4200]; DWORD n = 4200; if (startsWith(lower(t->url), L"file:") && SUCCEEDED(PathCreateFromUrlW(t->url.substr(0, t->url.find_first_of(L"?#")).c_str(), p, &n, 0))) path = p;
     std::vector<Row> r; auto gap = [&] { if (!r.empty() && r.back().id) r.push_back({}); };
-    if (!picked.empty()) { r.push_back({ 1, 0xE8C8, L"Copy", L"Ctrl+C" }); r.push_back({ 2, 0xE721, L"Search the web for it", L"" }); } if (!to.empty()) { r.push_back({ 3, 0xE8A7, L"Open link in a new tab", L"" }); r.push_back({ 4, 0xE71B, L"Copy link", L"" }); } gap();
+    if (!picked.empty()) { r.push_back({ 1, 0xE8C8, L"Copy", L"Ctrl+C" }); r.push_back({ 2, 0xE721, L"Search the web for it", L"" }); if (s_.google.on()) r.push_back({ 16, 0xE8C1, L"Translate to " + s_.google.language(), L"" }); } if (!to.empty()) { r.push_back({ 3, 0xE8A7, L"Open link in a new tab", L"" }); r.push_back({ 4, 0xE71B, L"Copy link", L"" }); } gap();
     if (web && !pdf) { BOOL back = FALSE; t->view->get_CanGoBack(&back); if (back) r.push_back({ 5, 0xE72B, L"Back", L"Alt+Left" }); r.push_back({ 6, 0xE72C, L"Reload", L"F5" }); r.push_back({ 7, 0xE70F, L"Edit this page", L"Ctrl+E" }); gap(); r.push_back({ 8, 0xE8EA, L"Phone size", L"F8", phone_ }); r.push_back({ 9, 0xE943, L"Developer tools", L"F12" }); }
     r.push_back({ 10, 0xE749, L"Print", L"Ctrl+P" }); if (pdf) r.push_back({ 11, 0xE74E, L"Save a copy\u2026", L"Ctrl+S" });
     if (!path.empty()) { gap(); r.push_back({ 12, 0xE8C8, L"Copy the file", L"" }); r.push_back({ 13, 0xE838, L"Show in folder", L"" }); r.push_back({ 14, 0xE7AC, L"Open with\u2026", L"" }); r.push_back({ 15, 0xE946, L"Details", L"" }); }
     POINT at; GetCursorPos(&at); std::weak_ptr<Tab> w = t; after(0, [this, at, r, w, picked, to, path] { showMenu(h_, 0, at, false, 270, r, [this, w, picked, to, path](int id) {
         auto t = w.lock(); if (!t || !t->view || t->win != this) return; static const wchar_t* const acts[] = { L"copyfile", L"reveal", L"openwith", L"details" };
-        if (id == 1) copyText(h_, picked); else if (id == 2) s_.openUrl(searchUrl(picked.substr(0, 300)), false); else if (id == 3) s_.openUrl(to, false); else if (id == 4) copyText(h_, to); else if (id == 5) t->view->GoBack(); else if (id == 6) t->view->Reload(); else if (id == 7) s_.viewer.edit(t); else if (id == 8) setPhone(!phone_); else if (id == 9) t->view->OpenDevToolsWindow();
+        if (id == 1) copyText(h_, picked); else if (id == 16) translateBit(picked); else if (id == 2) s_.openUrl(searchUrl(picked.substr(0, 300)), false); else if (id == 3) s_.openUrl(to, false); else if (id == 4) copyText(h_, to); else if (id == 5) t->view->GoBack(); else if (id == 6) t->view->Reload(); else if (id == 7) s_.viewer.edit(t); else if (id == 8) setPhone(!phone_); else if (id == 9) t->view->OpenDevToolsWindow();
         else if (id == 10) { if (ComPtr<ICoreWebView2_16> v; SUCCEEDED(t->view.As(&v))) v->ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER); } else if (id == 11) { if (ComPtr<ICoreWebView2_25> v; SUCCEEDED(t->view.As(&v))) v->ShowSaveAsUI(nullptr); } else if (id >= 12) Viewer::fileAct(this, acts[id - 12], path); }); });
+}
+// On websites the engine's own menu stays, with Peek's rows added after its copy row.
+void Window::googleMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a) {
+    if (!s_.google.on() || float_) return; ComPtr<ICoreWebView2ContextMenuTarget> g; ComPtr<ICoreWebView2ContextMenuItemCollection> all; ComPtr<ICoreWebView2Environment9> e; COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND kind; BOOL has = FALSE;
+    if (FAILED(a->get_ContextMenuTarget(&g)) || FAILED(a->get_MenuItems(&all)) || FAILED(engine_.environment()->QueryInterface(IID_PPV_ARGS(&e)))) return; g->get_Kind(&kind); g->get_HasSelection(&has); std::wstring picked, from;
+    if (has) { CoText x; g->get_SelectionText(&x); picked = x.str(); } if (kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE) { CoText x; g->get_SourceUri(&x); from = x.str(); }
+    UINT n = 0, at = 0; all->get_Count(&n); for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ContextMenuItem> k; CoText name; if (SUCCEEDED(all->GetValueAtIndex(i, &k)) && SUCCEEDED(k->get_Name(&name)) && (name.str() == L"copy" || name.str() == L"copyImage")) at = i + 1; }
+    auto add = [&](const std::wstring& text, std::function<void()> f) { ComPtr<ICoreWebView2ContextMenuItem> k; if (FAILED(e->CreateContextMenuItem(text.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &k))) return; k->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>([this, f](ICoreWebView2ContextMenuItem*, IUnknown*) { after(0, f); return S_OK; }).Get(), nullptr); all->InsertValueAtIndex(at++, k.Get()); };
+    if (!picked.empty()) add(L"Translate to " + s_.google.language(), [this, picked] { translateBit(picked); }); if (!from.empty()) add(L"Search with Google Lens", [this, w = std::weak_ptr<Tab>(t), from] { if (auto k = w.lock(); k && k->view) s_.google.lensOf(k, from); });
+}
+void Window::translateBit(const std::wstring& text) {
+    for (auto& w : s_.windows) if (w->float_ && !w->tabs_.empty() && w->current()->aside) { PostMessageW(w->h_, WM_CLOSE, 0, 0); break; }   // one at a time
+    POINT p; GetCursorPos(&p); auto t = std::make_shared<Tab>(); t->url = s_.google.translateText(text); t->aside = true; floatOut(t, 480, 420); if (!t->win) return; t->title = L"Google Translate"; t->win->refresh();
+    HWND f = t->win->h_; RECT r; GetWindowRect(f, &r); MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi); int w = r.right - r.left, h = r.bottom - r.top, d = (int)(14 * scaleOf(h_)); auto& a = mi.rcWork;
+    SetWindowPos(f, nullptr, std::clamp((int)p.x, (int)a.left, (std::max)((int)a.left, (int)a.right - w)), p.y + d + h <= a.bottom ? p.y + d : (std::max)((int)a.top, (int)p.y - d - h), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+void Window::searchPart() {
+    auto t = current(); if (!t->view || float_) return; ComPtr<IStream> s; if (FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &s))) return; std::weak_ptr<Tab> weak = t;
+    t->view->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, s.Get(), Callback<ICoreWebView2CapturePreviewCompletedHandler>([this, s, weak](HRESULT hr) {
+        auto k = weak.lock(); if (FAILED(hr) || !k || k->win != this || k != current()) return S_OK; STATSTG st{}; s->Stat(&st, STATFLAG_NONAME); std::vector<BYTE> b((size_t)st.cbSize.QuadPart); LARGE_INTEGER z{}; s->Seek(z, STREAM_SEEK_SET, nullptr); ULONG n = 0; s->Read(b.data(), (ULONG)b.size(), &n); auto shot = loadImage(b); if (!shot) return S_OK;
+        RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); after(0, [this, r, shot] { showSnip(h_, r, shot, L"Search with Lens", [this, shot, r](RECT box) { UINT w = 0, h = 0; shot->GetSize(&w, &h); double k = r.right > r.left ? (double)w / (r.right - r.left) : 1; s_.google.lens(cutPicture(shot, { (LONG)(box.left * k), (LONG)(box.top * k), (LONG)(box.right * k), (LONG)(box.bottom * k) })); }); }); return S_OK; }).Get());
+}
+// ---- suggestions under the address ----
+void Window::typing(const std::wstring& text) {
+    int mine = ++words_; auto t = trim(text); if (!s_.google.suggests() || t.empty()) { endSuggest(); return; } showWords(t, {});
+    // An address or a file never leaves this PC. Neither does something long that was pasted.
+    bool address = t.size() > 100 || t.find_first_of(L":/\\@") != std::wstring::npos || (t.find(L' ') == std::wstring::npos && t.find(L'.') != std::wstring::npos); if (address) return;
+    after(130, [this, mine, t] { if (mine == words_) s_.google.suggest(t, [this, mine, t](std::vector<std::wstring> all) { if (mine == words_ && bar_.editing()) showWords(t, all); }); });
+}
+void Window::showWords(const std::wstring& text, const std::vector<std::wstring>& more) {
+    static std::vector<std::wstring> before; if (!more.empty()) before = more; auto low = lower(text); std::vector<Row> r; std::vector<std::wstring> to;
+    for (auto& p : store_.recent) { if (r.size() >= 3) break; auto a = shortAddress(p.url); if (lower(p.title + L" " + a).find(low) == std::wstring::npos) continue; Row k; k.id = (int)to.size() + 1; k.icon = 0xE81C; k.dim = true; k.text = p.title.empty() ? a : p.title; k.right = p.title.empty() ? L"" : a; r.push_back(k); to.push_back(p.url); }
+    bool line = r.empty(); int n = 0; for (auto& w : more.empty() ? before : more) { if (more.empty() && !startsWith(lower(w), low)) continue; if (n++ >= 6) break; if (!line) { r.push_back({}); line = true; } Row k; k.id = (int)to.size() + 1; k.icon = 0xE721; k.dim = true; k.text = w; r.push_back(k); to.push_back(searchUrl(w)); }
+    if (r.empty()) { endSuggest(); return; } POINT p = bar_.below(Part::Tab, cur_); int wide = (int)(420 * scaleOf(h_)); suggest(h_, { p.x, p.y - (LONG)(6 * scaleOf(h_)), p.x + wide, p.y - (LONG)(2 * scaleOf(h_)) }, r, [this, to](int id) { if (id < 1 || id > (int)to.size()) return; auto u = to[id - 1]; bar_.stopEdit(); navigate(current(), u); });
 }
 void Window::extensionMenu(int i, POINT at) {
     if (i < 0 || i >= (int)ext_.all().size()) return; auto e = ext_.all()[i];
@@ -905,14 +958,15 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
         case kSlide: { float k = (std::min)(1.f, (GetTickCount64() - slideAt_) / 160.f); slide_ = 1 - (1 - k) * (1 - k); if (k >= 1) { slide_ = 1; KillTimer(h, kSlide); } layout(); return 0; }
         case kSleep: sleepTabs(); ext_.idle(); return 0; case kSave: KillTimer(h, kSave); if (dirty_ && !s_.drag.active()) { dirty_ = false; s_.saveAll(); } return 0;
         case kBadge: KillTimer(h, kBadge); if (!blank()) ext_.refreshBadges(current()->view.Get(), current()->url); return 0;
-        case kEngine: KillTimer(h, kEngine); ensureView(current()); return 0; case kSpare: makeSpare(); return 0; } break;
+        case kEngine: KillTimer(h, kEngine); ensureView(current()); return 0; case kSpare: makeSpare(); return 0; case kScene: watchScene(); return 0; } break;
     case WM_DROPFILES: { auto d = (HDROP)w; UINT n = DragQueryFileW(d, 0xFFFFFFFF, nullptr, 0); for (UINT i = 0; i < n; i++) { std::wstring f(DragQueryFileW(d, i, nullptr, 0) + 1, 0); f.resize(DragQueryFileW(d, i, f.data(), (UINT)f.size())); s_.openUrl(toUrl(f), false); } DragFinish(d); return 0; }
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: if (tabs_.empty()) break; paint(); return 0;
-    case WM_ACTIVATEAPP: tellFront(w != 0); break;   // not told when Peek's own menus take the keyboard
+    case WM_ACTIVATEAPP: watchScene(); break;
     case WM_ACTIVATE: if (LOWORD(w) != WA_INACTIVE && !float_) { s_.last = this; if (s_.people.many()) rememberLast(s_.root, s_.me); SetTimer(h, kSpare, 1000, nullptr); } break;
     case WM_CLOSE:
         if (float_) {   // the page closes it, so it can take its video back; if it doesn't answer, Peek does
+            if (!tabs_.empty() && current()->aside) { closeTab(0); return 0; }
             if (!tabs_.empty() && current()->view && !closing_) { closing_ = true; auto t = current(); t->view->ExecuteScript(L"window.close()", nullptr); after(1200, [t] { if (t->win && t->win->floating()) t->win->closeTab(t->win->indexOf(t.get())); }); }
             else if (!tabs_.empty()) closeTab(0); else closeEmpty(); return 0; }
         if (side() && !s_.quitting) {   // only a side window goes; Ctrl+Shift+T brings all of it back. Closing the main one closes Peek, and every window is there next time

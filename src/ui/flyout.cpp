@@ -205,7 +205,7 @@ POINT cardCorner() { RECT r{}; if (note_.h) GetWindowRect(note_.h, &r); return {
 
 // ---- accounts under a login box ----
 namespace {
-struct Suggest { HWND h = nullptr; std::vector<Row> rows; std::function<void(int)> pick; int hot = -1; } hint2_;
+struct Suggest { HWND h = nullptr, owner = nullptr; std::vector<Row> rows; std::function<void(int)> pick; int hot = -1; } hint2_;
 float tall(const Row& r) { return !r.id ? 9.f : r.icon ? 36.f : 46.f; }
 LRESULT CALLBACK suggestProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     if (h != hint2_.h) return DefWindowProcW(h, m, w, l); float s = scaleOf(h); auto at = [&] { float y = GET_Y_LPARAM(l) / s - 5; for (int i = 0; i < (int)hint2_.rows.size(); i++) { float k = tall(hint2_.rows[i]); if (y >= 0 && y < k) return hint2_.rows[i].id ? i : -1; y -= k; } return -1; };
@@ -216,14 +216,21 @@ LRESULT CALLBACK suggestProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: { int i = at(); if (i < 0) return 0; auto f = hint2_.pick; int id = hint2_.rows[i].id; endSuggest(); if (f) f(id); return 0; }
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: { Canvas c(h); auto& t = theme(); c.clear(t.pop); float y = 5; for (int i = 0; i < (int)hint2_.rows.size(); i++) { auto& r = hint2_.rows[i]; float k = tall(r); if (!r.id) { c.line(8, y + 4.5f, c.width() - 8, y + 4.5f, t.line); y += k; continue; } if (i == hint2_.hot) c.box(5, y, c.width() - 10, k, t.hover, 5);
-            if (r.icon) { c.icon(r.icon, 14, y, 20, k, t.text); c.text(r.text, 46, y, c.width() - 58, k, t.text); } else { if (r.picture) c.picture(r.picture, 15, y + 14, 18); else { c.box(14, y + 13, 20, 20, letterColor(r.colorKey), 4); c.text(std::wstring(1, r.letter), 14, y + 13, 20, 20, t.white, { 11, true, Align::Center }); } c.text(r.text, 46, y + 5, c.width() - 58, 20, t.text); c.text(r.right, 46, y + 23, c.width() - 58, 18, t.dim, { 12 }); } y += k; } return 0; }
+            if (r.icon) { float side = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right, { 12 }) + 10, c.width() * .42f); c.icon(r.icon, 14, y, 20, k, r.dim ? t.dim : t.text); c.text(r.text, 46, y, c.width() - 58 - side, k, t.text); if (side) c.text(r.right, c.width() - 12 - side, y, side, k, t.dim, { 12, false, Align::Right }); } else { if (r.picture) c.picture(r.picture, 15, y + 14, 18); else { c.box(14, y + 13, 20, 20, letterColor(r.colorKey), 4); c.text(std::wstring(1, r.letter), 14, y + 13, 20, 20, t.white, { 11, true, Align::Center }); } c.text(r.text, 46, y + 5, c.width() - 58, 20, t.text); c.text(r.right, 46, y + 23, c.width() - 58, 18, t.dim, { 12 }); } y += k; } return 0; }
     }
     return DefWindowProcW(h, m, w, l);
 }
 }
+bool suggestKey(UINT vk) {
+    if (!hint2_.h) return false; int n = (int)hint2_.rows.size();
+    if (vk == VK_RETURN) { if (hint2_.hot < 0) return false; auto f = hint2_.pick; int id = hint2_.rows[hint2_.hot].id; endSuggest(); if (f) f(id); return true; }
+    if (vk != VK_DOWN && vk != VK_UP) return false; int i = hint2_.hot; do i += vk == VK_DOWN ? 1 : -1; while (i >= 0 && i < n && !hint2_.rows[i].id); hint2_.hot = i < 0 || i >= n ? -1 : i; InvalidateRect(hint2_.h, nullptr, FALSE); return true;
+}
 void endSuggest() { if (!hint2_.h) return; HWND h = hint2_.h; hint2_ = {}; DestroyWindow(h); }
 void suggest(HWND owner, RECT box, std::vector<Row> rows, std::function<void(int)> pick) {
-    registerOnce(L"PeekSuggest", suggestProc, CS_DROPSHADOW); endSuggest(); float s = scaleOf(owner), high = 10; for (auto& r : rows) high += tall(r); int w = (int)std::clamp((float)(box.right - box.left), 250 * s, 420 * s), h = (int)(high * s);
+    registerOnce(L"PeekSuggest", suggestProc, CS_DROPSHADOW); if (hint2_.owner != owner) endSuggest(); float s = scaleOf(owner), high = 10; for (auto& r : rows) high += tall(r); int w = (int)std::clamp((float)(box.right - box.left), 250 * s, 420 * s), h = (int)(high * s);
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromRect(&box, MONITOR_DEFAULTTONEAREST), &mi); int y = box.bottom + (int)(4 * s); if (y + h > mi.rcWork.bottom) y = box.top - h - (int)(4 * s);
-    hint2_.rows = std::move(rows); hint2_.pick = std::move(pick); hint2_.h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekSuggest", L"Accounts", WS_POPUP, box.left, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr); cornered(hint2_.h); ShowWindow(hint2_.h, SW_SHOWNOACTIVATE);
+    int was = hint2_.hot >= 0 && hint2_.hot < (int)hint2_.rows.size() ? hint2_.rows[hint2_.hot].id : 0; hint2_.hot = -1; for (int i = 0; was && i < (int)rows.size(); i++) if (rows[i].id == was) hint2_.hot = i;
+    hint2_.rows = std::move(rows); hint2_.pick = std::move(pick); hint2_.owner = owner; if (hint2_.h) { SetWindowPos(hint2_.h, nullptr, box.left, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE); InvalidateRect(hint2_.h, nullptr, FALSE); return; }   // the list changes with every letter: the window stays
+    hint2_.h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"PeekSuggest", L"Accounts", WS_POPUP, box.left, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr); cornered(hint2_.h); ShowWindow(hint2_.h, SW_SHOWNOACTIVATE);
 }

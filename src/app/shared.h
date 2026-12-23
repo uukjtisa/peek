@@ -1,5 +1,6 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
+#include "app/google.h"
 #include "app/icons.h"
 #include "app/launch.h"
 #include "app/viewer.h"
@@ -22,9 +23,9 @@ struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
     std::wstring windowClass, data, root, me;   // root: where Peek keeps everything. data: this profile's part of it, `me`
     Profiles people; bool guest() const { return me == kGuest; } const Profile* mine() const { return people.find(me); }   // null for a guest
-    Picture mark() const; Picture face(); std::wstring pictureFor; void peopleChanged(bool tell); void wearAll();
+    Picture mark() const; Picture face(); std::wstring pictureFor; void usePicture(const std::wstring& who, const std::wstring& url); void peopleChanged(bool tell); void wearAll();
     std::wstring peopleJson(); void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this };
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; void googleChanged(); bool locked = false;   // locked: Windows shows its lock screen
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
     std::vector<Closed> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; bool redDotAsked = false; int downloads = 0;
