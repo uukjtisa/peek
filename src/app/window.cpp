@@ -118,7 +118,8 @@ void Window::extensionList() {
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
-        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); s_.waking = false; }); s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); s_.waking = false; }); s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        else if (what == L"home-drawn") { t->homeAnswer = _wtoi(id.c_str()); if (t->homeAnswer == t->homeAsk) t->homeTries = 0; }
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
     if (startsWith(what, L"acc-")) { if (!startsWith(t->url, L"peek://accounts")) return; if (what == L"acc-page") s_.monitor.asked(t.get(), L"page", id); else if (what == L"acc-join") s_.openUrl(L"https://bitwarden.com/go/start-free/", false); else s_.keeper.asked(t.get(), what.substr(4), id); return; }
@@ -215,7 +216,7 @@ void Window::showView(const TabPtr& t, bool on) {
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
     if (on) { t->leaving = false; t->ctl->put_Bounds(t->waking ? aside(pageRect()) : pageRect()); if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
     t->ctl->put_IsVisible(on && (s_.waking ? t->home == 2 : !t->url.empty() || t->home == 2));   // the first page stays behind Peek's mark until it has something to show
-    if (!on && v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+    if (!on && v && t != spare_) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
 }
 void Window::select(int i, bool focus) {
     if (i < 0 || i >= (int)tabs_.size()) return;
@@ -224,6 +225,7 @@ void Window::select(int i, bool focus) {
     if (old && old != t) { old->seen = GetTickCount64(); showView(old, false); }
     endSuggest(); bar_.stopEdit(); t->seen = GetTickCount64(); t->turn = ++Tab::turns;
     if (t->ctl) showView(t, true); else ensureView(t);
+    if (t->url.empty()) watchHome(t);
     layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); if (focus) focusPage(); later(); watchScene(); SetTimer(h_, kBadge, 400, nullptr);
 }
 void Window::focusPage() { auto t = current(); if (GetForegroundWindow() != h_) return; if (t->ctl && (!t->url.empty() || t->home == 2)) t->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); else SetFocus(h_); }
@@ -332,6 +334,22 @@ void Window::closeChild(const TabPtr& t) { auto c = t->child.lock(); t->child.re
 void Window::dropView(const TabPtr& t) { closeChild(t); if (t->ctl) note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"view closed"); if (t->ctl) t->ctl->Close(); t->ctl.Reset(); t->view.Reset(); t->home = 0; t->suspended = false; t->loading = false; t->loud = false; }
 // ---- the home screen: a new tab's page. Its address stays empty, so everything that asks "is this tab blank" still works. ----
 void Window::goHome(const TabPtr& t) { t->url.clear(); t->title = L"New tab"; t->icon.Reset(); if (t->view) { t->home = 1; t->view->Navigate(kHome); } else ensureView(t); refresh(); later(); }
+// The page kept ready for the next new tab can be stuck, mostly when the PC is short of memory: its tab then stays blank for good. So a home screen on show has to say that it drew something, or it is made again.
+void Window::watchHome(const TabPtr& t) {
+    if (!t->url.empty() || float_ || s_.quitting) return; int n = ++t->homeAsk; if (t->home == 2 && t->view) t->view->PostWebMessageAsJson((L"{\"drawn\":" + std::to_wstring(n) + L"}").c_str());
+    after(t->home == 2 ? 3000 : 15000, [this, t, n] { if (t->win != this || t->homeAsk != n || t->homeAnswer == n || t != current() || !t->url.empty() || IsIconic(h_) || s_.quitting || !engine_.ready()) return;
+        if (t->home == 2 || !t->creating) remakeHome(t, t->home == 2 ? L"didn't answer" : L"didn't load"); });
+}
+void Window::remakeHome(const TabPtr& t, const wchar_t* why) {
+    logLine(Level::Warn, "tab", L"tab " + std::to_wstring(t->id) + L" the home screen " + why + (t->homeTries < 2 ? L", so it is made again" : L" again, left as it is")); if (t->homeTries++ >= 2) return;
+    dropSpare(); bool others = false; for (auto& w : s_.windows) for (auto& k : w->tabs_) others = others || (k != t && k->ctl);
+    if (!others && t->homeTries > 1) { PostMessageW(s_.hub, kEngineGone, s_.engineRun, 0); return; }   // nothing else is open: a fresh engine
+    if (!others) {   // the engine ends with its last page, so the old one stays, out of sight, until the new one is there
+        auto old = std::move(t->ctl); t->ctl.Reset(); t->view.Reset(); t->home = 0; if (old) old->put_IsVisible(FALSE); InvalidateRect(h_, nullptr, FALSE); ensureView(t); watchHome(t); after(2500, [old] { if (old) old->Close(); }); return; }
+    dropView(t); InvalidateRect(h_, nullptr, FALSE); after(700, [this, t] { if (t->win == this && t->url.empty() && t == current()) { ensureView(t); watchHome(t); } });   // the engine first has to end the stuck process, or the new page lands in it
+}
+// What shows before a page has drawn: the bar's colour for the home screen, white for websites, which count on it.
+void Window::backdrop(const TabPtr& t, bool home) { ComPtr<ICoreWebView2Controller2> c; if (!t->ctl || FAILED(t->ctl.As(&c))) return; auto k = gdi(theme().bar); c->put_DefaultBackgroundColor(home ? COREWEBVIEW2_COLOR{ 255, GetRValue(k), GetGValue(k), GetBValue(k) } : COREWEBVIEW2_COLOR{ 255, 255, 255, 255 }); }
 void Window::restFocus() { if (current()->home == 2) focusPage(); else if (GetForegroundWindow() == h_) SetFocus(h_); }   // keys typed before it shows go to the bar (WM_CHAR)
 void Window::navigate(const TabPtr& t, const std::wstring& url) {
     if (url == kHome) { goHome(t); return; }
@@ -351,7 +369,7 @@ void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) 
     if (FAILED(hr) || !c) {   // a previous Peek may still be letting go of the profile
         { wchar_t x[40]; swprintf_s(x, L"no view (%08lX)", (unsigned long)hr); logLine(Level::Warn, "tab", L"tab " + std::to_wstring(t->id) + L" " + x); }
         t->loading = false; if (++engineTries_ < 40) SetTimer(h_, kEngine, 250, nullptr); else say(L"The page engine didn't start. Close Peek and open it again."); refresh(); return; }
-    engineTries_ = 0; t->ctl = c; c->get_CoreWebView2(&t->view); wire(t); s_.nameDevTools(t->view.Get()); note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"view ready"); t->waking = !t->ghost.empty();
+    engineTries_ = 0; t->ctl = c; c->get_CoreWebView2(&t->view); wire(t); s_.nameDevTools(t->view.Get()); note("tab", L"tab " + std::to_wstring(t->id) + L" " + L"view ready"); t->waking = !t->ghost.empty(); if (t->url.empty()) backdrop(t, true);
     if (t->waking) after(6000, [t] { if (t->win) t->win->wake(t); });   // however slow the page is
     HWND in = nullptr; c->get_ParentWindow(&in); if (in != h_) c->put_ParentWindow(h_);   // dragged to another window while it was starting
     bool front = t == current(); if (t == spare_) c->put_Bounds(pageRect()); showView(t, front); s_.attachExtensions(t->view.Get());
@@ -368,7 +386,7 @@ void Window::wire(const TabPtr& t) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; w->get_Source(&u); if (u.str() != kHome && (u.str() != L"about:blank" || !k->url.empty())) k->url = u.str(); W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
     v->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; a->get_Uri(&u); if (u.str() == L"about:blank" && k->url.empty()) return S_OK;
-        if (u.str() == kHome) { k->url.clear(); k->title = L"New tab"; k->icon.Reset(); k->home = 1; k->loading = false; W.closeChild(k); W.refresh(); W.later(); return S_OK; }   // also reached with Back
+        W.backdrop(k, u.str() == kHome); if (u.str() == kHome) { k->url.clear(); k->title = L"New tab"; k->icon.Reset(); k->home = 1; k->loading = false; W.closeChild(k); W.refresh(); W.later(); return S_OK; }   // also reached with Back
         { BOOL again = FALSE; a->get_IsRedirected(&again); if (W.s_.shield.moves(k, u.str(), again)) { a->put_Cancel(TRUE); return S_OK; } } k->stopped = 0; if (!k->picking.empty()) W.s_.shield.stopPicking(k);
         k->home = 0; W.s_.viewer.starts(k, u.str());
         if (W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
@@ -435,6 +453,7 @@ void Window::wire(const TabPtr& t) {
         logLine(Level::Fail, "engine", L"tab " + std::to_wstring(k->id) + L" saw a process fail: " + d + L" " + logUrl(k->url));
         if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED) PostMessageW(W.s_.hub, kEngineGone, W.s_.engineRun, 0);
         else if (k == W.spare_) W.after(0, [k] { if (k->win && k == k->win->spare_) k->win->dropSpare(); });   // nobody saw it; the next new tab starts from nothing
+        else if (k->home && kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED && k->homeTries < 2) W.after(0, [k] { if (k->win && k->url.empty()) { if (k == k->win->current()) k->win->remakeHome(k, L"crashed"); else k->win->dropView(k); } });   // it holds nothing that could be lost
         else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE) W.s_.failed("page-stuck", L"A page isn't answering", L"It may recover by itself. If not, reload it with F5 or close its tab.", d);
         else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED) { k->loading = false; W.refresh(); W.s_.failed("page-crash", L"A page crashed", L"Press F5 in its tab to load it again. The rest of Peek is fine.", d); }
         return S_OK; }).Get(), nullptr);

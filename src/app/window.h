@@ -21,6 +21,7 @@ struct Tab {
     ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> view;
     bool loading = false, creating = false, suspended = false, loud = false, muted = false, pinned = false; std::wstring loginUser; std::vector<std::wstring> loginSent; ULONGLONG loginAt = 0;   // a login just typed on the page: address, name, password. Only until it is saved or dropped
     bool priv = false; int touched = 0; ULONGLONG touchedAt = 0;   // priv: kept from agents. touched: how often the user used it while an agent was at work
+    int homeAsk = 0, homeAnswer = 0, homeTries = 0;   // the home screen is asked whether it has drawn anything, see watchHome
     int group = 0, home = 0; ULONGLONG seen = 0;   // home: 1 its home screen is loading, 2 it shows (then the address is empty)
    
     // A page asked for a floating player: when, how big, and the tab that became it.
@@ -102,6 +103,7 @@ private:
     const Tab* scene_ = nullptr; int moving_ = -1; bool covered() const;   // the home screen on show, and what it was told
     int words_ = 0; void typing(const std::wstring& text); void showWords(const std::wstring& text, const std::vector<std::wstring>& more);
     void awake();   // the first page is there
+    void watchHome(const TabPtr& t); void remakeHome(const TabPtr& t, const wchar_t* why); void backdrop(const TabPtr& t, bool home);
     ULONGLONG pictureAt_ = 0; void keepPicture(); public: void pictureSoon() { pictureAt_ = 0; } private:   // of the home screen, for the next start
     void searchPart(); void translateBit(const std::wstring& text); void googleMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);
     TabPtr spare_;                                         // a home screen kept ready out of sight: the next new tab, so it opens at once. One for all of Peek
