@@ -92,6 +92,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.
+  The instructions Peek gives them update with Peek, unless you changed them yourself.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
 

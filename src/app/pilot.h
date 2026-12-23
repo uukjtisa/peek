@@ -45,4 +45,4 @@ private:
     void save(); void listen(); void ask(Question q); void nextQuestion(); void answered(const std::wstring& id, int i); void did(const std::wstring& name, const std::wstring& what, const std::wstring& where); void refreshBars(); void watchHands(); void listenForPresses(bool on); void pressed(POINT p); bool pressesOn_ = false; int whereTab_ = 0; std::wstring json() const; void end(const std::wstring& key, bool byUser); void byHand(const TabRef& t, std::vector<std::wstring> args); void hears(const TabRef& t);
 };
 int runAgentClient(const std::vector<std::wstring>& args, const std::wstring& root, const std::wstring& cwd);   // `peek agent ...`
-bool addAgentSkill(const std::wstring& program); std::wstring agentPrompt();                                   // "claude" or "codex"
+std::wstring agentPrompt();                                   // "claude" or "codex"

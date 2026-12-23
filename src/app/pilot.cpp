@@ -1,4 +1,5 @@
 #include "app/pilot.h"
+#include "app/skills.h"
 #include "app/shared.h"
 #include "app/window.h"
 #include "browser/address.h"
@@ -32,7 +33,7 @@ Caller callerOf(DWORD pid) {
 }
 
 // ---- in and out ----
-void Pilot::begin() { r_ = loadAgentRules(s_.root); prune(); listen(); }
+void Pilot::begin() { if (!s_.guest()) refreshAfterUpdate(s_.root); r_ = loadAgentRules(s_.root); prune(); listen(); }
 void Pilot::prune() {   // a session whose program has ended is gone
     auto alive = [](const AgentIn& a) { auto p = split(a.key, L':'); return p.size() > 2 && madeAt((DWORD)_wtoi(p[1].c_str())) == p[2].substr(0, p[2].find(L'|')); }; size_t n = r_.in.size(); if (!n) return; r_.in.erase(std::remove_if(r_.in.begin(), r_.in.end(), [&](auto& a) { return !alive(a); }), r_.in.end()); if (r_.in.size() == n) return;
     for (auto i = all_.begin(); i != all_.end();) if (!r_.find(i->first)) i = all_.erase(i); else ++i; save();
@@ -103,7 +104,7 @@ void Pilot::menu(Window* w) {
 std::wstring Pilot::json() const {
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring j = std::wstring(L"{\"agents\":{\"on\":") + yes(r_.on) + L",\"guest\":" + yes(s_.guest()) + L",\"ask\":" + yes(r_.ask) + L",\"mine\":" + std::to_wstring(r_.mine) + L",\"cursor\":" + yes(r_.cursor) + L",\"send\":" + std::to_wstring((int)r_.send) + L",\"remove\":" + std::to_wstring((int)r_.remove) + L",\"full\":" + yes(r_.full) + L",\"read\":" + yes(r_.read) + L",\"paused\":" + yes(paused_) + L",\"sites\":[";
     for (auto& x : r_.sites) j += (&x == &r_.sites[0] ? L"" : L",") + jsonQuote(x); j += L"],\"in\":["; for (auto& a : r_.in) { auto i = all_.find(a.key); j += (&a == &r_.in[0] ? L"" : L",") + std::wstring(L"{\"key\":") + jsonQuote(a.key) + L",\"name\":" + jsonQuote(a.name) + L",\"program\":" + jsonQuote(a.program) + L",\"since\":" + std::to_wstring(a.since) + L",\"doing\":" + jsonQuote(i == all_.end() ? L"" : i->second.doing) + L"}"; }
-    j += L"],\"kept\":["; std::string t; Json k; bool first = true; if (readFile(s_.data + L"\\agent-edits.json", t) && Json::parse(t, k)) for (auto& [site, v] : k.fields) { j += (first ? L"[" : L",[") + jsonQuote(site) + L"," + std::to_wstring(v.items.size()) + L"]"; first = false; }
+    j += L"],\"skills\":{"; for (auto n : { L"claude", L"codex" }) { auto k = skillOf(s_.root, n); static const wchar_t* const names[] = { L"none", L"current", L"old", L"changed", L"other" }; j += (n[1] == L'l' ? L"\"" : L",\"") + std::wstring(n) + L"\":[\"" + names[(int)k.is] + L"\"," + jsonQuote(k.version) + L"," + yes(k.byItself) + L"]"; } j += L"},\"kept\":["; std::string t; Json k; bool first = true; if (readFile(s_.data + L"\\agent-edits.json", t) && Json::parse(t, k)) for (auto& [site, v] : k.fields) { j += (first ? L"[" : L",[") + jsonQuote(site) + L"," + std::to_wstring(v.items.size()) + L"]"; first = false; }
     j += L"],\"log\":["; if (readFile(s_.root + L"\\agents.log", t)) { auto l = split(toWide(t), L'\n'); int n = 0; for (auto i = l.rbegin(); i != l.rend() && n < 200; ++i) { auto f = split(*i, L'\t'); if (f.size() < 4) continue; j += (n++ ? L",[" : L"[") + f[0] + L"," + jsonQuote(f[1]) + L"," + jsonQuote(f[2]) + L"," + jsonQuote(f[3]) + L"]"; } } return j + L"]}}";
 }
 void Pilot::tell() { std::wstring j; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://agents")) { if (j.empty()) j = json(); t->view->PostWebMessageAsJson(j.c_str()); } }
@@ -117,7 +118,7 @@ void Pilot::asked(Tab*, const std::wstring& what, const std::wstring& id) {
     else if (what == L"site") { auto h = hostWord(id); if (h.empty()) { say(L"That isn't a site address."); return; } if (std::find(r_.sites.begin(), r_.sites.end(), h) == r_.sites.end()) r_.sites.push_back(h); } else if (what == L"forget-site") r_.sites.erase(std::remove(r_.sites.begin(), r_.sites.end(), id), r_.sites.end());
     else if (what == L"pause") { paused_ = !paused_; refreshBars(); tell(); return; } else if (what == L"stop") { end(id, true); return; } else if (what == L"clear") { DeleteFileW((s_.root + L"\\agents.log").c_str()); tell(); return; }
     else if (what == L"unkeep") { std::string t; Json k; auto f = s_.data + L"\\agent-edits.json"; if (readFile(f, t) && Json::parse(t, k)) { k.fields.erase(id); writeFile(f, toUtf8(jsonText(k))); } tell(); return; }
-    else if (what == L"skill") { say(addAgentSkill(id) ? (id == L"codex" ? L"Codex knows how to use Peek now, from its next session." : L"Claude Code knows how to use Peek now, from its next session.") : L"The skill couldn't be written."); return; }
+    else if (what == L"skill" || what == L"skill-off") { if (id != L"claude" && id != L"codex") return; say(what == L"skill" ? putSkill(s_.root, id) : dropSkill(s_.root, id)); tell(); return; }
     else if (what == L"prompt" || what == L"mcp") { wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH); std::wstring text = what == L"prompt" ? agentPrompt() : L"{\n  \"mcpServers\": {\n    \"peek\": {\n      \"command\": " + jsonQuote(exe) + L",\n      \"args\": [\"agent\", \"mcp\"]\n    }\n  }\n}\n";
         if (OpenClipboard(s_.hub)) { EmptyClipboard(); if (HGLOBAL m = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * 2)) { memcpy(GlobalLock(m), text.c_str(), (text.size() + 1) * 2); GlobalUnlock(m); SetClipboardData(CF_UNICODETEXT, m); } CloseClipboard(); say(what == L"prompt" ? L"Copied. Paste it to any agent." : L"Copied. Paste it into that app's settings."); } return; }
     else return; save();

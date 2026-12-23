@@ -1,6 +1,7 @@
 // `peek agent ...`: hands one command to the Peek that is running and prints its answer. `peek agent mcp` does the same for apps that speak MCP.
 #include "app/launch.h"
 #include "app/pilot.h"
+#include "app/skills.h"
 #include "common/log.h"
 #include <algorithm>
 #include <shlobj.h>
@@ -32,7 +33,7 @@ Json call(const std::wstring& root, const std::vector<std::wstring>& given, cons
     auto b = toUtf8(q); DWORD n; bool ok = true; for (size_t at = 0; at < b.size() && ok; at += n) ok = WriteFile(h, b.data() + at, (DWORD)(std::min)(b.size() - at, (size_t)1 << 16), &n, nullptr) && n; std::string a; std::vector<char> buf(1 << 16); while (ok && ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr) && n) a.append(buf.data(), n); CloseHandle(h); if (!Json::parse(a, r) || r.kind != Json::Object) { r = {}; r.kind = Json::Object; return fail(1, L"Peek closed before it answered"); } return r;
 }
 std::string allInput() { std::string s; HANDLE h = GetStdHandle(STD_INPUT_HANDLE); char b[65536]; DWORD n; while (h && h != INVALID_HANDLE_VALUE && ReadFile(h, b, sizeof b, &n, nullptr) && n && s.size() < 64u << 20) s.append(b, n); if (startsWith(toWide(s.substr(0, 3)), L"\uFEFF")) s.erase(0, 3); return s; }
-std::wstring helpText() { auto s = toWide(res(27)); size_t a = s.find(L"# Peek for agents"); return a == std::wstring::npos ? s : s.substr(a); }
+std::wstring helpText() { auto s = skillText(); size_t a = s.find(L"# Peek for agents"); return a == std::wstring::npos ? s : s.substr(a); }
 
 // ---- MCP: one JSON object per line, in and out ----
 int runMcp(const std::wstring& root, const std::wstring& cwd) {
@@ -70,7 +71,3 @@ int runAgentClient(const std::vector<std::wstring>& given, const std::wstring& r
     if (!text.empty()) put(text + (text.back() == L'\n' ? L"" : L"\n")); return code;
 }
 std::wstring agentPrompt() { return L"You can control my browser, Peek, from the command line.\n\n" + helpText(); }
-bool addAgentSkill(const std::wstring& program) {
-    wchar_t t[MAX_PATH]; std::wstring home = GetEnvironmentVariableW(L"PEEK_TEST_DESKTOP", t, MAX_PATH) ? t : L""; if (home.empty()) { PWSTR p = nullptr; if (FAILED(SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &p))) return false; home = p; CoTaskMemFree(p); }
-    auto d = home + (program == L"codex" ? L"\\.agents" : L"\\.claude") + L"\\skills\\peek"; SHCreateDirectoryExW(nullptr, d.c_str(), nullptr); std::string was; if (readFile(d + L"\\SKILL.md", was) && was.find("Peek wrote this file") == std::string::npos) return false; return writeFile(d + L"\\SKILL.md", res(27));   // someone's own skill of that name is left alone
-}

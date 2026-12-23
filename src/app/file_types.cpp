@@ -1,4 +1,5 @@
 #include "app/file_types.h"
+#include "app/version.h"
 #include "common/text.h"
 #include <windows.h>
 #include <shlobj.h>
@@ -19,13 +20,14 @@ void registerFileTypes() {
     auto exe = self(); for (auto& k : kKinds) {
         auto at = kClasses + k.id; set(at, nullptr, k.name); set(at + L"\\DefaultIcon", nullptr, exe + L",-" + std::to_wstring(k.icon)); set(at + L"\\shell\\open\\command", nullptr, command());
         for (auto& e : split(k.types, L' ')) set(kCap + L"\\FileAssociations", e.c_str(), k.id); }
-    set(kCap, L"ApplicationName", L"Peek"); set(kCap, L"ApplicationDescription", L"A small browser for pages and mockups"); set(kCap, L"ApplicationIcon", exe + L",0"); for (auto e : { L"http", L"https" }) set(kCap + L"\\URLAssociations", e, L"PeekHTML");
+    set(kCap, L"PeekVersion", PEEK_VERSION); set(kCap, L"ApplicationName", L"Peek"); set(kCap, L"ApplicationDescription", L"A small browser for pages and mockups"); set(kCap, L"ApplicationIcon", exe + L",0"); for (auto e : { L"http", L"https" }) set(kCap + L"\\URLAssociations", e, L"PeekHTML");
     set(L"Software\\RegisteredApplications", L"Peek", kCap); SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 }
 bool refreshFileTypes() {
     if (lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) != lower(command())) return false;
-    if (get(kClasses + L"PeekBook\\DefaultIcon", nullptr) != self() + L",-38") registerFileTypes(); return true;
+    if (get(kCap, L"PeekVersion") != PEEK_VERSION) registerFileTypes(); return true;   // every new version lists itself again: it may open more kinds of file
 }
+void moveFileTypes(const std::wstring& from) { if (lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) == lower(L"\"" + from + L"\" \"%1\"")) registerFileTypes(); }
 std::vector<std::wstring> oldIconTypes() {
     std::vector<std::wstring> o; for (auto& k : kKinds) if (k.id != kKinds[0].id) for (auto& e : split(k.types, L' ')) {
         auto at = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + e; if (get(at + L"\\UserChoice", L"ProgId") == L"PeekHTML") o.push_back(e); }

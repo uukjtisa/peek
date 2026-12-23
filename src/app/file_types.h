@@ -5,4 +5,5 @@
 
 void registerFileTypes();                    // lists Peek with Windows
 bool refreshFileTypes();                     // brings an older listing of this same program up to date; false when there is none, or it is another copy's
+void moveFileTypes(const std::wstring& from);   // Peek was at `from` and is here now
 std::vector<std::wstring> oldIconTypes();    // types this person gave to Peek before each kind had its own icon. Windows keeps those on the web page icon until they are chosen again

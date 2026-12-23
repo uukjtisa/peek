@@ -80,7 +80,7 @@ void Monitor::measure() {
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
         j += L"],\"t\":" + std::to_wstring(known ? past_.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
         first = true; for (auto& l : loads_) { j += (first ? L"[" : L",[") + q(l.site) + L"," + std::to_wstring(l.ms) + L"]"; first = false; }
-        s_.tellMonitor(j + L"]}}"); return S_OK;
+        last_ = j + L"]}}"; s_.tellMonitor(last_); return S_OK;
     }).Get());
 }
 

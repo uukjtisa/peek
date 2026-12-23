@@ -2,7 +2,7 @@
 name: peek
 description: Drive the user's Peek browser from the command line - open and read pages, click, type, scrape many pages fast, inspect and live-edit HTML, take pictures, and manage tabs, groups, windows, profiles, extensions, the ad shield and settings. Use when the user asks to do something in Peek or in their browser, to scrape or test a page, or to change a page live.
 ---
-<!-- Peek wrote this file. Add it again from peek://agents to refresh it. -->
+<!-- Peek wrote this file, version {version}, and updates it by itself. If you change it, Peek leaves it alone. -->
 # Peek for agents
 
 Everything is `peek agent COMMAND`. In PowerShell add `| Out-Host` to the end, or it won't wait for the answer.
@@ -30,8 +30,9 @@ Name things by number from `map`, by CSS selector, or by their text.
 click "Search"        --double --right --force      hover X
 type "Email" "me@x.y" --enter --add                 key Enter    key Control+A
 choose "Country" "Japan"                            scroll down | up | top | bottom | "Reviews"
-drag X Y              upload "input[type=file]" FILE wait "Results" --gone --timeout 20
+drag X Y [Z ...]      upload "input[type=file]" FILE wait "Results" --gone --timeout 20
 go ADDRESS            back, forward, reload          dialog ok | cancel
+draw "10,20 40,60; 5,5 9,30" [--on X]                the mouse held along a path, one stroke per ;  from X's corner. Also  draw FILE
 js "document.title"   shot [X] --full --all          pdf --out page.pdf
 ```
 `--tab N` works with every page command, and `--timeout SECONDS` with every command. Don't wrap `peek` in `timeout`: Peek may not know you any more. `--frame PART` goes into a frame by part of its address.
@@ -63,13 +64,17 @@ hide ".ad"                        the shield hides it on this site for good
 ## The rest of Peek
 ```
 show, close, duplicate, pin, unpin, mute, unmute, letgo, reload N [N ...]     move N --window 2     reopen
+move N [N ...] --before M | --after M | --to PLACE     along the row; a split moves as one
 group N N NAME      ungroup N      groups [open|close|fold|unfold|rename|delete NAME]
 window new|max|min|restore|front|behind|size|phone|top|home|close
 profile [new|open|close|delete NAME]        --profile NAME on any command works in that profile
 ext [on|off|press|reload|remove NAME]       ext add FOLDER or STORE-ID       ext NAME      ext js NAME CODE
+ext access NAME [every|clicked|SITE ...]    where it may work; more than now asks the user
 shield [SITE] Off|Light|Strong|Aggressive   settings      set NAME VALUE     home ADDRESS NAME
+shield learned|forget N|set [NAME on|off]   permissions [SITE]   permissions forget SITE   stats (memory and processor per tab)
 open ADDRESS --private               a tab with no logins that leaves nothing behind
-split N [--left]    split off|swap    N beside your tab in one window
+split N [--left]     N beside your tab in one window     split     which two, and how wide
+split even|size 30|swap|off           split ask     the user picks the other tab
 bookmarks [WORDS]   bookmark ADDRESS [NAME] [--folder F] [--remove]
 history [WORDS] [--max N]             only when the user opened it to agents
 recent      downloads      clear recent|downloads|signin

@@ -17,7 +17,7 @@ struct Extension {
 // uBlock Origin Lite. Peek installs it by itself and gives it a shield button of its own.
 inline const wchar_t* const kBlocker = L"ddkjiahejlhfcafbddmgiahcphecmpfh";
 inline constexpr const wchar_t* kRedDot = L"boecagggcndmfbnfibehpbapanhmgojg";   // Peek's maker's own downloader, shipped inside the exe
-inline constexpr const wchar_t* kRedDotVersion = L"1.4.3";
+inline constexpr const wchar_t* kRedDotVersion = L"1.4.4";
 // What a Web Store download came to. `folder` is empty when it failed or was already current.
 struct Fetched { std::wstring id, folder; bool update = false; };
 
