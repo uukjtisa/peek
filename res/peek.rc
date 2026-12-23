@@ -62,6 +62,11 @@
 51 RCDATA "view/lib/md.js.gz"
 52 RCDATA "view/lib/math.js.gz"
 53 RCDATA "view/lib/mermaid.js.gz"
+80 RCDATA "fonts/Anton.woff2"
+81 RCDATA "fonts/Instrument.woff2"
+82 RCDATA "fonts/Syne.woff2"
+83 RCDATA "fonts/Bricolage.woff2"
+84 RCDATA "fonts/Archivo.woff2"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

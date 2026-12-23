@@ -147,7 +147,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     DPR = Math.min(2, window.devicePixelRatio || 1); W = box.width; H = box.height;
     for (const c of [bg, fg]) { c.width = W * DPR; c.height = H * DPR; } slimeCv.width = Math.ceil(W * SLIME_SCALE); slimeCv.height = Math.ceil(H * SLIME_SCALE);
     disc.x = s.left - box.left + s.width / 2; disc.y = s.top - box.top + s.height / 2; const avail = Math.max(120, Math.min(s.height, s.width));
-    disc.r = Math.min(50 + Math.min(W, H) * 0.14, avail * 0.42); computeWalls(); buildArt(); initParticles();
+    disc.r = api.big() ? avail * 0.38 : Math.min(50 + Math.min(W, H) * 0.14, avail * 0.42); computeWalls(); buildArt(); initParticles();
   }
   // ----- Palette: k-means on the cover, sorted dark → light -----
   let pal = { dark: [20, 40, 36], mid: [70, 120, 105], light: [200, 235, 225] };
@@ -563,7 +563,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   // ----- one frame, called by the player's own loop. True while something still moves -----
   let lastT = 0, size0 = '';
   function frame(t) {
-    const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t; const s = stage.getBoundingClientRect(), z = [host.clientWidth, host.clientHeight, s.left, s.top, s.width, s.height].map(Math.round).join(); if (z !== size0) { size0 = z; resize(); } if (!W) return true;
+    const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t; const s = stage.getBoundingClientRect(), z = [host.clientWidth, host.clientHeight, s.left, s.top, s.width, s.height, +api.big()].map(Math.round).join(); if (z !== size0) { size0 = z; resize(); } if (!W) return true;
     step(dt); if ((on || !a.paused) && sampleAudio(t)) { analyse(t, dt); computeDrive(dt); } else { kick *= 0.9; bassLevel *= 0.9; for (let i = 0; i < N; i++) drive[i] *= 0.9; }
     ringRot = state.angle * 0.12 * Math.PI / 180; computeWalls(); stepSlime(dt);
     const shake = kick > 0.6 ? (kick - 0.6) * 6 : 0, ox = (Math.random() - 0.5) * shake, oy = (Math.random() - 0.5) * shake; for (const c of [bg, slimeCv, fg]) c.style.transform = shake ? `translate(${ox}px,${oy}px)` : '';

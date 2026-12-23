@@ -220,7 +220,7 @@ globalThis.SIG_MAKER = {
     const desc = [A.description, M.tail].filter(Boolean).join(' ');
     const support = S.url ? `<button type="button" class="sig-row sig-support" data-sig-url="${esc(S.url)}">${icon('heart')}<span class="sig-tx"><span class="sig-tt">Support ${esc(A.name)}</span><span class="sig-body">${esc(S.text)}</span><span class="sig-link">${esc(bare(S.url))}</span></span></button>` : '';
     const siblings = (A.siblings || []).filter((s) => s.name !== A.name).map((s) => row(s.icon || 'download', s.name, esc(s.what), s.url)).join('');
-    const credits = (A.credits || []).concat([{ name: 'Fraunces', what: 'the name on the card', licence: 'OFL-1.1' }])
+    const credits = (A.credits || []).concat([{ name: 'Fraunces', what: 'the name on the card', licence: 'OFL-1.1' }, { name: 'Anton, Archivo, Bricolage, Instrument, Syne', what: 'song titles', licence: 'OFL-1.1' }])
       .map((c) => `<div class="sig-cr"><span class="sig-tx"><b>${esc(c.name)}</b><span>${esc(c.what)}</span></span><span class="sig-lic">${esc(c.licence)}</span></div>`).join('');
 
     root.classList.add('sig-about');

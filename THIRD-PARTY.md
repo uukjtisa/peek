@@ -39,6 +39,9 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.```
 
 **Fraunces**, the typeface on the About page, SIL Open Font License 1.1: see `res/fonts/Fraunces-OFL.txt`.
 
+**Anton, Archivo, Bricolage Grotesque, Instrument Serif and Syne**, the typefaces for song titles, SIL Open Font License 1.1: see the
+`-OFL.txt` file beside each in `res/fonts`. Peek carries them in one weight, with Latin letters only.
+
 **Speed table** (`res/data/speeds.json`), under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
 `scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September
