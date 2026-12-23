@@ -70,3 +70,4 @@ std::wstring logMask(const std::wstring& s) {
     }
     return o;
 }
+int sinceLaunch() { FILETIME a, b, c, d, now; GetProcessTimes(GetCurrentProcess(), &a, &b, &c, &d); GetSystemTimePreciseAsFileTime(&now); auto n = [](FILETIME f) { return (long long)f.dwHighDateTime << 32 | f.dwLowDateTime; }; return (int)((n(now) - n(a)) / 10000); }

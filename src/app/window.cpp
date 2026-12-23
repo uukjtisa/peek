@@ -7,6 +7,7 @@
 #include "ui/flyout.h"
 #include "ui/flyout_tags.h"
 #include "ui/group_card.h"
+#include "ui/face.h"
 #include "ui/snip.h"
 #include "ui/tab_list.h"
 #include "ui/theme.h"
@@ -54,7 +55,12 @@ void Window::fill(const SavedWindow& w) { for (auto& p : w.tabs) { bool home = p
 void Window::start(bool front) {
     if (tabs_.empty()) addTab(L"", L"New tab", false);
     select(cur_, false);
+    // Windows fades a new window in, which only delays it. After this one it fades again.
+    BOOL still = TRUE; DwmSetWindowAttribute(h_, DWMWA_TRANSITIONS_FORCEDISABLED, &still, sizeof still); after(600, [this, h = h_] { BOOL off = FALSE; if (IsWindow(h)) DwmSetWindowAttribute(h, DWMWA_TRANSITIONS_FORCEDISABLED, &off, sizeof off); });
     ShowWindow(h_, front ? SW_SHOWNORMAL : SW_SHOWNOACTIVATE); UpdateWindow(h_); if (front) raise();
+    if (static bool first = true; front && first) { first = false; note("times", L"window after " + std::to_wstring(sinceLaunch()) + L" ms");
+        if (blank()) { std::string b; if (readFile(s_.startFile(), b)) s_.startPicture = loadImage(std::vector<BYTE>(b.begin(), b.end())); if (s_.startPicture) { UINT pw = 0, ph = 0; s_.startPicture->GetSize(&pw, &ph); RECT pr = pageRect(); note("times", L"home picture " + std::to_wstring(pw) + L"x" + std::to_wstring(ph) + L", page " + std::to_wstring(pr.right - pr.left) + L"x" + std::to_wstring(pr.bottom - pr.top)); InvalidateRect(h_, nullptr, FALSE); UpdateWindow(h_); } }
+        after(460, [this, h = h_] { if (IsWindow(h) && s_.waking) InvalidateRect(h, nullptr, FALSE); }); after(12000, [this] { awake(); }); }
 }
 void Window::engineReady() {
     ensureView(current()); SetTimer(h_, kSpare, 1500, nullptr);
@@ -112,7 +118,7 @@ void Window::extensionList() {
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
-        if (what == L"home-ready") { t->home = 2; s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); s_.waking = false; }); s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
     if (startsWith(what, L"acc-")) { if (!startsWith(t->url, L"peek://accounts")) return; if (what == L"acc-page") s_.monitor.asked(t.get(), L"page", id); else if (what == L"acc-join") s_.openUrl(L"https://bitwarden.com/go/start-free/", false); else s_.keeper.asked(t.get(), what.substr(4), id); return; }
@@ -185,7 +191,15 @@ bool Window::covered() const {
 }
 void Window::watchScene(bool again) {
     auto* t = tabs_.empty() ? nullptr : current().get(); if (!t || t->home != 2 || !t->view) { KillTimer(h_, kScene); scene_ = nullptr; return; }
-    int on = covered() ? 0 : 1; if (again || scene_ != t || moving_ != on) { scene_ = t; moving_ = on; t->view->PostWebMessageAsJson(on ? L"{\"front\":true}" : L"{\"front\":false}"); } SetTimer(h_, kScene, 400, nullptr);
+    int on = covered() ? 0 : 1; if (scene_ != t) pictureAt_ = 0; if (again || scene_ != t || moving_ != on) { scene_ = t; moving_ = on; t->view->PostWebMessageAsJson(on ? L"{\"front\":true}" : L"{\"front\":false}"); } SetTimer(h_, kScene, 400, nullptr);
+    if (again || !pictureAt_) pictureAt_ = GetTickCount64() + 2500; if (on && pictureAt_ != ~0ull && GetTickCount64() > pictureAt_) { pictureAt_ = ~0ull; keepPicture(); }
+}
+void Window::keepPicture() {
+    if (s_.main != this || phone_ || s_.guest()) return; auto t = current(); std::weak_ptr<Tab> weak = t;   // only as it looks at rest: nothing typed, nothing open on it
+    t->view->ExecuteScript(L"!document.querySelector('.pop,.menu,dialog[open]')&&document.getElementById('panel').hidden&&!(document.getElementById('q')||{}).value", Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, weak](HRESULT, LPCWSTR r) {
+        auto k = weak.lock(); ComPtr<IStream> s; if (!r || std::wstring(r) != L"true" || !k || k->win != this || k != current() || k->home != 2 || FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &s))) return S_OK;
+        k->view->CapturePreview(COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, s.Get(), Callback<ICoreWebView2CapturePreviewCompletedHandler>([file = s_.startFile(), s, weak](HRESULT hr) {
+            auto k = weak.lock(); STATSTG st{}; if (FAILED(hr) || !k || k->home != 2 || FAILED(s->Stat(&st, STATFLAG_NONAME)) || st.cbSize.QuadPart > 8 << 20) return S_OK; std::string b((size_t)st.cbSize.QuadPart, 0); LARGE_INTEGER z{}; s->Seek(z, STREAM_SEEK_SET, nullptr); ULONG n = 0; s->Read(b.data(), (ULONG)b.size(), &n); if (n == b.size()) writeFile(file, b); return S_OK; }).Get()); return S_OK; }).Get());
 }
 void Window::makeSpare() {
     KillTimer(h_, kSpare); if (float_ || spare_ || tabs_.empty() || !engine_.ready() || s_.quitting || s_.last != this || IsIconic(h_)) return;
@@ -194,11 +208,12 @@ void Window::makeSpare() {
     spare_ = std::make_shared<Tab>(); spare_->win = this; spare_->title = L"New tab"; ensureView(spare_);
 }
 void Window::dropSpare() { if (auto t = std::move(spare_)) { spare_ = nullptr; dropView(t); t->win = nullptr; } }
+void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showView(w->current(), true); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
 void Window::showView(const TabPtr& t, bool on) {
     if (!t->ctl) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
     if (on) { t->leaving = false; t->ctl->put_Bounds(t->waking ? aside(pageRect()) : pageRect()); if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
-    t->ctl->put_IsVisible(on && (!t->url.empty() || t->home == 2));
+    t->ctl->put_IsVisible(on && (s_.waking ? t->home == 2 : !t->url.empty() || t->home == 2));   // the first page stays behind Peek's mark until it has something to show
     if (!on && v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
 }
 void Window::select(int i, bool focus) {
@@ -356,7 +371,7 @@ void Window::wire(const TabPtr& t) {
         if (W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
         k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); W.closeChild(k); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logUrl(u.str()));
         bool was = k->url.empty(); k->loading = true; k->url = u.str(); if (was) W.showView(k, k == W.current()); W.refresh(); return S_OK; }).Get(), nullptr);
-    v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) { if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } return S_OK; }).Get(), nullptr);
+    v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) { if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } if (auto k = weak.lock(); k && k->win && !k->url.empty() && k == k->win->current()) k->win->awake(); return S_OK; }).Get(), nullptr);
     v->add_FrameNavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([shared](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) { auto& store_ = shared->store; CoText u; a->get_Uri(&u); if (store_.sawOrigin(u.str())) store_.saveOrigins(); return S_OK; }).Get(), nullptr);
     // Engine bug, seen in 159.0.4402.72: a site asking to turn a password into a passkey by itself ("conditional" create)
     // stops the whole engine, right after a password. Say no the way the standard
@@ -918,6 +933,12 @@ void Window::paint() {
         if (hot_ == -2) c.box(m - 52, y + 5, 84, 26, t.hover, 4); if (hot_ == -3) c.box(m + 34, y + 5, 30, 26, t.hover, 4);
         c.text(n, m - 52, y + 5, 84, 26, t.dim, { 13, false, Align::Center }); c.icon(0xE7AD, m + 34, y + 5, 30, 26, t.dim); y += 36;
     }
+    // Until the first page is there: the home screen's picture, or Peek's mark. The words only come when it takes long enough to read them.
+    if (s_.waking && !float_) {
+        UINT w = 0, h = 0; RECT r = pageRect(); float k = scaleOf(h_); if (none && s_.startPicture) s_.startPicture->GetSize(&w, &h);
+        if (w && (int)w == r.right - r.left && (int)h == r.bottom - r.top) c.image(s_.startPicture, r.left / k, r.top / k);   // a picture of another size would only jump
+        else { static Picture mark = appPicture((UINT)(56 * k)); float x = (r.left + r.right) / 2 / k, m = (r.top + r.bottom) / 2 / k - 26; if (mark) c.picture(mark, x - 28, m - 28, 56); if (sinceLaunch() > 450) c.text(L"Starting the engine\u2026", x - 150, m + 44, 300, 22, t.dim, { 13, false, Align::Center }); }
+    }
     if (auto t2 = current(); !none && !t2->ghost.empty() && (!t2->ctl || t2->waking)) { if (!t2->shown) t2->shown = loadImage(t2->ghost); RECT r = pageRect(); float k = scaleOf(h_); c.image(t2->shown, r.left / k, r.top / k); }
 }
 
@@ -943,7 +964,7 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
     case WM_NCRBUTTONUP: if (w == HTCAPTION) { HMENU sys = GetSystemMenu(h, FALSE); int c = TrackPopupMenu(sys, TPM_RETURNCMD, p.x, p.y, 0, h, nullptr); if (c) PostMessageW(h, WM_SYSCOMMAND, c, 0); return 0; } break;
     case WM_NCACTIVATE: return DefWindowProcW(h, m, w, -1);
     case WM_GETMINMAXINFO: ((MINMAXINFO*)l)->ptMinTrackSize = { (LONG)((float_ ? 200 : 590) * s), (LONG)((float_ ? 120 : 260) * s) }; return 0;
-    case WM_SIZE: endSuggest(); placeCard(h); if (tabs_.empty()) return 0; if (w == SIZE_MINIMIZED) { showView(current(), false); return 0; } if (current()->ctl) { BOOL vis; current()->ctl->get_IsVisible(&vis); if (!vis) showView(current(), true); } layout(); refresh(); InvalidateRect(h, nullptr, FALSE); later(); return 0;
+    case WM_SIZE: endSuggest(); placeCard(h); if (tabs_.empty()) return 0; if (w == SIZE_MINIMIZED) { showView(current(), false); return 0; } pictureAt_ = 0; if (current()->ctl) { BOOL vis; current()->ctl->get_IsVisible(&vis); if (!vis) showView(current(), true); } layout(); refresh(); InvalidateRect(h, nullptr, FALSE); later(); return 0;
     case WM_MOVE: updateTabList(h_); endSuggest(); placeCard(h); if (!tabs_.empty() && current()->ctl) current()->ctl->NotifyParentWindowPositionChanged(); later(); break;
     case WM_DPICHANGED: { auto* r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); bar_.relayout(); return 0; }
     case WM_SETTINGCHANGE: if (refreshTheme()) { darkFrame(h); InvalidateRect(h, nullptr, FALSE); InvalidateRect(bar_.hwnd(), nullptr, FALSE); } break;

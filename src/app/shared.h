@@ -25,7 +25,7 @@ struct Shared {
     Profiles people; bool guest() const { return me == kGuest; } const Profile* mine() const { return people.find(me); }   // null for a guest
     Picture mark() const; Picture face(); std::wstring pictureFor; void usePicture(const std::wstring& who, const std::wstring& url); void peopleChanged(bool tell); void wearAll();
     std::wstring peopleJson(); void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; void googleChanged(); bool locked = false;   // locked: Windows shows its lock screen
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
     std::vector<Closed> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; bool redDotAsked = false; int downloads = 0;

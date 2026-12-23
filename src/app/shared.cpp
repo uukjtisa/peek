@@ -151,6 +151,8 @@ bool Shared::pageShortcut(const std::wstring& name, const std::wstring& url) {
     if (url.find(L'"') != std::wstring::npos) return false; auto args = people.many() && !guest() ? profileArgs(root, me) + L" " : L"";
     return makeShortcut(desktopFolder(), { name.empty() ? shortAddress(url) : name, args + L"\"" + url + L"\"", icons.shortcutIcon(url), name.substr(0, 80) + L" in Peek" });
 }
+std::wstring Shared::startFile() const { return data + (theme().dark ? L"\\start-dark.jpg" : L"\\start-light.jpg"); }
+void Shared::forgetStart() { for (auto f : { L"\\start-dark.jpg", L"\\start-light.jpg" }) DeleteFileW((data + f).c_str()); }   // it can show recent pages
 void Shared::googleChanged() { tellHome(); tellSettings(); }
 void Shared::updateAsked(const std::wstring& what) {   // from the home screen or the About page
     if (what == L"restart") updater.restart(); else if (what == L"skip") updater.skip(); else if (startsWith(what, L"rest ")) updater.rest(std::clamp(_wtoi(what.c_str() + 5), 1, 720)); else if (what == L"look") updater.look(true);
@@ -158,15 +160,15 @@ void Shared::updateAsked(const std::wstring& what) {   // from the home screen o
 }
 void Shared::homeAsked(Tab* from, const std::wstring& what, const std::wstring& id) {
     Window* w = from->win;
-    if (what == L"save") { wantEngine = -1;
+    if (what == L"save") { wantEngine = -1; w->pictureSoon();
         if (id.size() > 400000) return; writeFile(data + L"\\home.json", toUtf8(id)); DeleteFileW((data + L"\\home-add.txt").c_str()); Json j; if (Json::parse(toUtf8(id), j)) searchWith((int)j[L"S"][L"eng"].number);
         auto now = L"{\"home\":" + homeState(false) + L"}"; for (auto& k : windows) for (int i = 0; i < k->count(); i++) if (auto t = k->tab(i); t.get() != from && t->view && t->home == 2) t->view->PostWebMessageAsJson(now.c_str());
     }
     else if (what == L"hello") google.check(), from->view->PostWebMessageAsJson((L"{\"home\":" + homeState(false) + L"}").c_str());
     else if (what == L"open" || what == L"type") { auto u = toUrl(id); if (u.empty()) return; if (what == L"open" && startsWith(u, L"peek://")) openUrl(u, false); else w->navigate(w->tab(w->indexOf(from)), u); }
     else if (what == L"tab") { auto u = toUrl(id); if (!u.empty()) w->addTab(u, L"", false, w->indexOf(from) + 1); }
-    else if (what == L"customized") customize = false; else if (what == L"clear") { store.recent.clear(); saveAll(); tellHome(); }
-    else if (what == L"unrecent") { auto& all = store.recent; all.erase(std::remove_if(all.begin(), all.end(), [&](auto& p) { return p.url == id; }), all.end()); saveAll(); tellHome(); }
+    else if (what == L"customized") customize = false; else if (what == L"clear") { forgetStart(); w->pictureSoon(); store.recent.clear(); saveAll(); tellHome(); }
+    else if (what == L"unrecent") { forgetStart(); w->pictureSoon(); auto& all = store.recent; all.erase(std::remove_if(all.begin(), all.end(), [&](auto& p) { return p.url == id; }), all.end()); saveAll(); tellHome(); }
     else if (what == L"update") updateAsked(id);
     else if (what == L"group") openGroup(_wtoi(id.c_str()));
     else if (what == L"shortcut") { size_t n = id.find(L'\n'); if (n == std::wstring::npos) return; auto u = toUrl(id.substr(n + 1)); if (!u.empty() && !pageShortcut(id.substr(0, n), u)) w->say(L"The shortcut couldn't be made."); }

@@ -99,6 +99,8 @@ private:
     enum { kReveal = 1, kSlide, kSleep, kSave, kBadge, kEngine, kSpare, kScene };
     const Tab* scene_ = nullptr; int moving_ = -1; bool covered() const;   // the home screen on show, and what it was told
     int words_ = 0; void typing(const std::wstring& text); void showWords(const std::wstring& text, const std::vector<std::wstring>& more);
+    void awake();   // the first page is there
+    ULONGLONG pictureAt_ = 0; void keepPicture(); public: void pictureSoon() { pictureAt_ = 0; } private:   // of the home screen, for the next start
     void searchPart(); void translateBit(const std::wstring& text); void googleMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);
     TabPtr spare_;                                         // a home screen kept ready out of sight: the next new tab, so it opens at once. One for all of Peek
     void makeSpare(); void dropSpare();

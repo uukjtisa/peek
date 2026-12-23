@@ -38,7 +38,7 @@ void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std:
     else if (startsWith(what, L"dl-")) s_.downloadAsked(what.substr(3));
     else if (what == L"default") setDefault(); else if (what == L"customize") { s_.customize = true; addTab(L"", L"New tab", true); restFocus(); }
     else if (what == L"signout") askThen(L"Sign out of every site?", L"Sites will ask you to sign in again. Your saved accounts stay.", L"Sign out", [this] { signOutEverywhere(); say(L"Signed out everywhere."); after(1500, [this] { s_.google.check(); }); });
-    else if (what == L"recent") { store_.recent.clear(); s_.saveAll(); s_.tellHome(); say(L"Recent pages cleared."); }
+    else if (what == L"recent") { store_.recent.clear(); s_.forgetStart(); s_.saveAll(); s_.tellHome(); say(L"Recent pages cleared."); }
     else if (what == L"page") { s_.monitor.asked(t.get(), L"page", id); return; }
     else if (what == L"backup" || what == L"restore") {
         wchar_t f[MAX_PATH] = L"Peek settings.json"; bool out = what == L"backup"; if (!out) f[0] = 0; OPENFILENAMEW o{ sizeof o }; o.hwndOwner = h_; o.lpstrFilter = L"Peek settings (*.json)\0*.json\0"; o.lpstrFile = f; o.nMaxFile = MAX_PATH; o.lpstrDefExt = L"json"; o.Flags = OFN_NOCHANGEDIR | OFN_DONTADDTORECENT | (out ? OFN_OVERWRITEPROMPT | OFN_HIDEREADONLY : OFN_FILEMUSTEXIST);

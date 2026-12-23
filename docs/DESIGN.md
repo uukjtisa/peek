@@ -35,3 +35,4 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - The start window and the lock window are Peek's own (`app/start_window`), drawn with the same `Canvas` and theme. They are the only windows that open before the engine.
 - Google's rows and buttons are not shown at all without a Google login. A choice that is only impossible on this page is faint instead.
 - Marking a part of the page (`ui/snip`): the page freezes under a dim, the box is clear with an accent edge, and its one action sits just below it.
+- Starting: never an empty window. The home screen's last picture, or Peek's mark at 56 px with one dim line under it once it takes longer than about half a second.
