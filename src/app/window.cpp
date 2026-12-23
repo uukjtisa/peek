@@ -120,6 +120,7 @@ void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wst
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
         if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } if (!s_.waking) after(1000, [this] { s_.startPicture.Reset(); }); else after(4000, [this] { s_.startPicture.Reset(); awake(); });   /* normally the page says sooner that its scene is ready to be seen */ s_.monitor.loaded(kHome, 0); if (t != current() && shows(t)) showView(t, true); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        else if (what == L"home-show") { if (t == current()) s_.showUntil = GetTickCount64() + (std::min)(40000, (std::max)(0, _wtoi(id.c_str()))); }   // a replay: nothing heavy meanwhile
         else if (what == L"home-over") { if (t == current()) s_.showUntil = GetTickCount64() + 3500; }   // the calm scene settles first
         else if (what == L"home-set") { after(s_.waking ? 250 : 0, [this] { s_.startPicture.Reset(); awake(); }); }
         else if (what == L"home-drawn") { t->homeAnswer = _wtoi(id.c_str()); if (t->homeAnswer == t->homeAsk) t->homeTries = 0; }
@@ -216,7 +217,7 @@ bool Window::covered() const {
 void Window::watchScene(bool again) {
     auto* t = tabs_.empty() ? nullptr : current().get(); if (!t || t->home != 2 || !t->view) { KillTimer(h_, kScene); scene_ = nullptr; return; }
     int on = covered() ? 0 : 1; if (scene_ != t) pictureAt_ = 0; if (again || scene_ != t || moving_ != on) { scene_ = t; moving_ = on; t->view->PostWebMessageAsJson(on ? L"{\"front\":true}" : L"{\"front\":false}"); } SetTimer(h_, kScene, 400, nullptr);
-    if (again || !pictureAt_) pictureAt_ = GetTickCount64() + 2500; if (on && pictureAt_ != ~0ull && GetTickCount64() > pictureAt_) { pictureAt_ = ~0ull; keepPicture(); }
+    if (again || !pictureAt_) pictureAt_ = GetTickCount64() + 2500; if (on && pictureAt_ != ~0ull && GetTickCount64() > pictureAt_ && GetTickCount64() > s_.showUntil) { pictureAt_ = ~0ull; keepPicture(); }
 }
 void Window::keepPicture() {
     if (s_.main != this || phone_ || s_.guest()) return; auto t = current(); std::weak_ptr<Tab> weak = t;   // only as it looks at rest: nothing typed, nothing open on it
