@@ -18,5 +18,6 @@ private:
     Shared& s_; std::shared_ptr<Tab> tab_; Window* holder_ = nullptr; Window* from_ = nullptr;
     int fromIndex_ = 0, fromGroup_ = 0; int landing(Window* w, POINT p); POINT start_{}, grip_{}; RECT fromRect_{}; float inTab_ = 0;   // where on the tab it was taken, 96-dpi units
     bool moving_ = false, floating_ = false, wasActive_ = false, switching_ = false, alone_ = false;
-    void hold(Window* w); void finish(); void tearOff(POINT p); Window* barUnder(POINT p) const; void follow(POINT p);
+    void hold(Window* w); void finish(); void tearOff(POINT p); Window* barUnder(POINT p, bool page = false) const; Window* over_ = nullptr;   // page: the window whose page is there instead. over_: it lights up where the tab would go
+    void follow(POINT p);
 };

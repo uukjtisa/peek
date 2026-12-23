@@ -15,13 +15,13 @@ void TabDrag::press(Window* w, int i, POINT p, bool was) {
 void TabDrag::finish() { tab_.reset(); holder_ = from_ = nullptr; moving_ = floating_ = false; }
 
 // The Peek bar under the mouse, looking through the window being dragged but not through other programs.
-Window* TabDrag::barUnder(POINT p) const {
+Window* TabDrag::barUnder(POINT p, bool page) const {
     for (HWND h = GetTopWindow(nullptr); h; h = GetWindow(h, GW_HWNDNEXT)) {
         if (h == holder_->hwnd() || !IsWindowVisible(h) || IsIconic(h)) continue;
         RECT r; GetWindowRect(h, &r); if (!PtInRect(&r, p)) continue;
         if (GetWindowLongPtrW(h, GWL_EXSTYLE) & (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE)) continue;
         int cloaked = 0; if (SUCCEEDED(DwmGetWindowAttribute(h, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked) continue;
-        for (auto& w : s_.windows) if (w->hwnd() == h) return w->overBar(p, 0) ? w.get() : nullptr;
+        for (auto& w : s_.windows) if (w->hwnd() == h) return w->overBar(p, 0) != page ? w.get() : nullptr;
         return nullptr;
     }
     return nullptr;
@@ -59,18 +59,21 @@ void TabDrag::move(POINT p) {
     }
     if (floating_) {
         if (Window* w = barUnder(p)) {
+            if (over_) { over_->holdEnd(); over_ = nullptr; }
             Window* old = holder_; int i = landing(w, p); old->release(tab_); w->adopt(tab_, i); hold(w); floating_ = false;
             SetWindowPos(w->hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); if (old == from_) from_ = nullptr; old->closeEmpty();
-        } else { follow(p); return; }
+        } else {
+            Window* w2 = alone_ ? nullptr : barUnder(p, true); if (over_ && over_ != w2) over_->holdEnd(); over_ = w2 && w2->holdOver(tab_, p, false) ? w2 : nullptr; follow(p); return; }
     }
     if (!holder_->overBar(p, kLeave)) { if (holder_->holdOver(tab_, p, false)) return; tearOff(p); return; } holder_->holdOver(tab_, p, false);
     int now = holder_->indexOf(tab_.get()), group = tab_->group, want = landing(holder_, p); if (want != now) holder_->reorder(now, want); else if (group != tab_->group) { int to = tab_->group; tab_->group = group; holder_->regroup(tab_, to); }
     holder_->bar().drag(want, holder_->bar().tabLeft(p, inTab_));
 }
 void TabDrag::drop(POINT p) {
-    if (!tab_) return;
+    if (!tab_) return; Window* onto = moving_ && floating_ && over_ ? over_ : nullptr; over_ = nullptr;
     Window* w = holder_; bool moved = moving_, was = wasActive_, floated = floating_; auto keep = tab_; finish();
     switching_ = true; ReleaseCapture(); switching_ = false; w->bar().drag(-1, 0);
+    if (onto && onto->holdOver(keep, p, true)) { SetForegroundWindow(onto->hwnd()); onto->settle(); return; } if (onto) onto->holdEnd();
     if (moved && !floated && !w->overBar(p, kLeave) && w->holdOver(keep, p, true)) { SetForegroundWindow(w->hwnd()); w->settle(); return; } w->holdEnd();
     if (!moved) { if (was) w->editAddress(); return; }
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi);
@@ -79,7 +82,7 @@ void TabDrag::drop(POINT p) {
 }
 void TabDrag::cancel() {
     if (!tab_) return;
-    auto t = tab_; t->group = fromGroup_; Window* at = holder_; at->holdOver(t, { -32000, -32000 }, false); at->holdEnd(); Window* home = from_; int i = fromIndex_; RECT r = fromRect_; bool alone = alone_, moved = moving_; finish();
+    auto t = tab_; if (over_) { over_->holdEnd(); over_ = nullptr; } t->group = fromGroup_; Window* at = holder_; at->holdOver(t, { -32000, -32000 }, false); at->holdEnd(); Window* home = from_; int i = fromIndex_; RECT r = fromRect_; bool alone = alone_, moved = moving_; finish();
     switching_ = true; ReleaseCapture(); switching_ = false; at->bar().drag(-1, 0);
     if (!moved) return;
     if (home && home != at) { at->release(t); home->adopt(t, i); at->closeEmpty(); SetForegroundWindow(home->hwnd()); home->settle(); return; }
@@ -88,4 +91,4 @@ void TabDrag::cancel() {
     at->settle();
 }
 // Something else took the mouse (a system dialog, Alt+Tab): leave the tab where it is.
-void TabDrag::captureLost(HWND now) { if (switching_ || !tab_ || now == holder_->bar().hwnd()) return; Window* w = holder_; bool moved = moving_; finish(); w->holdEnd(); w->bar().drag(-1, 0); if (moved) w->settle(); }
+void TabDrag::captureLost(HWND now) { if (switching_ || !tab_ || now == holder_->bar().hwnd()) return; Window* w = holder_; bool moved = moving_; finish(); if (over_) { over_->holdEnd(); over_ = nullptr; } w->holdEnd(); w->bar().drag(-1, 0); if (moved) w->settle(); }

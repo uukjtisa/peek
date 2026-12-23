@@ -68,6 +68,7 @@ window new|max|min|restore|front|behind|size|phone|top|home|close
 profile [new|open|close|delete NAME]        --profile NAME on any command works in that profile
 ext [on|off|press|reload|remove NAME]       ext add FOLDER or STORE-ID       ext NAME      ext js NAME CODE
 shield [SITE] Off|Light|Strong|Aggressive   settings      set NAME VALUE     home ADDRESS NAME
+open ADDRESS --private               a tab with no logins that leaves nothing behind
 split N [--left]    split off|swap    N beside your tab in one window
 bookmarks [WORDS]   bookmark ADDRESS [NAME] [--folder F] [--remove]
 history [WORDS] [--max N]             only when the user opened it to agents

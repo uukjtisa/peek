@@ -16,8 +16,11 @@ void Engine::start(const std::wstring& profile, const std::wstring& clickless, s
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, ready](HRESULT h, ICoreWebView2Environment* e) { env_ = e; ready(e ? S_OK : h); return S_OK; }).Get());
     if (FAILED(hr)) ready(hr);
 }
-void Engine::createView(HWND parent, std::function<void(HRESULT, ICoreWebView2Controller*)> done) {
+void Engine::createView(HWND parent, std::function<void(HRESULT, ICoreWebView2Controller*)> done, bool secret) {
     if (!env_) { done(E_FAIL, nullptr); return; }
+    if (secret) {   // never falls back to the normal profile: a private tab that isn't private is worse than none
+        ComPtr<ICoreWebView2Environment10> e; ComPtr<ICoreWebView2ControllerOptions> o; HRESULT hr = env_.As(&e); if (SUCCEEDED(hr)) hr = e->CreateCoreWebView2ControllerOptions(&o); if (SUCCEEDED(hr)) hr = o->put_IsInPrivateModeEnabled(TRUE);
+        if (SUCCEEDED(hr)) hr = e->CreateCoreWebView2ControllerWithOptions(parent, o.Get(), Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([done](HRESULT h, ICoreWebView2Controller* c) { done(h, c); return S_OK; }).Get()); if (FAILED(hr)) done(hr, nullptr); return; }
     HRESULT hr = env_->CreateCoreWebView2Controller(parent, Callback<ICoreWebView2CreateCoreWebView2ControllerCompletedHandler>([done](HRESULT h, ICoreWebView2Controller* c) { done(h, c); return S_OK; }).Get());
     if (FAILED(hr)) done(hr, nullptr);
 }

@@ -29,7 +29,7 @@ void Window::pair(const TabPtr& a, const TabPtr& b, bool bRight) {
 }
 void Window::unpair(const TabPtr& t, bool show) { auto m = t ? t->mate.lock() : nullptr; if (t) t->mate.reset(); if (m && m->mate.lock() == t) m->mate.reset(); if (m && show && !tabs_.empty()) { showNow(); layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); later(); } }
 void Window::splitKey() { auto t = current(); if (mateOf(t)) { unpair(t); return; } if (auto o = lastLooked(t)) pair(t, o, true); else say(L"Open a second tab first."); }
-void Window::openBeside(const TabPtr& t, const std::wstring& url) { if (float_ || t->win != this) { s_.openUrl(url, false); return; } auto n = addTab(url, L"", false, (std::max)(indexOf(t.get()) + 1, pins())); n->cameFrom = t->url; pair(t, n, true); }
+void Window::openBeside(const TabPtr& t, const std::wstring& url) { if (float_ || t->win != this) { s_.openUrl(url, false); return; } int at = (std::max)(indexOf(t.get()) + 1, pins()); auto n = t->secret ? addSecret(url, at, false) : addTab(url, L"", false, at); n->cameFrom = t->url; pair(t, n, true); }
 RECT Window::splitBar() const { auto b = besideNow(); if (!b) return {}; auto l = b->right ? current() : b, r = b->right ? b : current(); RECT x = viewRect(l), y = viewRect(r); return { x.right, x.top, y.left, x.bottom }; }
 void Window::paintSplit(Canvas& c) {
     if (!besideNow()) return; float s = scaleOf(h_); RECT r = viewRect(current()); auto& t = theme(); c.ring(r.left / s - kFrame, r.top / s - kFrame, (r.right - r.left) / s + kFrame * 2, (r.bottom - r.top) / s + kFrame * 2, t.accent, 4, kFrame);
@@ -74,14 +74,15 @@ static void lightHalf(HWND owner, const RECT* r) {
     if (!r) { if (ghost_) { DestroyWindow(ghost_); ghost_ = nullptr; } return; }
     if (!ghost_) { static ATOM once = 0; if (!once) { WNDCLASSW w{}; w.lpszClassName = L"PeekHalf"; w.hInstance = GetModuleHandleW(nullptr); w.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT { if (m == WM_ERASEBKGND) return 1; if (m == WM_NCHITTEST) return HTTRANSPARENT; if (m == WM_PAINT) { Canvas c(h); auto& t = theme(); c.clear(t.accent); c.icon(0xE89F, 0, c.height() / 2 - 40, c.width(), 40, t.onAccent, 28); c.text(L"Open it here, beside this page", 0, c.height() / 2 + 4, c.width(), 26, t.onAccent, { 15, true, Align::Center }); return 0; } return DefWindowProcW(h, m, w, l); }; once = RegisterClassW(&w); }
         ghost_ = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, L"PeekHalf", L"", WS_POPUP, 0, 0, 10, 10, owner, nullptr, GetModuleHandleW(nullptr), nullptr); SetLayeredWindowAttributes(ghost_, 0, 205, LWA_ALPHA); }
-    SetWindowPos(ghost_, HWND_TOP, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(ghost_, HWND_TOPMOST, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOACTIVATE | SWP_SHOWWINDOW);
 }
 bool Window::holdOver(const TabPtr& t, POINT p, bool drop) {
-    int side = 0; if (!float_ && !phone_ && count() > 1 && t && t->win == this) { RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); LONG edge = (r.right - r.left) * 24 / 100; if (PtInRect(&r, p) && r.right - r.left > 300 * scaleOf(h_)) side = p.x < r.left + edge ? 1 : p.x > r.right - edge ? 2 : 0; }
-    auto with = heldWith_.lock(); if (!with || with == t || with->win != this) with = lastLooked(t); if (side && !with) side = 0;
-    if (!side) { lightHalf(h_, nullptr); if (heldSide_) { heldSide_ = 0; if (!drop && t && t->win == this) select(indexOf(t.get()), false); } return false; }
-    if (!heldSide_) { heldWith_ = with; if (current() != with) select(indexOf(with.get()), false); } heldSide_ = side;
-    if (drop) { lightHalf(h_, nullptr); heldSide_ = 0; heldWith_.reset(); pair(with, t, side == 2); return true; }
+    const bool mine = t && t->win == this; int side = 0;   // a tab already torn off, or from another window, can be dropped here too
+    if (!float_ && !phone_ && t && !tabs_.empty() && (!mine || count() > 1)) { RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); LONG edge = (r.right - r.left) * 24 / 100; if (PtInRect(&r, p) && r.right - r.left > 300 * scaleOf(h_)) side = p.x < r.left + edge ? 1 : p.x > r.right - edge ? 2 : 0; }
+    auto with = heldWith_.lock(); if (!with || with == t || with->win != this) with = mine ? lastLooked(t) : current(); if (side && !with) side = 0;
+    if (!side) { lightHalf(h_, nullptr); if (heldSide_) { heldSide_ = 0; if (!drop && mine) select(indexOf(t.get()), false); } return false; }
+    if (!heldSide_) { heldWith_ = with; if (mine && current() != with) select(indexOf(with.get()), false); } heldSide_ = side;
+    if (drop) { lightHalf(h_, nullptr); heldSide_ = 0; heldWith_.reset(); if (!mine) { Window* old = t->win; t->group = 0; if (old) old->release(t); adopt(t, count()); if (old) old->closeEmpty(); } pair(with, t, side == 2); return true; }
     RECT r = pageRect(); int mid = (r.left + r.right) / 2; if (side == 1) r.right = mid; else r.left = mid; MapWindowPoints(h_, nullptr, (POINT*)&r, 2); lightHalf(h_, &r); return true;
 }
 void Window::holdEnd() { lightHalf(h_, nullptr); heldSide_ = 0; heldWith_.reset(); }

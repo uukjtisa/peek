@@ -1,5 +1,6 @@
 #include "net/standards.h"
 #include "shield/rules.h"
+#include "shield/hosts.h"
 #include "pilot/rules.h"
 #include "app/store.h"
 #include "places/places.h"
@@ -46,6 +47,10 @@ static void placeTests() {
     DeleteFileW(f.c_str()); DeleteFileW(g.c_str());
 }
 
+static void hostTests() {
+    HostList h; CHECK(h.add("[{\"action\":{\"type\":\"block\"},\"condition\":{\"requestDomains\":[\"ads.example\",\"t.co.uk\"]}},{\"action\":{\"type\":\"block\"},\"condition\":{\"urlFilter\":\"||bat.bing.com^\"}},{\"action\":{\"type\":\"block\"},\"condition\":{\"urlFilter\":\"||good.example/ad.js\"}},{\"action\":{\"type\":\"allow\"},\"condition\":{\"requestDomains\":[\"fine.example\"]}},{\"action\":{\"type\":\"block\"},\"condition\":{\"requestDomains\":[\"only.example\"],\"initiatorDomains\":[\"a.example\"]}}]") == 3); h.done();
+    CHECK(h.has(L"ads.example") && h.has(L"cdn.ads.example") && h.has(L"bat.bing.com") && h.has(L"x.t.co.uk")); CHECK(!h.has(L"bing.com") && !h.has(L"myads.example") && !h.has(L"example") && !h.has(L"good.example") && !h.has(L"fine.example") && !h.has(L"only.example") && !h.has(L"")); CHECK(h.add("not a list") == 0);
+}
 static void agentTests() {
     // ---- agents: the user's rules, what a click looks like, and how a command is read ----
     { AgentRules r; CHECK(!r.on && r.ask && !r.full && r.send == Lock::Soft); r.on = r.full = r.read = true; r.ask = false; r.send = Lock::Hard; r.remove = Lock::Off; r.mine = 2; r.sites = { L"messenger.com", L"bank.co.uk" }; r.in = { { L"claude.exe:1:2|Claire", L"Claire", L"claude.exe", 5 } }; r.stopped = { L"x" }; auto b = readAgentRules(writeAgentRules(r));
@@ -236,7 +241,7 @@ int main() {
     { Store s; wchar_t d[MAX_PATH]; GetTempPathW(MAX_PATH, d); s.folder = std::wstring(d) + L"peek-tests-windows"; CreateDirectoryW(s.folder.c_str(), nullptr); SavedWindow a, b; a.tabs = { { L"https://a.b/", L"A" } }; b.tabs = { { L"https://c.d/", L"C", false, 3 }, { L"https://e.f/", L"E", true } }; b.main = true; b.w = 900; s.saveSession({ a, b });
       std::vector<Closed> gone(7); for (auto& g : gone) g.window = std::make_shared<SavedWindow>(b); gone.push_back({ { L"https://x.y/", L"one tab" } }); s.saveClosed(gone); Store back; back.load(s.folder); CHECK(back.session.size() == 2 && !back.session[0].main && back.session[1].main && back.session[1].w == 900 && back.session[1].tabs[0].group == 3 && back.session[1].tabs[1].pinned); CHECK(back.closedWindows().size() == 5 && back.closedWindows()[0].tabs.size() == 2);
       for (auto f : { L"\\session.txt", L"\\closed.txt" }) DeleteFileW((s.folder + f).c_str()); RemoveDirectoryW(s.folder.c_str()); }
-    agentTests(); placeTests();
+    agentTests(); placeTests(); hostTests();
     // pinned tabs stay at the left while the window is squeezed and widened again
     { int bad = 0; for (int pinned : { 1, 3, 5 }) for (int on : { 0, pinned, 9, 15 }) for (int grouped = 0; grouped < 2; grouped++) { bar::Shape s; s.active = 170; s.face = true; if (grouped) s.chips = { { pinned + 1, 3, 60, false } }; auto wide = bar::arrange(1300, 16, on, 3, -1, {}, pinned, s); s.start = wide.first; s.shown = wide.last - wide.first + wide.pins;
         for (int step = 0; step < 300; step++) { float w = step < 150 ? 1300 - step * 5.4f : 495 + (step - 150) * 5.4f; auto q = bar::arrange(w, 16, on, 3, -1, {}, pinned, s); s.start = q.first; s.shown = q.last - q.first + q.pins; bool ok = q.fits(on); float x = q.strip.x - .6f; for (int i = 0; i < 16; i++) if (q.fits(i)) { ok = ok && q.tabs[i].x >= x && q.tabs[i].w > 20; x = q.tabs[i].x + q.tabs[i].w; } ok = ok && x <= q.strip.x + q.strip.w + .6f; if (w > (pinned == 5 ? 900 : 800)) for (int i = 0; i < pinned; i++) ok = ok && q.fits(i);

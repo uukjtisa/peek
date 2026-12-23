@@ -19,7 +19,7 @@ public:
     bool ready() const { return env_ != nullptr; }
     void drop() { env_.Reset(); }
     ICoreWebView2Environment* environment() const { return env_.Get(); }
-    void createView(HWND parent, std::function<void(HRESULT, ICoreWebView2Controller*)> done);
+    void createView(HWND parent, std::function<void(HRESULT, ICoreWebView2Controller*)> done, bool secret = false);   // secret: in a profile that only lives in memory
     static void cdp(ICoreWebView2* view, const std::wstring& session, const wchar_t* method, const std::wstring& params, std::function<void(bool, const std::wstring&)> done = {});
 private:
     ComPtr<ICoreWebView2Environment> env_;

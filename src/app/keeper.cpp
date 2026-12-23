@@ -159,7 +159,7 @@ void Keeper::fill(const std::shared_ptr<Tab>& t, const std::wstring& id) {
     t->view->ExecuteScript(js.c_str(), nullptr); wipe(js); save(false);
 }
 void Keeper::typed(const std::shared_ptr<Tab>& t, const std::wstring& user, const std::wstring& pass) {
-    if (pass.empty()) { t->loginUser = user; return; } if (!on(L"nosave")) return; auto name = user.empty() ? t->loginUser : user; auto site = siteOf(t->url); if (site.empty() || std::find(v_.never.begin(), v_.never.end(), site) != v_.never.end()) return;
+    if (pass.empty()) { t->loginUser = user; return; } if (!on(L"nosave") || t->secret) return; auto name = user.empty() ? t->loginUser : user; auto site = siteOf(t->url); if (site.empty() || std::find(v_.never.begin(), v_.never.end(), site) != v_.never.end()) return;
     for (int i : accountsFor(v_, t->url)) if (v_.all[i].pass == pass && (name.empty() || lower(v_.all[i].user) == lower(name))) { v_.all[i].used = time(nullptr); t->loginSent.clear(); return; }   // known already
     t->loginSent = { t->url, name, pass }; t->loginAt = GetTickCount64(); if (t->win) t->win->after(2500, [this, t] { if (!t->loginSent.empty() && !t->loading) offer(t); });
 }

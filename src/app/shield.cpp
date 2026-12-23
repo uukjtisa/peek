@@ -16,6 +16,13 @@
 static std::wstring file(const Shared& s, const wchar_t* n) { return s.data + L"\\" + n; }
 void Shield::begin() { std::string t; readFile(file(s_, L"shield.json"), t); st_ = readShield(t); 
     loading_ = std::async(std::launch::async, [f = file(s_, L"tracker-radar.json")] { Radar r; std::string t; if (readFile(f, t)) readRadar(t, r); return r; }); }   // 1.5 MB, so beside the start and not in its way
+void Shield::readHosts() {
+    int i = s_.ext.find(kBlocker); if (hosts_.size() || hostsLoading_.valid() || i < 0) return;
+    hostsLoading_ = std::async(std::launch::async, [dir = s_.ext.all()[i].folder + L"\\rulesets\\main\\"] { HostList h; std::string t; for (auto n : { L"ublock-filters", L"easylist", L"easyprivacy", L"pgl" }) if (readFile(dir + n + L".json", t)) h.add(t); h.done(); return h; });
+}
+bool Shield::blocks(const TabRef& t, const std::wstring& url) {
+    if (url == t->url || !s_.ext.blocking() || off(t->url) || sameOwner(url, t->url)) return false; if (hostsLoading_.valid()) { hosts_ = hostsLoading_.get(); note("shield", L"private tabs know " + std::to_wstring(hosts_.size()) + L" ad and tracker servers"); } return hosts_.has(lower(hostOf(url)));
+}
 const Radar& Shield::radar() const { if (loading_.valid()) radar_ = loading_.get(); return radar_; }
 void Shield::restore(const std::string& t) { st_ = readShield(t); st_.moved = true; change({}); }
 void Shield::save() { writeFile(file(s_, L"shield.json"), writeShield(st_)); }
@@ -96,7 +103,7 @@ bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected) {
     if (t->caught && t->caught->clicked) { if (away && t->caught->moved.empty()) t->caught->moved = url; return true; }
     auto l = level(t->url); if (l <= Guard::Light || !s_.ext.blocking() || !away) return false; auto site = shieldHost(t->url);
     if (st_.traps && t->twinAt && GetTickCount64() - t->twinAt < 3000) {   // it opened itself in a new tab, and now sends this one away. The address changes daily, so no list has it
-        t->twinAt = GetTickCount64(); t->stopped++; count(L"trap", site); note("shield", L"stopped a click trap on " + logUrl(t->url)); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); std::weak_ptr<Tab> k = t;
+        t->twinAt = GetTickCount64(); t->stopped++; count(L"trap", site); note("shield", L"stopped a click trap on " + Window::logged(*t, t->url)); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); std::weak_ptr<Tab> k = t;
         if (auto n = t->twin.lock(); n && n->win && samePage(n->url, t->url) && t->win) t->win->after(0, [k, w = t->twin] { auto a = k.lock(), n = w.lock(); if (!a || !n || !n->win || n->win != a->win) return; auto* win = a->win; win->closeTab(win->indexOf(n.get())); win->showTab(win->indexOf(a.get())); });   // the copy has no use
         return true; }
     if (isAd(url)) { t->stopped++; count(L"redirect", site); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); return true; }
@@ -147,7 +154,7 @@ void Shield::judge(const TabRef& t) {
     a.done = [this, w, l, c, site, bad, honest](bool yes, std::vector<bool> on) mutable {
         auto t = w.lock(); if (!t) return; stopPicking(t); if (!yes) return; bool hide = !bad || (on.size() && on.back()), save = false;
         if (hide) { s_.ext.message(kBlocker, L"chrome.runtime.sendMessage({what:'addCustomFilters',hostname:" + jsonQuote(site) + L",selectors:[" + jsonQuote(c.selector) + L"]}).then(()=>1)", nullptr); if (t->view) t->view->ExecuteScript((L"for(const e of document.querySelectorAll(" + jsonQuote(c.selector) + L"))e.style.setProperty('display','none','important')").c_str(), nullptr); }
-        if (!l.kind.empty()) { l.everywhere = bad && !honest && on.size() > 1 && on[1]; if (bad && !on[0]) l.ad.clear(); learn(st_, l); save = true; } if (save) change({}); if (t->win) t->win->say(hide && !bad ? L"Hidden on " + site + L". The shield's page can bring it back." : L"Peek will remember that.");
+        if (!l.kind.empty()) { l.everywhere = bad && !honest && on.size() > 1 && on[1]; if (bad && !on[0]) l.ad.clear(); if (!t->secret) { learn(st_, l); save = true; } } if (save) change({}); if (t->win) t->win->say(hide && !bad ? L"Hidden on " + site + L". The shield's page can bring it back." : L"Peek will remember that.");
         if (bad) loaded(t); };
     showShieldAsk(t->win->hwnd(), a); t->caught.reset();
 }

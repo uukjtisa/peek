@@ -16,6 +16,7 @@ struct Tab {
     bool again = false;   // only here to fetch a file once more
     std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
+    bool secret = false;                   // a private tab: its own logins, and nothing of it is written down
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::weak_ptr<Tab> mate; bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
     std::wstring cameFrom;                 // the page that opened it
@@ -85,7 +86,7 @@ public:
     void editAddress();
     void engineReady();
     void dropViews() { dropSpare(); for (auto& t : tabs_) dropView(t); }
-    ICoreWebView2* anyView() const { for (auto& t : tabs_) if (t->view) return t->view.Get(); return nullptr; }
+    ICoreWebView2* anyView() const { for (auto& t : tabs_) if (t->view && !t->secret) return t->view.Get(); return nullptr; }
     void eachUrl(const std::function<void(const std::wstring&)>& f) const { for (auto& t : tabs_) f(t->url); }
     SavedWindow saved() const;
     void tellPages(const std::wstring& json, const Tab* only) const;   // Peek's own pages in this window
@@ -95,7 +96,7 @@ public:
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
     // Split view and the tabs on the left: see split.cpp
     TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
-    bool holdOver(const TabPtr& t, POINT screen, bool drop); void holdEnd(); void setUpright(bool on); bool upright() const;
+    bool holdOver(const TabPtr& t, POINT screen, bool drop); void holdEnd(); void setUpright(bool on); TabPtr addSecret(const std::wstring& url, int at = -1, bool front = true); static std::wstring logged(const Tab& t, const std::wstring& url); void secretGone(); bool upright() const;
     void focusPage(); void closeTab(int i); void marksChanged(); void reopenAt(int i); void starMenu();
     void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC

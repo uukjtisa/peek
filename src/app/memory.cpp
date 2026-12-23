@@ -16,10 +16,10 @@ static const int kDays[] = { 90, 30, 365, 0, -1 };   // what "Keep history for" 
 static const wchar_t* yes(bool b) { return b ? L"true" : L"false"; }
 void Memory::begin() { int d = s_.guest() ? -1 : kDays[std::clamp(s_.store.number[L"histdays"], 0, 4)]; past_.load(s_.guest() ? L"" : s_.data + L"\\history.txt", d, nowIs()); marks_.load(s_.data + L"\\bookmarks.json"); }
 void Memory::flush() { past_.flush(); }
-void Memory::visited(const TabRef& t) { if (t->priv || t->home || (t->win && t->win->floating())) return; bool typed = t->typed; t->typed = false; if (t->kept == t->url && !typed) { past_.retitle(t->url, t->title); return; } t->kept = t->url; past_.add(t->url, t->title, typed, nowIs()); }
-void Memory::named(const TabRef& t) { if (t->priv || t->home) return; if (t->kept != t->url && !t->loading) visited(t); else if (t->kept == t->url) past_.retitle(t->url, t->title); }
+void Memory::visited(const TabRef& t) { if (t->secret || t->home || (t->win && t->win->floating())) return; bool typed = t->typed; t->typed = false; if (t->kept == t->url && !typed) { past_.retitle(t->url, t->title); return; } t->kept = t->url; past_.add(t->url, t->title, typed, nowIs()); }
+void Memory::named(const TabRef& t) { if (t->secret || t->home) return; if (t->kept != t->url && !t->loading) visited(t); else if (t->kept == t->url) past_.retitle(t->url, t->title); }
 Offers Memory::offers(const std::wstring& typed) const {
-    std::vector<OpenTab> tabs; for (auto& w : s_.windows) if (!w->floating()) for (int i = 0; i < w->count(); i++) { auto t = w->tab(i); if (!t->url.empty() && !(w.get() == s_.last && t == w->current())) tabs.push_back({ t->id, t->url, t->title }); } return offersFor(typed, past_, marks_, tabs, nowIs());
+    std::vector<OpenTab> tabs; for (auto& w : s_.windows) if (!w->floating()) for (int i = 0; i < w->count(); i++) { auto t = w->tab(i); if (!t->url.empty() && !t->secret && !(w.get() == s_.last && t == w->current())) tabs.push_back({ t->id, t->url, t->title }); } return offersFor(typed, past_, marks_, tabs, nowIs());
 }
 void Memory::forget(const std::wstring& url) {
     past_.removeUrl(url); past_.flush(); auto& r = s_.store.recent; std::erase_if(r, [&](auto& p) { return plainAddress(p.url) == plainAddress(url); }); s_.saveAll(); s_.tellHome(); tell();
