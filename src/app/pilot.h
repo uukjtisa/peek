@@ -17,7 +17,8 @@ using TabRef = std::shared_ptr<Tab>;
 // The rules file, shared by every open profile. Tied to this Windows user, so it can't be changed by simply writing to it.
 AgentRules loadAgentRules(const std::wstring& root); bool saveAgentRules(const std::wstring& root, const AgentRules& r);
 std::wstring agentPipe(const std::wstring& data);
-struct Caller { std::wstring key, program; };                     // the program behind a `peek agent` process: the first above it that isn't a shell
+struct Caller { std::wstring key, program; bool broken = false; };   // broken: something in between has ended, so the program can't be seen any more
+                        // the program behind a `peek agent` process: the first above it that isn't a shell
 Caller callerOf(DWORD pid);
 
 struct Seen { std::wstring id, url, type, session; int status = 0; };   // a request a watched page made
@@ -35,12 +36,13 @@ public:
     void begin(); void prune(); void changed(); void tick(); const AgentRules& rules() const { return r_; }
     void asked(Tab* page, const std::wstring& what, const std::wstring& id); void tell();       // peek://agents
     void dress(const Window* w, BarModel& m) const; void menu(Window* w); void stop();          // the name in the bar
-    void loaded(const TabRef& t); void gone(const Window* w);                                   // a page is there: changes kept for its site go in
+    void loaded(const TabRef& t); void leaving(int tab) { ready_.erase(tab); } void gone(const Window* w);                                   // a page is there: changes kept for its site go in
+    void input(HRAWINPUT h); bool keepLit(const TabRef& t);
     bool busyWith(const Tab* t) const;                                                          // an agent is using it: it stays awake
 private:
     friend struct AgentJob; Shared& s_; AgentRules r_; std::shared_ptr<std::atomic<bool>> open_; std::map<std::wstring, AgentSession> all_; std::vector<Question> asks_; std::map<std::wstring, std::pair<int, ULONGLONG>> said_;
-    std::map<int, std::shared_ptr<Watch>> watch_; std::map<int, int> worlds_; std::map<int, ULONGLONG> used_; std::set<int> lit_, bound_, ran_, filled_; bool paused_ = false, moved_ = false; DWORD lastInput_ = 0; POINT lastPos_{}; const Window* where_ = nullptr; ULONGLONG whenThere_ = 0; void* shown_ = nullptr;
-    void save(); void listen(); void ask(Question q); void nextQuestion(); void answered(const std::wstring& id, int i); void did(const std::wstring& name, const std::wstring& what, const std::wstring& where); void refreshBars(); void watchHands(); std::wstring json() const; void end(const std::wstring& key, bool byUser); void byHand(const TabRef& t, std::vector<std::wstring> args); void hears(const TabRef& t);
+    std::map<int, std::shared_ptr<Watch>> watch_; std::map<int, int> worlds_; std::map<int, ULONGLONG> used_; std::set<int> lit_, bound_, ran_, filled_, ready_; bool paused_ = false, moved_ = false; DWORD lastInput_ = 0; POINT lastPos_{}; const Window* where_ = nullptr; ULONGLONG whenThere_ = 0; void* shown_ = nullptr;
+    void save(); void listen(); void ask(Question q); void nextQuestion(); void answered(const std::wstring& id, int i); void did(const std::wstring& name, const std::wstring& what, const std::wstring& where); void refreshBars(); void watchHands(); void listenForPresses(bool on); void pressed(POINT p); bool pressesOn_ = false; int whereTab_ = 0; std::wstring json() const; void end(const std::wstring& key, bool byUser); void byHand(const TabRef& t, std::vector<std::wstring> args); void hears(const TabRef& t);
 };
 int runAgentClient(const std::vector<std::wstring>& args, const std::wstring& root, const std::wstring& cwd);   // `peek agent ...`
 bool addAgentSkill(const std::wstring& program); std::wstring agentPrompt();                                   // "claude" or "codex"

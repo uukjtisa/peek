@@ -4,6 +4,7 @@
 #include "common/log.h"
 #include <algorithm>
 #include <shlobj.h>
+#include <thread>
 #include <wincrypt.h>
 
 namespace {
@@ -15,6 +16,7 @@ void put(const std::wstring& s, DWORD where = STD_OUTPUT_HANDLE) {
 std::string bytes(const std::wstring& b64) { DWORD n = 0; if (!CryptStringToBinaryW(b64.c_str(), (DWORD)b64.size(), CRYPT_STRING_BASE64, nullptr, &n, nullptr, nullptr)) return ""; std::string o(n, 0); CryptStringToBinaryW(b64.c_str(), (DWORD)b64.size(), CRYPT_STRING_BASE64, (BYTE*)o.data(), &n, nullptr, nullptr); return o; }
 std::wstring freshFile(const std::wstring& name) { wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); auto d = std::wstring(t) + L"Peek agent"; CreateDirectoryW(d.c_str(), nullptr); size_t dot = name.rfind(L'.'); for (int i = 1;; i++) { auto f = d + L"\\" + name.substr(0, dot) + L"-" + std::to_wstring(i) + name.substr(dot); HANDLE h = CreateFileW(f.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, 0, nullptr); if (h != INVALID_HANDLE_VALUE) { CloseHandle(h); return f; } if (i > 100000) return f; } }
 bool listening(const std::wstring& root, const std::wstring& id) { return WaitNamedPipeW(agentPipe(profileFolder(root, id)).c_str(), 1) || GetLastError() != ERROR_FILE_NOT_FOUND; }
+std::wstring session() { wchar_t b[200]; DWORD n = GetEnvironmentVariableW(L"CLAUDE_CODE_SESSION_ID", b, 200); return n && n < 200 ? std::wstring(b, n) : L""; }
 struct Where { std::wstring data, trouble; };
 Where peekFor(const std::wstring& root, const std::wstring& name) {
     if (!loadAgentRules(root).on) return { L"", L"Agent control is off. Ask the user to turn it on: in Peek, open peek://agents and switch on \u201cAgents can control Peek\u201d.\n" };
@@ -25,7 +27,7 @@ Where peekFor(const std::wstring& root, const std::wstring& name) {
 Json call(const std::wstring& root, const std::vector<std::wstring>& given, const std::wstring& input, const std::wstring& cwd, const std::wstring& as = L"") {
     std::wstring profile, name = as; std::vector<std::wstring> args; for (size_t i = 0; i < given.size(); i++) { if (given[i] == L"--") { args.insert(args.end(), given.begin() + i, given.end()); break; } if (given[i] == L"--profile" && i + 1 < given.size()) profile = given[++i]; else if (startsWith(given[i], L"--profile=")) profile = given[i].substr(10); else if (given[i] == L"--as" && i + 1 < given.size()) name = given[++i]; else args.push_back(given[i]); }
     Json r; r.kind = Json::Object; auto fail = [&](int code, const std::wstring& why) { Json c; c.kind = Json::Number; c.number = code; Json t; t.kind = Json::String; t.text = why; r.fields[L"code"] = c; r.fields[L"out"] = t; return r; }; auto to = peekFor(root, profile); if (!to.trouble.empty()) return fail(loadAgentRules(root).on ? 1 : 4, trim(to.trouble));
-    std::wstring q = L"{\"args\":["; for (auto& a : args) q += (&a == &args[0] ? L"" : L",") + jsonQuote(a); q += L"],\"as\":" + jsonQuote(name) + L",\"cwd\":" + jsonQuote(cwd) + L",\"in\":" + jsonQuote(input) + L"}\n"; auto pipe = agentPipe(to.data); HANDLE h = INVALID_HANDLE_VALUE;
+    std::wstring q = L"{\"args\":["; for (auto& a : args) q += (&a == &args[0] ? L"" : L",") + jsonQuote(a); q += L"],\"as\":" + jsonQuote(name) + L",\"cwd\":" + jsonQuote(cwd) + L",\"in\":" + jsonQuote(input) + L",\"session\":" + jsonQuote(session()) + L"}\n"; auto pipe = agentPipe(to.data); HANDLE h = INVALID_HANDLE_VALUE;
     for (int i = 0; i < 100 && h == INVALID_HANDLE_VALUE; i++) { h = CreateFileW(pipe.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr); if (h == INVALID_HANDLE_VALUE) { if (GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(pipe.c_str(), 1000); else Sleep(100); } } if (h == INVALID_HANDLE_VALUE) return fail(1, L"This Peek doesn't take agents. Ask the user to restart Peek");
     auto b = toUtf8(q); DWORD n; bool ok = true; for (size_t at = 0; at < b.size() && ok; at += n) ok = WriteFile(h, b.data() + at, (DWORD)(std::min)(b.size() - at, (size_t)1 << 16), &n, nullptr) && n; std::string a; std::vector<char> buf(1 << 16); while (ok && ReadFile(h, buf.data(), (DWORD)buf.size(), &n, nullptr) && n) a.append(buf.data(), n); CloseHandle(h); if (!Json::parse(a, r) || r.kind != Json::Object) { r = {}; r.kind = Json::Object; return fail(1, L"Peek closed before it answered"); } return r;
 }
@@ -56,8 +58,11 @@ int runMcp(const std::wstring& root, const std::wstring& cwd) {
 
 int runAgentClient(const std::vector<std::wstring>& given, const std::wstring& root, const std::wstring& cwd) {
     if (given.empty() || given[0] == L"help" || given[0] == L"--help") { put(helpText()); return 0; } if (given[0] == L"mcp") return runMcp(root, cwd);
-    std::vector<std::wstring> args; std::wstring out, input; bool plain = false; for (size_t i = 0; i < given.size(); i++) { if (given[i] == L"--") plain = true; if (!plain && given[i] == L"--out" && i + 1 < given.size()) out = given[++i]; else if (!plain && given[i] == L"-") input = toWide(allInput()); else args.push_back(given[i]); } auto full = [&](const std::wstring& f) { return f.size() > 1 && (f[1] == L':' || startsWith(f, L"\\\\")) ? f : cwd + L"\\" + f; };
-    if (args.size() > 1 && args[0] == L"run") { std::string s; if (!readFile(full(args[1]), s)) { put(L"File not found: " + args[1] + L"\n", STD_ERROR_HANDLE); return 1; } input = toWide(s); args.resize(1); }
+    std::vector<std::wstring> args, always; std::wstring out, input; bool plain = false, piped = false; int limit = 240; for (size_t i = 0; i < given.size(); i++) { if (given[i] == L"--") plain = true; if (!plain && given[i] == L"--out" && i + 1 < given.size()) out = given[++i]; else if (!plain && (given[i] == L"--as" || given[i] == L"--profile") && i + 1 < given.size()) { always.push_back(given[i]); always.push_back(given[++i]); } else if (!plain && given[i] == L"-") { input = toWide(allInput()); piped = true; } else args.push_back(given[i]); } auto full = [&](const std::wstring& f) { return f.size() > 1 && (f[1] == L':' || startsWith(f, L"\\\\")) ? f : cwd + L"\\" + f; };
+    for (size_t i = 0; i + 1 < args.size() && args[i] != L"--"; i++) if (args[i] == L"--timeout") if (int n = _wtoi(args[i + 1].c_str()); n > 0) limit = n + 3;
+    if (args.size() > 1 && args[0] == L"run" && !piped) { std::string s; if (!readFile(full(args[1]), s)) { put(L"File not found: " + args[1] + L"\n", STD_ERROR_HANDLE); return 1; } input = toWide(s); args.erase(args.begin() + 1); }
+    args.insert(args.begin(), always.begin(), always.end());   // wherever they were written
+    std::thread([limit] { Sleep(limit * 1000); put(L"No answer after " + std::to_wstring(limit) + L" s. The command may still be going on in Peek. Look with  see  or  map\n", STD_ERROR_HANDLE); TerminateProcess(GetCurrentProcess(), 1); }).detach();
     auto r = call(root, args, input, cwd); int code = (int)r[L"code"].number; auto text = r[L"out"].text;
     for (auto& f : r[L"files"].items) { auto to = out.empty() ? freshFile(f.items[0].text) : full(out); auto b = bytes(f.items[1].text); if (!writeFile(to, b)) { put(L"Couldn't write " + to + L"\n", STD_ERROR_HANDLE); return 1; } text += (text.empty() ? L"" : L"\n") + std::wstring(L"saved ") + std::to_wstring(b.size() / 1024) + L" KB to " + to; out.clear(); }
     if (!code && !out.empty() && !text.empty()) { auto to = full(out); if (!writeFile(to, toUtf8(text))) { put(L"Couldn't write " + to + L"\n", STD_ERROR_HANDLE); return 1; } put(L"saved " + std::to_wstring(text.size()) + L" characters to " + to + L"\n"); return 0; }

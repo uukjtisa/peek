@@ -309,6 +309,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     auto* s = (Shared*)GetWindowLongPtrW(h, GWLP_USERDATA); if (!s) return DefWindowProcW(h, m, w, l);
     switch (m) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
+    case WM_INPUT: s->pilot.input((HRAWINPUT)l); break;
     case WM_TIMER: if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
     case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }

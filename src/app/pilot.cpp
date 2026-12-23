@@ -27,8 +27,8 @@ Caller callerOf(DWORD pid) {
     std::map<DWORD, std::pair<DWORD, std::wstring>> all; HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e{ sizeof e }; if (s != INVALID_HANDLE_VALUE) { for (BOOL ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e)) all[e.th32ProcessID] = { e.th32ParentProcessID, lower(e.szExeFile) }; CloseHandle(s); }
     static const wchar_t* const shells[] = { L"peek.exe", L"cmd.exe", L"powershell.exe", L"pwsh.exe", L"bash.exe", L"sh.exe", L"env.exe", L"timeout.exe", L"conhost.exe", L"winpty.exe", L"xargs.exe" };
     DWORD at = pid; std::wstring born = madeAt(pid); for (int i = 0; i < 24; i++) { auto k = all.find(at); if (k == all.end()) break; auto n = k->second.second; bool shell = startsWith(n, L"peek"); for (auto x : shells) shell = shell || n == x;
-        if (!shell) return { n + L":" + std::to_wstring(at) + L":" + madeAt(at), n }; DWORD up = k->second.first; if (!up || !all.count(up) || std::stoull(madeAt(up)) > std::stoull(madeAt(at))) return { n + L":" + std::to_wstring(at) + L":" + madeAt(at), n }; at = up; }   // a parent that ended leaves its number to someone younger
-    return { L"unknown", L"an unknown program" };
+        if (!shell) return { n + L":" + std::to_wstring(at) + L":" + madeAt(at), n }; DWORD up = k->second.first; if (!up || !all.count(up) || std::stoull(madeAt(up)) > std::stoull(madeAt(at))) return { n + L":" + std::to_wstring(at) + L":" + madeAt(at), n, true }; at = up; }   // a parent that ended leaves its number to someone younger
+    return { L"unknown", L"an unknown program", true };
 }
 
 // ---- in and out ----
@@ -39,7 +39,7 @@ void Pilot::prune() {   // a session whose program has ended is gone
 }
 void Pilot::save() { saveAgentRules(s_.root, r_); tellEveryPeek(s_.root, L"agents", s_.hub); listen(); refreshBars(); tell(); }
 void Pilot::changed() { r_ = loadAgentRules(s_.root); for (auto i = all_.begin(); i != all_.end();) if (!r_.find(i->first)) i = all_.erase(i); else ++i; listen(); refreshBars(); tell(); }
-void Pilot::refreshBars() { if (all_.empty()) { hideAgentMarks(); for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); lit_.count(t->id) && t != w->current() && t->ctl) w->showView(t, false); lit_.clear(); used_.clear(); } for (auto& w : s_.windows) if (!w->floating()) { w->refresh(); w->bar().relayout(); } }
+void Pilot::refreshBars() { if (all_.empty()) { hideAgentMarks(); used_.clear(); for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); lit_.count(t->id) && t != w->current() && t->ctl) w->showView(t, false); lit_.clear(); used_.clear(); } for (auto& w : s_.windows) if (!w->floating()) { w->refresh(); w->bar().relayout(); } }
 void Pilot::end(const std::wstring& key, bool byUser) {
     auto name = r_.find(key) ? r_.find(key)->name : L""; r_.in.erase(std::remove_if(r_.in.begin(), r_.in.end(), [&](auto& a) { return a.key == key; }), r_.in.end()); all_.erase(key); if (byUser && std::find(r_.stopped.begin(), r_.stopped.end(), key) == r_.stopped.end()) r_.stopped.push_back(key); if (r_.stopped.size() > 50) r_.stopped.erase(r_.stopped.begin());
     if (r_.in.empty() && r_.full) { r_.full = r_.read = false; if (s_.last) s_.last->say(L"Full control is off again."); }   // his words: until he turns it off, or tells the agent to disconnect
@@ -60,28 +60,37 @@ void Pilot::nextQuestion() {
 }
 void Pilot::answered(const std::wstring& id, int i) { shown_ = nullptr; auto k = std::find_if(asks_.begin(), asks_.end(), [&](auto& q) { return q.id == id; }); if (k == asks_.end()) return; auto q = *k; asks_.erase(k); said_[id] = { i < 0 ? (int)q.buttons.size() - 1 : i, GetTickCount64() }; if (q.then) q.then(said_[id].first); nextQuestion(); }
 
-// ---- the user's hands. Clicks an agent makes never touch Windows' own record of input, so whatever shows there is the user ----
+// ---- the user's hands. Only a press inside the web page an agent is using counts: his words, "only when i click in the website itself". Not the bar, another tab, another window or the keyboard.
+// Windows tells the hub about every real press while an agent is at work. The clicks an agent makes go straight to the page and never show up there.
+void Pilot::listenForPresses(bool on) { if (on == pressesOn_) return; RAWINPUTDEVICE d{ 1, 2, (DWORD)(on ? RIDEV_INPUTSINK : RIDEV_REMOVE), on ? s_.hub : nullptr }; if (RegisterRawInputDevices(&d, 1, sizeof d)) pressesOn_ = on; else if (on) logLine(Level::Warn, "agents", L"the mouse can't be watched, error " + std::to_wstring(GetLastError())); }
+void Pilot::input(HRAWINPUT h) { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData(h, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEMOUSE || !(r.data.mouse.usButtonFlags & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN))) return; POINT p; if (GetCursorPos(&p)) pressed(p); }
+void Pilot::pressed(POINT p) {
+    HWND at = WindowFromPoint(p), root = at ? GetAncestor(at, GA_ROOT) : nullptr; for (auto& w : s_.windows) { if (w->hwnd() != root || !w->count() || w->floating()) continue; auto t = w->current(); RECT r = w->pageRect(); MapWindowPoints(root, nullptr, (POINT*)&r, 2); if (at == w->bar().hwnd() || !PtInRect(&r, p) || !busyWith(t.get())) return;
+        bool was = GetTickCount64() - t->touchedAt < 3000; t->touched++; t->touchedAt = GetTickCount64(); if (!was && r_.mine == 0) refreshBars(); return; }
+}
 void Pilot::watchHands() {
 #ifdef PEEK_TESTING
-    if (RemovePropW(s_.hub, L"PeekTouch")) for (auto& w : s_.windows) if (w->count() && busyWith(w->current().get())) { w->current()->touched++; w->current()->touchedAt = GetTickCount64(); refreshBars(); }   // the tests' desktop has no real mouse
+    if (HANDLE v = RemovePropW(s_.hub, L"PeekTouch")) pressed({ (short)LOWORD((DWORD)(DWORD_PTR)v), (short)HIWORD((DWORD)(DWORD_PTR)v) });   // the tests' desktop has no real mouse
 #endif
-    LASTINPUTINFO l{ sizeof l }; GetLastInputInfo(&l); POINT p; GetCursorPos(&p); bool fresh = l.dwTime != lastInput_, still = p.x == lastPos_.x && p.y == lastPos_.y; lastInput_ = l.dwTime; lastPos_ = p; bool button = (GetAsyncKeyState(VK_LBUTTON) & 0x8001) || (GetAsyncKeyState(VK_RBUTTON) & 0x8001); if (!fresh || !(button || still)) return;
-    HWND front = GetForegroundWindow(); for (auto& w : s_.windows) { if (w->hwnd() != front || !w->count() || w->floating()) continue; auto t = w->current(); if (!busyWith(t.get()) || w->bar().editing()) return; RECT r = w->onScreen({ 0, 0, 1, 1 }), page; GetWindowRect(front, &page); page.top = r.top; if (!PtInRect(&page, p) && button) return; if (WindowFromPoint(p) && button && GetAncestor(WindowFromPoint(p), GA_ROOT) != front) return;
-        t->touched++; bool was = GetTickCount64() - t->touchedAt < 3000; t->touchedAt = GetTickCount64(); if (!was && r_.mine == 0) refreshBars(); return; }
+    // Typing after such a click keeps the agent waiting, so it doesn't start again in the middle of a sentence.
+    LASTINPUTINFO l{ sizeof l }; GetLastInputInfo(&l); POINT p; GetCursorPos(&p); bool fresh = l.dwTime != lastInput_, still = p.x == lastPos_.x && p.y == lastPos_.y; lastInput_ = l.dwTime; lastPos_ = p; if (!fresh || !still) return;
+    HWND front = GetForegroundWindow(); for (auto& w : s_.windows) if (w->hwnd() == front && w->count()) if (auto t = w->current(); GetTickCount64() - t->touchedAt < 3000 && !w->bar().editing()) t->touchedAt = GetTickCount64();
 }
 bool Pilot::busyWith(const Tab* t) const { auto k = used_.find(t->id); return k != used_.end() && GetTickCount64() - k->second < 20000; }
 void Pilot::tick() {
-    if (all_.empty()) { KillTimer(s_.hub, kPilotTimer); hideAgentMarks(); return; } watchHands(); static int beat = 0; auto now = GetTickCount64(); bool idle = used_.empty(); if (!idle && ++beat % 8) return; if (idle || beat % 160 == 0) prune(); if (all_.empty()) return; if (idle) SetTimer(s_.hub, kPilotTimer, 5000, nullptr);   // nothing to watch: hardly ever, until the next command
+    if (all_.empty()) { KillTimer(s_.hub, kPilotTimer); listenForPresses(false); hideAgentMarks(); return; } watchHands(); settleAgentMarks(); static int beat = 0; auto now = GetTickCount64(); bool idle = used_.empty(); if (!idle && ++beat % 8) return; if (idle || beat % 160 == 0) prune(); if (all_.empty()) return; listenForPresses(!idle); if (idle) SetTimer(s_.hub, kPilotTimer, 5000, nullptr);   // nothing to watch: hardly ever, until the next command
     // Tabs lit for an agent off the side of their window go dark again once it is done with them.
     for (auto i = used_.begin(); i != used_.end();) { if (now - i->second < 20000) { ++i; continue; } if (lit_.erase(i->first)) for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); t->id == i->first && t != w->current() && t->ctl) w->showView(t, false); i = used_.erase(i); }
-    std::wstring look; for (auto& w : s_.windows) { BarModel m; dress(w.get(), m); look += m.agent + std::to_wstring(m.agentState) + L"|"; bool here = w.get() == where_ && now - whenThere_ < 8000 && !IsIconic(w->hwnd()); if (here) markAgentEdge(w->hwnd(), m.agentState); else hideAgentMarks(w->hwnd()); } static std::wstring was; if (look != was) { was = look; refreshBars(); }
+    std::wstring look; for (auto& w : s_.windows) { BarModel m; dress(w.get(), m); look += m.agent + std::to_wstring(m.agentState) + L"|"; bool here = w.get() == where_ && now - whenThere_ < 8000 && !IsIconic(w->hwnd()) && w->count() && w->current()->id == whereTab_; if (here) markAgentEdge(w->hwnd(), m.agentState); else hideAgentMarks(w->hwnd()); } static std::wstring was; if (look != was) { was = look; refreshBars(); }
 }
+// The user went to another tab, or minimised the window: the page goes on beside the window, or clicks there would do nothing.
+bool Pilot::keepLit(const TabRef& t) { if (!t->ctl || !busyWith(t.get())) return false; RECT r = t->win->pageRect(); if (r.right - r.left < 200 || r.bottom - r.top < 200) r = { 0, 0, 1200, 800 }; t->ctl->put_Bounds(Window::aside(r)); t->ctl->put_IsVisible(TRUE); lit_.insert(t->id); hideAgentMarks(t->win->hwnd()); return true; }
 void Pilot::gone(const Window* w) { if (where_ == w) where_ = nullptr; hideAgentMarks(w->hwnd()); }
 
 // ---- the bar ----
 void Pilot::dress(const Window* w, BarModel& m) const {
     if (w->floating() || (r_.in.empty() && !r_.full)) return; if (r_.in.empty()) { m.agent = L"Full control is on"; m.agentState = 3; return; } auto now = GetTickCount64(); const AgentSession* on = nullptr; for (auto& [k, a] : all_) if (!on || a.active > on->active) on = &a; std::wstring name = on ? on->name : r_.in.front().name; bool busy = on && now - on->active < 8000; bool touched = w->count() && now - w->current()->touchedAt < 3000 && r_.mine == 0;
-    m.agent = paused_ ? name + L", paused" : touched ? name + L", waiting for you" : busy && where_ == w ? name + L" is working" : busy && where_ ? name + L", in another window" : r_.in.size() > 1 ? std::to_wstring(r_.in.size()) + L" agents" : name + L" is connected"; m.agentState = r_.full ? 3 : paused_ || touched ? 2 : 1;
+    m.agent = paused_ ? name + L", paused" : touched ? name + L", waiting for you" : busy && where_ == w && w->count() && w->current()->id != whereTab_ ? name + L", in another tab" : busy && where_ == w ? name + L" is working" : busy && where_ ? name + L", in another window" : r_.in.size() > 1 ? std::to_wstring(r_.in.size()) + L" agents" : name + L" is connected"; m.agentState = r_.full ? 3 : paused_ || touched ? 2 : 1;
 }
 void Pilot::menu(Window* w) {
     if (menuJustClosed(kAgentMenu)) return; std::vector<Row> r; for (auto& a : r_.in) { Row k; k.id = -1; auto i = all_.find(a.key); k.text = a.name + L", " + a.program; k.right = i == all_.end() ? L"" : std::to_wstring(i->second.actions) + L" actions"; r.push_back(k); }
@@ -116,7 +125,7 @@ void Pilot::asked(Tab*, const std::wstring& what, const std::wstring& id) {
 
 // ---- changes kept for a site ----
 void Pilot::loaded(const TabRef& t) {
-    worlds_.erase(t->id); ran_.erase(t->id); filled_.erase(t->id); if (!startsWith(t->url, L"http")) return; std::string s; Json k; if (!readFile(s_.data + L"\\agent-edits.json", s) || !Json::parse(s, k)) return; auto h = hostWord(t->url); if (h.empty()) h = originOf(t->url); auto i = k.fields.find(h); if (i == k.fields.end()) return;
+    worlds_.erase(t->id); ran_.erase(t->id); filled_.erase(t->id); ready_.insert(t->id); if (!startsWith(t->url, L"http")) return; std::string s; Json k; if (!readFile(s_.data + L"\\agent-edits.json", s) || !Json::parse(s, k)) return; auto h = hostWord(t->url); if (h.empty()) h = originOf(t->url); auto i = k.fields.find(h); if (i == k.fields.end()) return;
     std::string js; if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(26), RT_RCDATA)) js.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f)); auto run = toWide(js) + L"\n;" + jsonText(i->second) + L".forEach(o=>{try{PK.apply(o)}catch{}});1"; ComPtr<ICoreWebView2> v = t->view;
     Engine::cdp(v.Get(), L"", L"Page.getFrameTree", L"{}", [v, run](bool ok, const std::wstring& r) { Json f; if (!ok || !Json::parse(toUtf8(r), f)) return; Engine::cdp(v.Get(), L"", L"Page.createIsolatedWorld", L"{\"worldName\":\"peek\",\"frameId\":" + jsonQuote(f[L"frameTree"][L"frame"][L"id"].text) + L"}", [v, run](bool ok2, const std::wstring& r2) { Json c; if (ok2 && Json::parse(toUtf8(r2), c)) Engine::cdp(v.Get(), L"", L"Runtime.evaluate", L"{\"contextId\":" + std::to_wstring((int)c[L"executionContextId"].number) + L",\"expression\":" + jsonQuote(run) + L"}"); }); });
 }

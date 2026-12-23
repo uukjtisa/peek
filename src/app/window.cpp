@@ -211,7 +211,7 @@ void Window::makeSpare() {
 void Window::dropSpare() { if (auto t = std::move(spare_)) { spare_ = nullptr; dropView(t); t->win = nullptr; } }
 void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showView(w->current(), true); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
 void Window::showView(const TabPtr& t, bool on) {
-    if (!t->ctl) return;
+    if (!t->ctl || (!on && s_.pilot.keepLit(t))) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
     if (on) { t->leaving = false; t->ctl->put_Bounds(t->waking ? aside(pageRect()) : pageRect()); if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
     t->ctl->put_IsVisible(on && (s_.waking ? t->home == 2 : !t->url.empty() || t->home == 2));   // the first page stays behind Peek's mark until it has something to show
@@ -373,7 +373,7 @@ void Window::wire(const TabPtr& t) {
         k->home = 0; W.s_.viewer.starts(k, u.str());
         if (W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
         k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); W.closeChild(k); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logUrl(u.str()));
-        bool was = k->url.empty(); k->loading = true; k->url = u.str(); if (was) W.showView(k, k == W.current()); W.refresh(); return S_OK; }).Get(), nullptr);
+        W.s_.pilot.leaving(k->id); bool was = k->url.empty(); k->loading = true; k->url = u.str(); if (was) W.showView(k, k == W.current()); W.refresh(); return S_OK; }).Get(), nullptr);
     v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs*) { if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } if (auto k = weak.lock(); k && k->win && !k->url.empty() && k == k->win->current()) k->win->awake(); return S_OK; }).Get(), nullptr);
     v->add_FrameNavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([shared](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) { auto& store_ = shared->store; CoText u; a->get_Uri(&u); if (store_.sawOrigin(u.str())) store_.saveOrigins(); return S_OK; }).Get(), nullptr);
     // Engine bug, seen in 159.0.4402.72: a site asking to turn a password into a passkey by itself ("conditional" create)

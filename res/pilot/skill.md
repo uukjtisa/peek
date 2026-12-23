@@ -12,7 +12,7 @@ Agent control must be on: the user turns it on in Peek under Agents. You can't d
 ```
 peek agent hello "YOUR NAME"     give your own name; the user may have to allow you
 peek agent see                   windows, tabs with numbers, groups, profiles
-peek agent open example.com      a new tab in your own window, behind the user's. --here: in the user's window
+peek agent open example.com      a new tab in your own window, behind the user's. --here: in the user's window, without taking them off their page
 peek agent map                   what is on the page, with a number for each thing you can use
 peek agent bye                   when the user says you are done, or to disconnect
 ```
@@ -24,6 +24,7 @@ peek agent bye                   when the user says you are done, or to disconne
 - Private tabs and sites are closed until the user says yes. Don't look for a way around it.
 
 ## Use a page
+Something secret on the page: `js "document.querySelector('X').value" --out FILE` moves it without printing it.
 Name things by number from `map`, by CSS selector, or by their text.
 ```
 click "Search"        --double --right --force      hover X
@@ -33,12 +34,13 @@ drag X Y              upload "input[type=file]" FILE wait "Results" --gone --tim
 go ADDRESS            back, forward, reload          dialog ok | cancel
 js "document.title"   shot [X] --full --all          pdf --out page.pdf
 ```
-`--tab N` works with every page command. `--frame PART` goes into a frame by part of its address.
+`--tab N` works with every page command, and `--timeout SECONDS` with every command. Don't wrap `peek` in `timeout`: Peek may not know you any more. `--frame PART` goes into a frame by part of its address.
 Long text and pictures are saved to a file and you get its path; `--out FILE` picks where.
 
 ## Read and collect
 ```
 read --links                               the page as clean text
+read ".mail"      map ".results"           only one part of it
 grab ".item" title,price,link              fields: title, link, image, price, date, or name=SELECTOR@ATTRIBUTE
 grab ".item" title,link --next ".next a" --pages 20       follow a next button
 grab ".item" title --scroll 10             pages that load more as you scroll

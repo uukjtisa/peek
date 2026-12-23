@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-struct AgentIn { std::wstring key, name, program; long long since = 0; };   // an agent that was let in. key: the program it runs in and its name
+struct AgentIn { std::wstring key, name, program; long long since = 0; std::wstring session; };   // an agent that was let in. key: the program it runs in and its name. session: the ID its program gives everything it starts, if it has one
 enum class Lock { Soft, Hard, Off };   // Soft: the agent is told and follows the user's rule. Hard: Peek holds it until the user answers
 struct AgentRules {
     bool on = false, ask = true, cursor = true;                            // ask: a new session needs the user's yes

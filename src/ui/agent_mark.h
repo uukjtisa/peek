@@ -6,3 +6,4 @@ void moveAgentCursor(HWND window, POINT screen, const std::wstring& name, bool p
 void markAgentEdge(HWND window, int state);   // 1 working, 2 waiting, 3 full control
 void hideAgentMarks(HWND window = nullptr);   // null: all of them
 void shieldFromUser(HWND window, RECT screen);   // takes the user's clicks on that part, while the rule says so; an empty rectangle ends it
+void settleAgentMarks();   // after windows changed places
