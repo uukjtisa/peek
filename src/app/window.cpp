@@ -220,7 +220,7 @@ void Window::makeSpare() {
     spare_ = std::make_shared<Tab>(); spare_->win = this; spare_->title = L"New tab"; ensureView(spare_);
 }
 void Window::dropSpare() { if (auto t = std::move(spare_)) { spare_ = nullptr; dropView(t); t->win = nullptr; } }
-void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showView(w->current(), true); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
+void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showNow(); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
 void Window::showView(const TabPtr& t, bool on) {
     if (!t->ctl || (!on && s_.pilot.keepLit(t))) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);

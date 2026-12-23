@@ -32,7 +32,7 @@ void Window::splitKey() { auto t = current(); if (mateOf(t)) { unpair(t); return
 void Window::openBeside(const TabPtr& t, const std::wstring& url) { if (float_ || t->win != this) { s_.openUrl(url, false); return; } int at = (std::max)(indexOf(t.get()) + 1, pins()); auto n = t->secret ? addSecret(url, at, false) : addTab(url, L"", false, at); n->cameFrom = t->url; pair(t, n, true); }
 RECT Window::splitBar() const { auto b = besideNow(); if (!b) return {}; auto l = b->right ? current() : b, r = b->right ? b : current(); RECT x = viewRect(l), y = viewRect(r); return { x.right, x.top, y.left, x.bottom }; }
 void Window::paintSplit(Canvas& c) {
-    if (!besideNow()) return; float s = scaleOf(h_); RECT r = viewRect(current()); auto& t = theme(); c.ring(r.left / s - kFrame, r.top / s - kFrame, (r.right - r.left) / s + kFrame * 2, (r.bottom - r.top) / s + kFrame * 2, t.accent, 4, kFrame);
+    if (!besideNow() || s_.waking) return; float s = scaleOf(h_); RECT r = viewRect(current()); auto& t = theme(); c.ring(r.left / s - kFrame, r.top / s - kFrame, (r.right - r.left) / s + kFrame * 2, (r.bottom - r.top) / s + kFrame * 2, t.accent, 4, kFrame);
     RECT b = splitBar(); c.box((b.left + b.right) / 2 / s - 1.5f, (b.top + b.bottom) / 2 / s - 18, 3, 36, splitHeld_ ? t.accent : t.dim, 1.5f);
 }
 bool Window::splitMouse(UINT m, POINT p) {
