@@ -47,7 +47,7 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 
 ## What it does
 
-Peek started as a quick way to look at an HTML page without starting a big browser. It is under 6 MB, because it
+Peek started as a quick way to look at an HTML page without starting a big browser. It is under 8 MB, because it
 draws only its own window and uses WebView2, the Chromium engine that Windows 11 already has.
 
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
