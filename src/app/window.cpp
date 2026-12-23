@@ -151,9 +151,10 @@ void Window::tellPages(const std::wstring& json, const Tab* only) const { for (a
 // ---- moving tabs ----
 void Window::release(const TabPtr& t) {
     int i = indexOf(t.get()); if (i < 0) return;
-    unpair(t, false); if (t->ctl) t->ctl->put_IsVisible(FALSE);
+    const bool half = besideNow() == t; unpair(t, false); if (t->ctl) t->ctl->put_IsVisible(FALSE);
     tabs_.erase(tabs_.begin() + i); t->win = nullptr; if (tabs_.empty()) { cur_ = 0; return; }
     if (i < cur_) { cur_--; refresh(); } else if (i == cur_) { cur_ = (std::min)(i, count() - 1); select(cur_, false); } else refresh();
+    if (half) { showNow(); layout(); InvalidateRect(h_, nullptr, FALSE); }   // it was the other half of what is on screen: the page that stays gets the whole window
 }
 void Window::adopt(const TabPtr& t, int at) {
     if (!tabs_.empty()) showView(current(), false);
