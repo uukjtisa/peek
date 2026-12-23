@@ -22,5 +22,5 @@ private:
     Shared& s_; std::wstring from_;
     void asked(const TabRef& t, const Json& m); void reply(const TabRef& t, const std::wstring& json); void save(const TabRef& t, const Json& m, bool as);
     std::wstring draftFile(const std::wstring& path) const; std::wstring prefs() const; void pref(const std::wstring& k, const std::wstring& v);
-    std::wstring config(const ViewDoc& d) const;
+    std::wstring config(const ViewDoc& d, const struct Look& k) const;
 };

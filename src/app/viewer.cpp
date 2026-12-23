@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <commdlg.h>
 #include <ctime>
+#include <functional>
+#include <thread>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -49,8 +51,8 @@ void Viewer::edit(const TabRef& t) { if (t->doc) { tell(t, L"edit"); return; } i
 
 void Viewer::starts(const TabRef& t, const std::wstring& url) {
     t->next.reset(); auto from = std::move(from_); from_.clear(); if (!startsWith(lower(url), L"file:")) return; auto kind = viewKind(url); auto q = url.find(L'?'); bool code = q != std::wstring::npos && startsWith(url.substr(q), L"?peek-edit"); if (kind.empty() || (kind == L"web" && !code)) return;
-    auto p = pathOf(url); if (p.empty()) return; DWORD a = GetFileAttributesW(p.c_str()); if (a == INVALID_FILE_ATTRIBUTES || a & FILE_ATTRIBUTE_DIRECTORY) return;
-    unsigned long long size = 0; stamp(p, &size); if (code || kind == L"text" || kind == L"markdown") { if (size > 64u << 20) return; if (code && kind != L"markdown" && kind != L"web") kind = L"text"; }   // bigger: the engine shows it plain
+    auto p = pathOf(url); if (p.empty()) return; if (code && kind != L"markdown" && kind != L"web") kind = L"text";   // the drive isn't asked here: a phone or a server that sleeps would hold the whole window
+      // bigger: the engine shows it plain
     auto d = std::make_shared<ViewDoc>(); d->url = url; d->path = p; d->kind = kind; d->key = toWide(hex(randomBytes(16))); d->from = from; t->next = d;
 }
 void Viewer::arrived(const TabRef& t) {
@@ -58,29 +60,54 @@ void Viewer::arrived(const TabRef& t) {
     if (t->doc && t->doc->dirty && t->win) t->win->say(L"Your unsaved edits are kept. Open the file again to get them back.");
     t->doc = std::move(t->next); t->next.reset();
 }
-std::wstring Viewer::config(const ViewDoc& d) const {
-    unsigned long long size = 0; auto at = stamp(d.path, &size); auto me = nameOf(d.path), dir = folderOf(d.path), base = lower(stem(me)); std::vector<std::wstring> near_, beside;
-    WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + (dir.back() == L'\\' ? L"*" : L"\\*")).c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); bool list = d.kind == L"picture" || d.kind == L"video" || d.kind == L"sound" || d.kind == L"comic";
-    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(addressOf(L"C:\\" + n)) == d.kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext == L".srt" || ext == L".vtt" || ext == L".lrc") && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
+// What the drive knows about the file and its folder. Never on the window's own thread.
+struct Look { bool ok = false; std::wstring at; unsigned long long size = 0; std::vector<std::wstring> near_, beside; };
+static Look look(const std::wstring& path, const std::wstring& kind) {
+    Look k; DWORD a = GetFileAttributesW(path.c_str()); if (a == INVALID_FILE_ATTRIBUTES || a & FILE_ATTRIBUTE_DIRECTORY) return k; k.at = stamp(path, &k.size); if ((kind == L"text" || kind == L"markdown" || kind == L"web") && k.size > 64u << 20) return k;   // bigger: the engine shows it plain
+    k.ok = true; auto me = nameOf(path), dir = folderOf(path), base = lower(stem(me)); auto &near_ = k.near_, &beside = k.beside;
+    WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + (dir.back() == L'\\' ? L"*" : L"\\*")).c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); bool list = kind == L"picture" || kind == L"video" || kind == L"sound" || kind == L"comic";
+    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(addressOf(L"C:\\" + n)) == kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext == L".srt" || ext == L".vtt" || ext == L".lrc") && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
     std::sort(near_.begin(), near_.end(), [](auto& a, auto& b) { return StrCmpLogicalW(a.c_str(), b.c_str()) < 0; });
-    if (near_.size() > 2000) { auto k = std::find(near_.begin(), near_.end(), me) - near_.begin(); auto from = (std::max)((ptrdiff_t)0, k - 1000); near_ = { near_.begin() + from, near_.begin() + (std::min)((ptrdiff_t)near_.size(), from + 2000) }; }
+    if (near_.size() > 2000) { auto own = std::find(near_.begin(), near_.end(), me) - near_.begin(); auto from = (std::max)((ptrdiff_t)0, own - 1000); near_ = { near_.begin() + from, near_.begin() + (std::min)((ptrdiff_t)near_.size(), from + 2000) }; }
+    return k;
+}
+std::wstring Viewer::config(const ViewDoc& d, const Look& k) const {
+    auto &near_ = k.near_, &beside = k.beside; auto &at = k.at; auto size = k.size; auto me = nameOf(d.path), dir = folderOf(d.path);
     auto array = [](const std::vector<std::wstring>& v) { std::wstring o = L"["; for (auto& x : v) o += (o.size() > 1 ? L"," : L"") + jsonQuote(x); return o + L"]"; };
     std::string draft; Json j; bool has = readFile(draftFile(d.path), draft) && Json::parse(draft, j) && j[L"text"].kind == Json::String; auto q = d.url.find(L'?');
     return L"{\"key\":\"" + d.key + L"\",\"name\":" + jsonQuote(me) + L",\"dir\":" + jsonQuote(dir) + L",\"base\":" + jsonQuote(urlOf(dir)) + L",\"kind\":\"" + d.kind + L"\",\"size\":" + std::to_wstring(size) + L",\"stamp\":\"" + at + L"\",\"time\":" + std::to_wstring(seconds(at)) + L",\"edit\":" + (q != std::wstring::npos && startsWith(d.url.substr(q), L"?peek-edit") ? L"true" : L"false")
         + L",\"from\":" + jsonQuote(d.from) + L",\"near\":" + array(near_) + L",\"beside\":" + array(beside) + L",\"draft\":" + (has ? L"{\"text\":" + jsonQuote(j[L"text"].text) + L",\"stamp\":" + jsonQuote(j[L"stamp"].text) + L",\"at\":" + std::to_wstring((long long)j[L"at"].number) + L"}" : std::wstring(L"null")) + L",\"prefs\":" + prefs() + L"}";
+}
+// Some MP4s say their sound is HE-AAC while it is plain AAC. Windows' own players don't mind; the engine believes it, and voices come out low and buzzing.
+// With his yes, the four bytes at that place get the right label, if they really are the wrong one: HE-AAC (5) whose second rate is no higher than its first, over plain AAC (2). Nothing else in the file changes.
+static bool relabel(const std::wstring& path, long long at) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr); if (f == INVALID_HANDLE_VALUE) return false;
+    unsigned char b[4]{}; DWORD r = 0; OVERLAPPED o{}; o.Offset = (DWORD)at; o.OffsetHigh = (DWORD)(at >> 32); bool ok = at > 0 && ReadFile(f, b, 4, &r, &o) && r == 4;
+    unsigned v = (unsigned)b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3], rate = v >> 23 & 15, ch = v >> 19 & 15; ok = ok && v >> 27 == 5 && rate <= 12 && (v >> 15 & 15) == rate && (v >> 10 & 31) == 2;
+    if (ok) { unsigned w = 2u << 11 | rate << 7 | ch << 3; unsigned char n[4] = { (unsigned char)(w >> 8), (unsigned char)w, 0, 0 }; OVERLAPPED x{}; x.Offset = o.Offset; x.OffsetHigh = o.OffsetHigh; ok = WriteFile(f, n, 4, &r, &x) && r == 4; } CloseHandle(f); return ok;
 }
 bool Viewer::serve(const TabRef& t, ICoreWebView2* view, ICoreWebView2WebResourceRequestedEventArgs* a, const std::wstring& url) {
     if (!t || (!t->doc && !t->next)) return false; std::string body; std::wstring head;
     if (startsWith(url, L"https://lib" + kEnd + L"/")) {   // the big parts, packed. Any viewer may read them; there is nothing of his in them
         static const std::map<std::wstring, int> parts = { { L"code.js", 50 }, { L"md.js", 51 }, { L"math.js", 52 }, { L"mermaid.js", 53 } }; auto k = parts.find(url.substr(kEnd.size() + 12)); if (k == parts.end()) return false; body = piece(k->second); head = L"Content-Type: application/octet-stream\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: max-age=3600"; }
     else {
-        if (!t->next) return false; auto& d = *t->next; if (d.served || url.substr(0, url.find(L'#')) != d.url.substr(0, d.url.find(L'#'))) return false; d.served = true;   // once a visit: a frame inside the page gets the plain file
-        ComPtr<ICoreWebView2_3> v; if (FAILED(view->QueryInterface(IID_PPV_ARGS(&v)))) return false; auto dir = folderOf(d.path);
-        v->SetVirtualHostNameToFolderMapping((L"v" + d.key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
-        if (d.kind == L"web") v->SetVirtualHostNameToFolderMapping((L"p" + d.key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);   // the preview shows the page's own files, but its scripts can't read them
-        auto j = toUtf8(config(d)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c;
-        body = piece(40); static const std::map<std::wstring, int> code = { { L"text", 43 }, { L"markdown", 43 }, { L"web", 43 }, { L"picture", 44 }, { L"video", 45 }, { L"sound", 46 }, { L"book", 47 }, { L"comic", 47 } }; auto own = code.find(d.kind);
-        put(body, "/*css*/", piece(41)); put(body, "/*core*/", piece(42)); if (own != code.end()) put(body, "/*own*/", piece(own->second)); put(body, "/*view*/null", safe); head = L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store"; note("viewer", d.kind + L" for tab " + std::to_wstring(t->id)); }
+        if (!t->next) return false; auto d = t->next; if (d->served || url.substr(0, url.find(L'#')) != d->url.substr(0, d->url.find(L'#'))) return false; d->served = true;   // once a visit: a frame inside the page gets the plain file
+        struct Held { ComPtr<ICoreWebView2WebResourceRequestedEventArgs> a; ComPtr<ICoreWebView2> view; ComPtr<ICoreWebView2Deferral> wait; }; auto held = std::make_shared<Held>(); held->a = a; held->view = view; if (FAILED(a->GetDeferral(&held->wait))) return false;
+        std::weak_ptr<Tab> weak = t; auto done = [this, held, weak, d](const Look* k) {   // null: the drive hasn't answered
+            if (!held->wait) return; auto wait = std::move(held->wait); held->wait.Reset(); auto t = weak.lock(); std::string body;
+            if (!k) { body = "<!doctype html><meta charset=utf-8><title>Not answering</title><style>body{background:#111214;color:#eee;font:15px/1.5 'Segoe UI';display:grid;place-content:center;height:95vh;text-align:center}button{font:inherit;padding:9px 20px;border:0;border-radius:99px;background:#60cdff;color:#000}p{opacity:.7;max-width:420px}</style><h2>The drive isn't answering</h2><p>This file is on a phone, a server or another drive that didn't reply. Wake it up or check the connection, then try again.</p><div><button onclick=location.reload()>Try again</button></div>"; if (t && t->next == d) t->next.reset(); note("viewer", L"the drive didn't answer"); }
+            else if (!k->ok || !t || (t->next != d && t->doc != d)) { if (t && t->next == d) t->next.reset(); wait->Complete(); return; }   // gone, a folder or very big: the engine deals with it
+            else {
+                ComPtr<ICoreWebView2_3> v; if (FAILED(held->view.As(&v))) { wait->Complete(); return; } auto dir = folderOf(d->path);
+                v->SetVirtualHostNameToFolderMapping((L"v" + d->key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+                if (d->kind == L"web") v->SetVirtualHostNameToFolderMapping((L"p" + d->key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);   // the preview shows the page's own files, but its scripts can't read them
+                auto j = toUtf8(config(*d, *k)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c;
+                body = piece(40); static const std::map<std::wstring, int> code = { { L"text", 43 }, { L"markdown", 43 }, { L"web", 43 }, { L"picture", 44 }, { L"video", 45 }, { L"sound", 46 }, { L"book", 47 }, { L"comic", 47 } }; auto own = code.find(d->kind);
+                put(body, "/*css*/", piece(41)); put(body, "/*core*/", piece(42)); if (own != code.end()) put(body, "/*own*/", (d->kind == L"sound" ? piece(48) + "\n" : "") + piece(own->second)); put(body, "/*view*/null", safe); note("viewer", d->kind + L" for tab " + std::to_wstring(t->id)); }
+            ComPtr<IStream> m; m.Attach(SHCreateMemStream((const BYTE*)body.data(), (UINT)body.size())); ComPtr<ICoreWebView2WebResourceResponse> out;
+            if (s_.engine.environment() && SUCCEEDED(s_.engine.environment()->CreateWebResourceResponse(m.Get(), 200, L"OK", L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store", &out))) held->a->put_Response(out.Get()); wait->Complete(); };
+        std::thread([done, path = d->path, kind = d->kind, hub = s_.hub] { auto k = std::make_shared<Look>(look(path, kind)); auto* go = new std::function<void()>([done, k] { done(k.get()); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
+        if (t->win) t->win->after(7000, [done] { done(nullptr); }); return true; }
     ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)body.data(), (UINT)body.size())); ComPtr<ICoreWebView2WebResourceResponse> out; if (!s_.engine.environment() || FAILED(s_.engine.environment()->CreateWebResourceResponse(s.Get(), 200, L"OK", head.c_str(), &out))) return false; a->put_Response(out.Get()); return true;
 }
 
@@ -119,7 +146,8 @@ void Viewer::fileAct(Window* w, const std::wstring& what, const std::wstring& pa
 void Viewer::asked(const TabRef& t, const Json& m) {
     auto& d = *t->doc; auto& what = m[L"act"].text;
     if (what == L"save" || what == L"save-as") save(t, m, what == L"save-as");
-    else if (what == L"stamp") reply(t, L"{\"view\":\"stamp\",\"stamp\":\"" + stamp(d.path) + L"\"}");
+    else if (what == L"mend") { bool ok = d.kind == L"video" && relabel(d.path, (long long)m[L"at"].number); note("viewer", ok ? L"corrected the sound's label in a video" : L"couldn't correct the sound's label"); reply(t, L"{\"view\":\"mended\",\"ok\":" + std::wstring(ok ? L"true" : L"false") + L"}"); }
+    else if (what == L"stamp") std::thread([this, path = d.path, doc = t->doc, weak = std::weak_ptr<Tab>(t), hub = s_.hub] { auto at = stamp(path); auto* go = new std::function<void()>([this, at, doc, weak] { if (auto k = weak.lock(); k && k->doc == doc) reply(k, L"{\"view\":\"stamp\",\"stamp\":\"" + at + L"\"}"); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
     else if (what == L"copy" || what == L"copy-picture") { auto& x = m[L"text"].text; bool ok = what == L"copy" ? putClip(t->win->hwnd(), CF_UNICODETEXT, x.c_str(), (x.size() + 1) * 2, true) : copyPicture(t->win->hwnd(), bytes(m[L"data"].text)); reply(t, L"{\"view\":\"copied\",\"ok\":" + std::wstring(ok ? L"true" : L"false") + L"}"); }
     else if (what == L"paste") { std::wstring x; if (OpenClipboard(t->win->hwnd())) { if (HANDLE g = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const wchar_t*)GlobalLock(g)) { x = p; GlobalUnlock(g); } CloseClipboard(); } reply(t, L"{\"view\":\"pasted\",\"text\":" + jsonQuote(x) + L"}"); }
     else if (what == L"dirty") d.dirty = m[L"on"].flag;
