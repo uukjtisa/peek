@@ -34,7 +34,7 @@ Part Bar::hit(POINT pt, int* index) const {
     if (y < 0 || y >= bar::kHeight) return Part::None;
     if (l_.strip.has(x)) {
         for (int i = 0; i < (int)l_.chips.size(); i++) if (l_.chips[i].has(x)) { *index = i; return Part::Group; }
-        for (int i = l_.first; i < l_.last && i < (int)l_.tabs.size(); i++) if (l_.tabs[i].has(x)) {
+        for (int i = 0; i < l_.last && i < (int)l_.tabs.size(); i++) if (l_.fits(i) && l_.tabs[i].has(x)) {
             *index = i; auto& t = l_.tabs[i]; if (i < (int)m_.tabs.size() && m_.tabs[i].sound && soundButton(i) && !(i == m_.active && edit_) && x >= t.x + soundLeft(i) && x < t.x + soundLeft(i) + 21) return Part::Sound;
             return closable(i) && x >= t.x + closeLeft(i) - 1 && x < t.x + t.w - 2 ? Part::CloseTab : Part::Tab;
         }
@@ -51,7 +51,7 @@ POINT Bar::below(Part p, int i, bool rightEdge) const {
 void Bar::relayout(bool keep) {
     RECT r; GetClientRect(hwnd_, &r); if (l_.tabs.size() == m_.tabs.size() && dragged_ < 0) remember(); if (!l_.tabs.empty()) near_ = l_.first;
     if (carries) l_ = bar::floating(r.right / scaleOf(hwnd_)); else l_ = bar::arrange(r.right / scaleOf(hwnd_), (int)m_.tabs.size(), m_.active, (int)m_.extensions.size(), keep ? -1 : near_, held_, (int)std::count_if(m_.tabs.begin(), m_.tabs.end(), [](auto& t) { return t.pinned; }), shape());
-    if (!carries && !edit_) shownNow_ = l_.last - l_.first;
+    if (!carries && !edit_) shownNow_ = l_.last - l_.first + l_.pins;
     placeEdit(); InvalidateRect(hwnd_, nullptr, FALSE);
 }
 float Bar::chipWidth(const BarGroup& g) const {
@@ -66,12 +66,12 @@ bar::Shape Bar::shape() const {
 }
 std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
 std::vector<bar::Chip> Bar::chipsNow() const { auto c = shape().chips; for (size_t i = 0; i < c.size() && i < l_.chips.size(); i++) if (l_.chips[i].w > 0) c[i].w = l_.chips[i].w; return c; }   // as wide as they are drawn
-bar::Drop Bar::dropFor(POINT p, float in, int dragged, int was) const { return bar::dropTab(rowWidths(), chipsNow(), dragged, tabLeft(p, in) - l_.strip.x + l_.scroll, was); }
-int Bar::groupSlot(int g, float edge) const { return bar::dropGroup(rowWidths(), chipsNow(), g, edge - l_.strip.x + l_.scroll); }
+bar::Drop Bar::dropFor(POINT p, float in, int dragged, int was) const { return bar::dropTab(rowWidths(), chipsNow(), dragged, l_.inRow(tabLeft(p, in)), was); }
+int Bar::groupSlot(int g, float edge) const { return bar::dropGroup(rowWidths(), chipsNow(), g, l_.inRow(edge)); }
 // Where everything that can move belongs. A tab that doesn't fit is a sliver at the end it left by.
 std::vector<Bar::Spot> Bar::spots() const {
-    std::vector<Spot> o; float end = l_.strip.x + l_.strip.w; for (int i = 0; i < (int)l_.tabs.size() && i < (int)m_.tabs.size(); i++) { auto& t = l_.tabs[i]; o.push_back(l_.fits(i) ? Spot{ m_.tabs[i].id, t.x, t.w } : Spot{ m_.tabs[i].id, i < l_.first ? l_.strip.x : end, 0 }); }
-    for (int g = 0; g < (int)l_.chips.size() && g < (int)m_.groups.size(); g++) { auto& c = l_.chips[g]; o.push_back({ (const void*)(INT_PTR)m_.groups[g].id, c.w > 0 ? c.x : m_.groups[g].first < l_.first ? l_.strip.x : end, c.w }); }
+    std::vector<Spot> o; float end = l_.strip.x + l_.strip.w; for (int i = 0; i < (int)l_.tabs.size() && i < (int)m_.tabs.size(); i++) { auto& t = l_.tabs[i]; o.push_back(l_.fits(i) ? Spot{ m_.tabs[i].id, t.x, t.w } : Spot{ m_.tabs[i].id, i < l_.first ? l_.strip.x + l_.pinsW : end, 0 }); }
+    for (int g = 0; g < (int)l_.chips.size() && g < (int)m_.groups.size(); g++) { auto& c = l_.chips[g]; o.push_back({ (const void*)(INT_PTR)m_.groups[g].id, c.w > 0 ? c.x : m_.groups[g].first < l_.first ? l_.strip.x + l_.pinsW : end, c.w }); }
     if (l_.all.w > 0) o.push_back({ &l_.all, l_.all.x, l_.all.w }); o.push_back({ &l_.add, l_.add.x, l_.add.w }); return o;
 }
 Bar::Spot Bar::drawn(const void* id, float x, float w) const { for (auto& s : shown_) if (s.id == id) return s; return { id, x, w }; }
@@ -268,10 +268,10 @@ LRESULT Bar::on(UINT m, WPARAM w, LPARAM l) {
     case WM_MBUTTONUP: if (hit(p, &i) == Part::Tab || hit(p, &i) == Part::CloseTab) if (closeTab) { hold(); closeTab(i); } return 0;
     case WM_RBUTTONUP: if (hit(p, &i) == Part::Group && groupMenu) { int id = m_.groups[i].id; ClientToScreen(h, &p); groupMenu(id, p); return 0; } if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
     case WM_MOUSEWHEEL: if (hidden()) { near_ = std::clamp(l_.first + (GET_WHEEL_DELTA_WPARAM(w) < 0 ? 1 : -1), 0, (int)m_.tabs.size() - 1); int to = near_; remember(); l_.first = to; relayout(false); } return 0;
-    case WM_TIMER: if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_TIMER: if (w == 5) { KillTimer(h, 5); shownNow_ = 0; relayout(); return 0; } if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
     case WM_CTLCOLOREDIT: SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;
     case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && edit_ && (HWND)l == edit_ && !quiet_ && typing) typing(typed()); return 0;
-    case WM_SIZE: relayout(); return 0;
+    case WM_SIZE: relayout(); SetTimer(h, 5, 250, nullptr); return 0;   // while a window is being resized tabs come back a little late, so they don't flicker. Once it rests, all that fit do
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: paint(); return 0;
     }

@@ -5,6 +5,7 @@
 namespace bar {
 constexpr float kHeight = 36, kButton = 32, kButtonH = 28, kCaption = 44, kGap = 3, kAll = 48, kLine = 33;
 constexpr float kActive = 380, kActiveMin = 150, kTab = 136, kTabMin = 34, kDragMin = 40, kPinned = 36, kActiveShare = 200;   // the open tab gives way down to this so the others keep a close button
+constexpr float kActivePins = 112;   // and to this when pinned tabs would have to go otherwise
 constexpr float kCloseMin = 58, kCloseHover = 40;   // a close button always shows, or only under the mouse. It never takes more than half a tab
 constexpr float kSoundMin = 82;   // a tab that plays never gets thinner: its icon, a mute button and a close button
 // A narrow window: Forward and the pin go into the menu, and the open tab gets their room.
@@ -16,9 +17,11 @@ struct Layout {
     Span back, forward, reload, strip, all, add, drag, pin, more, minimise, maximise, close;
     std::vector<Span> chips;              // the coloured names in front of tab groups
     std::vector<Span> tabs, extensions;   // tab spans are already scrolled; clip them to `strip`
-    int first = 0, last = 0;              // the tabs that show, whole ones only: [first, last). The rest are in the list
+    int first = 0, last = 0;              // the tabs that show, whole ones only: [first, last), and `pins`. The rest are in the list
+    int pins = 0; float pinsW = 0;        // so many pinned tabs stay at the left while the others move past them, and the room they take
     float scroll = 0;                     // where the strip starts in the full row
-    bool fits(int i) const { return i >= first && i < last; }
+    bool fits(int i) const { return (i >= 0 && i < pins) || (i >= first && i < last); }
+    float inRow(float x) const { x -= strip.x; return x < pinsW ? x : x + scroll; }   // from a place on the bar to one in the full row
 };
 struct Held { float active = 0, tab = 0; };   // widths to keep while the mouse is closing tabs; 0 = none
 // A tab group: its first tab, how many, how wide its name is. Folded, only the name shows.
