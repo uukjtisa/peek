@@ -72,4 +72,4 @@ struct Shared {
     static LRESULT CALLBACK hubProc(HWND, UINT, WPARAM, LPARAM);
 };
 enum HubMessage { kStoreDone = WM_APP + 1, kEngineGone, kWindowGone, kPageNews, kUpdateNews, kKeeperNews, kLater };
-constexpr UINT_PTR kPilotTimer = 3;
+constexpr UINT_PTR kPilotTimer = 3, kPulse = 4, kPulseSoon = 5;   // for Monitoring's graphs

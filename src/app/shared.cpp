@@ -70,7 +70,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     for (auto& u : urls) front = openUrl(u, false);
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
-    front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
+    front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kPulse, 10000, nullptr); SetTimer(hub, kPulseSoon, 3000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
     // Each kind of file has its own icon since 0.10.9. Windows leaves types chosen before that on the web page icon, so say so once.
     if (refreshFileTypes() && me == kMain && store.number[L"iconsaid"] != 1) if (auto old = oldIconTypes(); !old.empty()) { store.number[L"iconsaid"] = 1; store.saveNumbers(); std::wstring list; for (auto& e : old) list += (list.empty() ? L"" : L", ") + e; last->after(5000, [this, list] {
         if (last) card(last->hwnd(), L"Files have their own icons now", L"Windows asks you to choose Peek once more for " + list + L". Until then they show the web page icon.", { L"Open Settings", L"Later" }, [this](int i) { closeCard(); if (i == 0) ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); }, true); }); }
@@ -316,7 +316,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
     case WM_INPUT: s->pilot.input((HRAWINPUT)l); break;
-    case WM_TIMER: if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
+    case WM_TIMER: if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kPulse || w == kPulseSoon) { if (w == kPulseSoon) KillTimer(h, w); s->monitor.pulse(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
     case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }
     case kLater: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }

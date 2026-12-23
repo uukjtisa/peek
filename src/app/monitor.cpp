@@ -30,6 +30,20 @@ void Monitor::loaded(const std::wstring& url, int ms) {
     if (startsWith(url, L"peek://") || url == L"about:blank") return; auto h = hostOf(url); loads_.push_back({ h.empty() ? L"A file" : h, ms }); if (loads_.size() > 50) loads_.erase(loads_.begin());
 }
 
+static long long clockMs() { return (long long)((now() - 116444736000000000ull) / 10000); }
+void Monitor::beat(double mb, double cpu) { auto t = clockMs(); past_.push_back({ t, mb, cpu }); size_t old = 0; while (old < past_.size() && (past_[old].at < t - 615000 || past_[old].at > t)) old++; past_.erase(past_.begin(), past_.begin() + old); }
+std::wstring Monitor::beats() const { std::wstring j = L"{\"beat\":["; for (auto& b : past_) j += (&b == &past_[0] ? L"[" : L",[") + std::to_wstring(b.at) + L"," + num(b.mb) + L"," + num(b.cpu, 2) + L"]"; return j + L"]}"; }
+void Monitor::pulse() {
+    if (!past_.empty() && clockMs() - past_.back().at < 5000) { beatWhen_ = 0; return; }   // the page is open and asks far more often
+    ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return;
+    SYSTEM_INFO si; GetSystemInfo(&si); auto t = now(); double span = beatWhen_ ? (double)(t - beatWhen_) * si.dwNumberOfProcessors : 0, mb = 0, cpu = 0; std::map<DWORD, ULONGLONG> spent;
+    auto read = [&](DWORD pid, HANDLE h) {
+        PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) mb += m.PrivateWorkingSetSize / 1048576.0; else { PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e)) mb += (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0; }
+        FILETIME a, b, k, w; if (GetProcessTimes(h, &a, &b, &k, &w)) { auto c = ticks(k) + ticks(w); spent[pid] = c; if (auto was = beatSpent_.find(pid); span > 0 && was != beatSpent_.end() && c >= was->second) cpu += (double)(c - was->second) * 100 / span; } };
+    read(GetCurrentProcessId(), GetCurrentProcess());
+    for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; if (FAILED(all->GetValueAtIndex(i, &p)) || FAILED(p->get_ProcessId(&pid))) continue; if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid)) { read((DWORD)pid, h); CloseHandle(h); } }
+    bool known = beatWhen_ != 0; beatSpent_ = std::move(spent); beatWhen_ = t; if (known) beat(mb, cpu); else if (s_.hub) SetTimer(s_.hub, kPulseSoon, 1500, nullptr);   // the processor needs two readings
+}
 void Monitor::measure() {
     ComPtr<ICoreWebView2Environment13> env; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env)))) return;
     env->GetProcessExtendedInfos(Callback<ICoreWebView2GetProcessExtendedInfosCompletedHandler>([this](HRESULT hr, ICoreWebView2ProcessExtendedInfoCollection* all) {
@@ -56,6 +70,7 @@ void Monitor::measure() {
             }
             if (of.empty()) plus(ext, u); else for (auto* k : of) plus(tabs[k], u, 1.0 / of.size());   // no page: an extension at work, or a spare kept ready
         }
+        double sumMb = ext.mb + eng.mb + me.mb, sumCpu = ext.cpu + eng.cpu + me.cpu; for (auto& [k, u] : tabs) { sumMb += u.mb; sumCpu += u.cpu; } const bool known = when_ != 0; if (known) beat(sumMb, sumCpu);
         spent_ = std::move(spent); when_ = t;
         auto q = [](const std::wstring& v) { return jsonQuote(v); }; std::wstring j = L"{\"stats\":{\"tabs\":["; bool first = true; ULONGLONG tick = GetTickCount64();
         for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) {
@@ -63,7 +78,7 @@ void Monitor::measure() {
             const wchar_t* state = front ? L"open" : loud ? L"playing" : !k->ctl ? L"let go" : k->suspended ? L"frozen" : L"awake"; auto u = tabs[k.get()];
             j += (first ? L"{\"id\":" : L",{\"id\":") + std::to_wstring(k->id) + L",\"n\":" + q(k->title.empty() ? k->url.empty() ? L"New tab" : shortAddress(k->url) : k->title) + L",\"u\":" + q(k->url) + L",\"s\":\"" + state + L"\",\"m\":" + num(u.mb) + L",\"c\":" + num(u.cpu, 2) + L",\"k\":\"" + (k->pinned ? L"pinned" : !k->url.empty() && isLocalSite(k->url) ? L"local" : L"") + L"\",\"a\":" + std::to_wstring(front ? 0 : (tick - k->seen) / 1000) + L"}"; first = false; }
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
-        j += L"],\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
+        j += L"],\"t\":" + std::to_wstring(known ? past_.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
         first = true; for (auto& l : loads_) { j += (first ? L"[" : L",[") + q(l.site) + L"," + std::to_wstring(l.ms) + L"]"; first = false; }
         s_.tellMonitor(j + L"]}}"); return S_OK;
     }).Get());
@@ -113,7 +128,7 @@ void Monitor::network(const std::wstring& what, const std::wstring& id) {
 }
 
 void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
-    if (what == L"stats") return measure();
+    if (what == L"stats") return measure(); if (what == L"beat") { s_.tellMonitor(beats()); return; }
     if (what == L"disk") return disk();
     if (startsWith(what, L"net-")) return network(what.substr(4), id);
     if (what == L"cache") return clearCache();
