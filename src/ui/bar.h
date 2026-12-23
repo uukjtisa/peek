@@ -5,7 +5,7 @@
 #include <functional>
 
 enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Star, Sound, AllTabs, Add, Extension, Agent, AgentStop, Pin, Lead, Face, More, Minimise, Maximise, Close };
-struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false, canStar = false, starred = false, beside = false, secret = false; Picture icon; };
+struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false, canStar = false, starred = false, beside = false, secret = false; int join = 0;   /* a split: 1 its left half, 2 its right */ Picture icon; };
 struct BarGroup { int id = 0, color = 0, first = 0, count = 0; std::wstring name; bool folded = false; };   // `first` and `count`: its tabs, side by side
 struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; };   // a glyph replaces the picture
 struct BarModel {
@@ -68,6 +68,7 @@ private:
     int heldGroup_ = 0; float inGroup_ = 0; POINT groupAt_{}; bool groupMoves_ = false; std::vector<float> rowWidths() const; std::vector<bar::Chip> chipsNow() const;
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it
     bool closable(int i) const { return carries ? false : i == m_.active || (l_.tabs[i].w >= bar::kCloseHover && !(i < (int)m_.tabs.size() && m_.tabs[i].pinned)); }
+    bool joined(int i) const { if (i < 0 || i >= (int)m_.tabs.size() || i >= (int)l_.tabs.size() || !m_.tabs[i].join || carries) return false; int o = i + (m_.tabs[i].join == 1 ? 1 : -1); return o >= 0 && o < (int)m_.tabs.size() && o < (int)l_.tabs.size() && m_.tabs[o].join && l_.fits(i) && l_.fits(o) && i != dragged_ && o != dragged_; }   // drawn as one with its other half
     bool starAt(int i) const { return i == m_.active && i < (int)m_.tabs.size() && m_.tabs[i].canStar && !edit_ && !carries && l_.tabs[i].w >= 170; }
     float starLeft(int i) const { auto& t = m_.tabs[i]; return closeLeft(i) - (t.sound || t.priv ? 44 : 22); }
     float soundLeft(int i) const { return closeLeft(i) - 22; }

@@ -63,7 +63,7 @@ void Window::start(bool front) {
         after(460, [this, h = h_] { if (IsWindow(h) && s_.waking) InvalidateRect(h, nullptr, FALSE); }); after(12000, [this] { awake(); }); }
 }
 void Window::engineReady() {
-    ensureView(current()); SetTimer(h_, kSpare, 1500, nullptr);
+    ensureView(current()); if (auto b = besideNow()) ensureView(b); SetTimer(h_, kSpare, 1500, nullptr);
 }
 void Window::newWindow() {
     RECT r; WINDOWPLACEMENT w{ sizeof w }; GetWindowPlacement(h_, &w); r = w.rcNormalPosition; int d = (int)(28 * scaleOf(h_)); OffsetRect(&r, d, d);
@@ -119,7 +119,7 @@ void Window::extensionList() {
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
-        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); s_.waking = false; }); s_.monitor.loaded(kHome, 0); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); awake(); }); s_.monitor.loaded(kHome, 0); if (t != current() && shows(t)) showView(t, true); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
         else if (what == L"home-drawn") { t->homeAnswer = _wtoi(id.c_str()); if (t->homeAnswer == t->homeAsk) t->homeTries = 0; }
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
@@ -165,7 +165,7 @@ void Window::reorder(int from, int to) {
     if (from < 0 || from >= count() || to < 0 || to >= count() || from == to) return;
     auto cur = current(), t = tabs_[from]; tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, t); cur_ = indexOf(cur.get()); refresh(); bar_.relayout(); later();
 }
-void Window::settle() { if (!float_) s_.last = this; if (auto t = current(); t->ctl) t->ctl->NotifyParentWindowPositionChanged(); layout(); refresh(); focusPage(); later(); }
+void Window::settle() { if (!float_) s_.last = this; pairUp(current()); if (auto t = current(); t->ctl) t->ctl->NotifyParentWindowPositionChanged(); layout(); refresh(); focusPage(); later(); }
 void Window::closeEmpty() {
     if (tabs_.empty()) dropSpare();
     if (tabs_.empty()) { ShowWindow(h_, SW_HIDE); DestroyWindow(h_); } }
@@ -686,7 +686,7 @@ void Window::layout() {
 void Window::refresh() {
     if (!bar_.hwnd() || tabs_.empty()) return;
     BarModel m; if (!float_ && s_.realWindows() > 1) { m.lead = side() ? 2 : 1; m.mark = s_.mark(); } if (!float_) { m.face = s_.face(); auto* p = s_.mine(); m.who = p ? p->name + (s_.people.many() ? L". Switch profile" : L". Profiles") : L"Guest. Nothing is kept"; if (p && p->line) { m.line = true; m.color = faceColor(p->color); } } s_.pilot.dress(this, m); m.active = cur_; m.phone = phone_; m.pinned = pinned_; m.maximised = IsZoomed(h_);
-    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = t->pinned; b.priv = t->priv; b.secret = t->secret; b.beside = t != current() && shows(t); if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
+    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = t->pinned; b.priv = t->priv; b.secret = t->secret; b.beside = t != current() && shows(t); if (auto o = mateOf(t); o && !float_ && o->pinned == t->pinned && o->group == t->group) { int i = (int)m.tabs.size(); if (!t->right && i + 1 < count() && tabs_[i + 1] == o) b.join = 1; else if (t->right && i > 0 && tabs_[i - 1] == o) b.join = 2; } if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
     for (int i : barExtensions()) {
         if (i == -2) { BarExtension b{ L"Edit this page (Ctrl+E)", L"", nullptr }; b.glyph = 0xE70F; m.extensions.push_back(std::move(b)); continue; }
         if (i < 0) { BarExtension b{ L"Extensions", L"", nullptr }; b.glyph = 0xEA86; m.extensions.push_back(std::move(b)); continue; }
@@ -804,21 +804,28 @@ void Window::fixGroups() {
     auto front = tabs_.empty() ? nullptr : tabs_[(std::min)(cur_, count() - 1)];
     for (int i = 0; i < count(); i++) { auto& t = tabs_[i]; if (t->pinned || !store_.group(t->group)) t->group = 0; if (!t->group && !t->pinned && i > 0 && i + 1 < count() && tabs_[i - 1]->group && tabs_[i - 1]->group == tabs_[i + 1]->group) t->group = tabs_[i - 1]->group; }
     std::vector<TabPtr> out; for (auto& t : tabs_) { auto at = out.end(); if (t->group) for (auto k = out.begin(); k != out.end(); ++k) if ((*k)->group == t->group) at = k + 1; out.insert(at, t); }
+    // The two halves of a split stay next to each other, left one first, whatever was put between them.
+    for (size_t i = 0; i < out.size(); i++) { auto l = out[i]; auto r = mateOf(l); if (!r || l->right || l->pinned || r->pinned || l->group != r->group) continue; auto at = std::find(out.begin(), out.end(), r); if (at == out.end() || at - out.begin() == (ptrdiff_t)i + 1) continue; out.erase(at); out.insert(std::find(out.begin(), out.end(), l) + 1, r); }
     tabs_ = std::move(out); if (front) cur_ = indexOf(front.get());
+}
+// `t` was moved: the other half of its split comes along.
+void Window::pairUp(const TabPtr& t) {
+    auto m = mateOf(t); if (!m || t->pinned || m->pinned) return; int i = indexOf(t.get()), k = indexOf(m.get()); if (k == i + (t->right ? -1 : 1) && m->group == t->group) return;
+    bar_.remember(); auto front = current(); m->group = t->group; tabs_.erase(tabs_.begin() + k); tabs_.insert(tabs_.begin() + indexOf(t.get()) + (t->right ? 0 : 1), m); cur_ = indexOf(front.get()); fixGroups(); refresh(); bar_.relayout(); later();
 }
 void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; refresh(); bar_.relayout(); later(); }
 void Window::joinGroup(const TabPtr& t, int id) {
     if (!store_.group(id) || indexOf(t.get()) < 0) return; bar_.remember(); if (t->pinned) pin(t, false);
     int from = indexOf(t.get()), end = -1; for (int i = 0; i < count(); i++) if (tabs_[i]->group == id && i != from) end = i;
-    t->group = id; if (end >= 0) reorder(from, from < end ? end : end + 1); fixGroups(); if (t == current()) store_.group(id)->folded = false; refresh(); bar_.relayout(); later();
+    t->group = id; if (end >= 0) reorder(from, from < end ? end : end + 1); fixGroups(); if (t == current()) store_.group(id)->folded = false; refresh(); bar_.relayout(); later(); pairUp(t);
 }
 void Window::leaveGroup(const TabPtr& t) {
     int id = t->group, from = indexOf(t.get()), end = from; if (!id || from < 0) return; s_.syncGroups(); bar_.remember(); for (int i = 0; i < count(); i++) if (tabs_[i]->group == id) end = i;
-    t->group = 0; reorder(from, end); refresh(); bar_.relayout(); later();
+    t->group = 0; reorder(from, end); refresh(); bar_.relayout(); later(); pairUp(t);
 }
 void Window::newGroup(const TabPtr& t, POINT) {
     if (t->pinned) pin(t, false); s_.syncGroups(); int from = indexOf(t.get()); if (t->group) { leaveGroup(t); from = indexOf(t.get()); } if (from < 0) return;
-    Group* g = store_.addGroup(); t->group = g->id; refresh(); bar_.relayout(); later(); int k = 0; for (auto& m : groupsNow_) { if (m.id == g->id) break; k++; } groupActions(g->id, bar_.below(Part::Group, k));
+    Group* g = store_.addGroup(); t->group = g->id; pairUp(t); refresh(); bar_.relayout(); later(); int k = 0; for (auto& m : groupsNow_) { if (m.id == g->id) break; k++; } groupActions(g->id, bar_.below(Part::Group, k));
 }
 void Window::foldGroup(int id, bool on) {
     Group* g = store_.group(id); if (!g || g->folded == on) return; bar_.stopEdit(); bar_.remember();
@@ -1055,6 +1062,7 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONUP: if (splitMouse(m, p)) return 0; break; case WM_CAPTURECHANGED: splitMouse(m, p); break;
     case WM_MOUSEMOVE: { if (splitMouse(m, p)) return 0; int k = stripHot(p); if (k != hot_) { hot_ = k; InvalidateRect(h, nullptr, FALSE); } TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); return 0; }
     case WM_MOUSELEAVE: if (hot_ != -1) { hot_ = -1; InvalidateRect(h, nullptr, FALSE); } return 0;
+    case WM_RBUTTONUP: if (!tabs_.empty()) { RECT b = splitBar(); if (b.right && PtInRect(&b, p)) { ClientToScreen(h, &p); splitMenu(p); return 0; } } break;
     case WM_LBUTTONDOWN: { if (!tabs_.empty() && splitMouse(m, p)) return 0; int k = stripHot(p); if (k == -2) { width_ = (width_ + 1) % 3; setPhone(true); later(); } else if (k == -3) { land_ = !land_; setPhone(true); } else SetFocus(h); return 0; }
     case WM_APP + 2: { int i = indexOf((Tab*)l); if (i >= 0) closeTab(i); return 0; }
     case WM_TIMER: switch (w) {

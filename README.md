@@ -54,7 +54,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Tabs you can throw around.** Drag to rearrange, pull one out into its own window, drop it back in. Every tab has a
   close button and a speaker to mute it. Right-click one to pin, duplicate, move or close several.
 - **Two pages side by side.** Drag a tab to a side of the page, or press Ctrl+Shift+S and pick a tab by its picture. Drag the middle to share the room,
-  double-click it for half and half. The pair is still there after a restart.
+  double-click it for half and half, or right-click it for more. The pair is still there after a restart.
 - **Tabs on the left,** if you like a list with names better than a row. It can shrink to icons.
 - **History and bookmarks.** The address box finds both, and your open tabs, and fills in the page you use most. Bring
   bookmarks in from Chrome, Edge, Brave, Vivaldi or a file. The bookmarks bar is off until you want it.

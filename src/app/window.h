@@ -16,7 +16,8 @@ struct Tab {
     bool again = false;   // only here to fetch a file once more
     std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
-    std::wstring asks, before, pageScript; std::weak_ptr<Tab> popped; std::wstring thumb;   // the shield: the name its watcher answers to, what the page kept before the last click, its script here, and what that click opened
+    std::wstring asks, before, pageScript; std::weak_ptr<Tab> popped; std::wstring thumb; std::weak_ptr<Tab> instead;   // thumb: its picture in the split list. instead: on that list, the page it stands in for
+      // the shield: the name its watcher answers to, what the page kept before the last click, its script here, and what that click opened
     bool secret = false;                   // a private tab: its own logins, and nothing of it is written down
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::weak_ptr<Tab> mate; bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
@@ -105,7 +106,7 @@ private:
     friend struct AgentJob; friend class Pilot;
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
     std::vector<std::weak_ptr<Tab>> on_; HWND hands_[2]{}; ULONGLONG handsUntil_ = 0, splitAt_ = 0; bool splitHeld_ = false; int splitFrom_ = 0, heldSide_ = 0; std::weak_ptr<Tab> heldWith_; std::vector<BarGroup> groupsNow_; SideTabs side_;
-    void showNow(); void splitPick(); static bool picker(const TabPtr& t); void pickAsked(const TabPtr& p, const std::wstring& what, const std::wstring& id); void nextShot(std::weak_ptr<Tab> page, std::shared_ptr<std::vector<std::weak_ptr<Tab>>> left); RECT splitBar() const; void paintSplit(Canvas& c); bool splitMouse(UINT m, POINT p); void setPart(float k); void paneButtons(); static LRESULT CALLBACK paneProc(HWND, UINT, WPARAM, LPARAM); float rail() const; void sideSetUp(); void extensionAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); int inBar() const { return upright() ? 0 : cur_; }
+    void showNow(); void splitPick(); void splitMenu(POINT screen); void pairUp(const TabPtr& t); void chooseFor(const TabPtr& side); static bool picker(const TabPtr& t); void pickAsked(const TabPtr& p, const std::wstring& what, const std::wstring& id); void nextShot(std::weak_ptr<Tab> page, std::shared_ptr<std::vector<std::weak_ptr<Tab>>> left); RECT splitBar() const; void paintSplit(Canvas& c); bool splitMouse(UINT m, POINT p); void setPart(float k); void paneButtons(); static LRESULT CALLBACK paneProc(HWND, UINT, WPARAM, LPARAM); float rail() const; void sideSetUp(); void extensionAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); int inBar() const { return upright() ? 0 : cur_; }
     HWND h_ = nullptr; Bar bar_; MarksBar marks_; void marksBarSetUp(); bool marksShow() const; std::vector<TabPtr> tabs_; int cur_ = 0;
     bool float_ = false, closing_ = false; void becomeFloat(int w, int h, HWND beside); void backToTab(); void floatOut(const TabPtr& t, int w, int h); void closeChild(const TabPtr& t);
     bool phone_ = false, land_ = false, pinned_ = false, hidden_ = false, revealed_ = false, full_ = false, pageFull_ = false, dirty_ = false;

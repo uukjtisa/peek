@@ -161,9 +161,11 @@ void Bar::paint() {
         bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || i == dragged_ ? s.x : 0, l_.fits(i) || i == dragged_ ? s.w : 0); s = { shownLeft(i), i == dragged_ ? s.w : at.w }; if (!l_.fits(i) && i != dragged_) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
         if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && i != dragged_) h = false;
         if (i == dragged_) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
-        if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
-        if (!carries) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
-        if (b.beside) c.box(s.x + 5, y, s.w - 10, 2, t.accent, 1);   // on show beside the open tab
+        const bool one = joined(i), pairOn = one && (a || i + (b.join == 1 ? 1 : -1) == m_.active);
+        if (one) { float x0 = s.x - (b.join == 2 ? bar::kGap / 2 : 0), w0 = s.w + bar::kGap / 2; auto k = a ? t.tab : h ? t.hover : t.tab; float o = a || h ? 1.f : pairOn ? .5f : 0.f; if (o > 0) { c.box(x0, y, w0, bar::kButtonH, k, 4, o); if (o == 1) c.box(b.join == 1 ? x0 + w0 - 4 : x0, y, 4, bar::kButtonH, k); } }
+        else if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
+        if (!carries && !one) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
+        if (b.beside && !one) c.box(s.x + 5, y, s.w - 10, 2, t.accent, 1);   // on show beside the open tab
         for (auto& g : m_.groups) if (!g.folded && i >= g.first && i < g.first + g.count) c.box(s.x + 5, bar::kHeight - 6, s.w - 10, 2, groupColor(g.color), 1);
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);
@@ -185,6 +187,9 @@ void Bar::paint() {
         if ((a && edit_) || flash_ == i) c.ring(s.x, y, s.w, bar::kButtonH, t.accent);
         c.unclip();
     }
+    for (int i = 0; i + 1 < (int)m_.tabs.size(); i++) if (m_.tabs[i].join == 1 && joined(i)) {   // one outline around both halves of a split, and a thin line between them
+        float x0 = shownLeft(i), x1 = shownLeft(i + 1); if (x0 > stripEnd || x1 < x0) continue; float end = x1 + drawn(m_.tabs[i + 1].id, l_.tabs[i + 1].x, l_.tabs[i + 1].w).w; bool on = i == m_.active || i + 1 == m_.active, asleep = m_.tabs[i].asleep && m_.tabs[i + 1].asleep;
+        if (!(on && edit_)) { c.ring(x0, y, end - x0, bar::kButtonH, on || !asleep ? t.strong : t.edge, 4, 1); c.box(x1 - bar::kGap / 2 - .5f, y + 6, 1, bar::kButtonH - 12, t.strong); } }
     c.unclip();
     if (l_.all.w > 0) {
         bar::Span a{ allAt.x, l_.all.w }; int n = hidden(); button(a, Part::AllTabs, 0, list_); if (hot_ != Part::AllTabs) c.ring(a.x, y, a.w, bar::kButtonH, t.edge, 4, 1);
