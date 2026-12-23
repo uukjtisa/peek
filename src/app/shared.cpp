@@ -99,7 +99,8 @@ void Shared::startEngine() {
         if (last) last->engineReady(); for (auto& w : windows) if (w.get() != last) w->engineReady();
     });
 }
-void Shared::attachExtensions(ICoreWebView2* v) { if (ext.attached()) return; ext.attach(hub, &engine, v); ext.saveTo(downloadFolder()); if (store.number[L"theme"]) applyTheme(); for (auto& f : pendingExt) ext.add(f, true); pendingExt.clear(); }
+void Shared::attachExtensions(ICoreWebView2* v) { if (ext.attached()) return; ext.attach(hub, &engine, v); ext.saveTo(downloadFolder()); if (store.number[L"theme"]) applyTheme(); for (auto& f : pendingExt) ext.add(f, true); pendingExt.clear();
+    if (guest()) { std::string t; if (readFile(root + L"\\guest-extensions.txt", t)) for (auto& f : split(toWide(t), L'\n')) if (!f.empty() && GetFileAttributesW((f + L"\\manifest.json").c_str()) != INVALID_FILE_ATTRIBUTES) ext.add(f, false); } }
 void Shared::hookExtensions() {
     ext.changed = [this] { refreshAll(); }; ext.say = [this](const std::wstring& t) { if (last) last->say(t); }; ext.open = [this](const std::wstring& u) { if (last) last->addTab(u, L"", true); };
     ext.blockerReady = [this](bool first) { shield.engineReady(first); };
@@ -221,9 +222,14 @@ static std::wstring facts(const Saved& d) {
     if (d.state != 0 && GetFileAttributesExW(d.path.c_str(), GetFileExInfoStandard, &f)) { size = (unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow; if (!at) at = (long long)((((unsigned long long)f.ftLastWriteTime.dwHighDateTime << 32 | f.ftLastWriteTime.dwLowDateTime) - 116444736000000000ull) / 10000000); }
     return L",\"size\":" + std::to_wstring(size) + L",\"at\":" + std::to_wstring(at);
 }
+// What the page about one extension needs.
+std::wstring Shared::extensionMore(const Extension& e) const {
+    auto yes = [](bool b) { return b ? L"true" : L"false"; }; auto& a = ext.how(e); std::wstring o = L",\"mode\":" + std::to_wstring((int)a.mode) + L",\"sites\":["; for (size_t i = 0; i < a.sites.size(); i++) o += (i ? L"," : L"") + jsonQuote(a.sites[i]);
+    o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"key\":" + jsonQuote(ext.shortcutOf(e)) + L",\"button\":" + yes(e.button) + L",\"pinned\":" + yes(e.pinned) + L",\"popup\":" + yes(!e.popup.empty()) + L",\"trouble\":" + jsonQuote(e.trouble) + L",\"asks\":["; for (size_t i = 0; i < e.asks.size(); i++) o += (i ? L"," : L"") + jsonQuote(e.asks[i]); return o + L"]";
+}
 void Shared::tellPages(const Tab* only) {
     std::wstring j = L"{\"extensions\":["; bool first = true; auto yes = [](bool b) { return b ? L"true" : L"false"; };
-    for (auto& e : ext.all()) { j += first ? L"{" : L",{"; first = false; j += L"\"id\":" + jsonQuote(e.id) + L",\"name\":" + jsonQuote(e.name) + L",\"version\":" + jsonQuote(e.version) + L",\"about\":" + jsonQuote(e.about) + L",\"access\":" + jsonQuote(e.access) + L",\"folder\":" + jsonQuote(e.folder) + L",\"on\":" + yes(e.enabled) + L",\"missing\":" + yes(e.missing) + L",\"store\":" + yes(ext.fromStore(e)) + L",\"icon\":" + yes(e.icon != nullptr) + L",\"options\":" + yes(!e.options.empty()) + L"}"; }
+    for (auto& e : ext.all()) { j += first ? L"{" : L",{"; first = false; j += L"\"id\":" + jsonQuote(e.id) + L",\"name\":" + jsonQuote(e.name) + L",\"version\":" + jsonQuote(e.version) + L",\"about\":" + jsonQuote(e.about) + L",\"access\":" + jsonQuote(e.access) + L",\"folder\":" + jsonQuote(e.folder) + L",\"on\":" + yes(e.enabled) + L",\"missing\":" + yes(e.missing) + L",\"store\":" + yes(ext.fromStore(e)) + L",\"icon\":" + yes(e.icon != nullptr) + extensionMore(e) + L",\"options\":" + yes(!e.options.empty()) + L"}"; }
     j += L"],\"downloads\":["; first = true;
     for (auto& d : store.downloads) { const wchar_t* s = d->state == 0 ? L"running" : d->state == 2 ? L"stopped" : d->state == 3 ? L"kept" : GetFileAttributesW(d->path.c_str()) == INVALID_FILE_ATTRIBUTES ? L"gone" : L"done"; j += first ? L"{" : L",{"; first = false; j += L"\"path\":" + jsonQuote(d->path) + L",\"state\":\"" + s + L"\",\"shows\":" + yes(canShow(d->path)) + facts(*d) + L",\"from\":["; for (size_t i = 0; i < d->from.size(); i++) j += (i ? L",[" : L"[") + jsonQuote(d->from[i].kind) + L"," + jsonQuote(d->from[i].url) + L"]"; j += L"]}"; }
     ULARGE_INTEGER free{}, all{}; std::wstring room = GetDiskFreeSpaceExW(downloadFolder().c_str(), &free, &all, nullptr) ? L",\"free\":" + std::to_wstring(free.QuadPart) + L",\"all\":" + std::to_wstring(all.QuadPart) : L"";

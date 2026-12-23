@@ -62,7 +62,7 @@ struct Shared {
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring
     std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from
     void keptBy(const std::wstring& news);
-    void tellPages(const Tab* only = nullptr);
+    void tellPages(const Tab* only = nullptr); std::wstring extensionMore(const Extension& e) const;
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
     void extensionSays(const std::wstring& news);                // "tab?u=..." or "behind?u=...", see Extensions::bridge
     bool takeBehind(const std::wstring& url);                    // should this new tab open behind the current one?

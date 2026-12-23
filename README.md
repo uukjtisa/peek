@@ -43,7 +43,7 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 ---
 
 > [!WARNING]
-> **Early development.** There are no bookmarks yet. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
+> **Early development.** Expect rough edges. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
 
 ## What it does
 
@@ -53,6 +53,12 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
 - **Tabs you can throw around.** Drag to rearrange, pull one out into its own window, drop it back in. Every tab has a
   close button and a speaker to mute it. Right-click one to pin, duplicate, move or close several.
+- **Two pages side by side.** Drag a tab to a side of the page, or press Ctrl+Shift+S. Drag the middle to share the room,
+  double-click it for half and half. The pair is still there after a restart.
+- **Tabs on the left,** if you like a list with names better than a row. It can shrink to icons.
+- **History and bookmarks.** The address box finds both, and your open tabs, and fills in the page you use most. Bring
+  bookmarks in from Chrome, Edge, Brave, Vivaldi or a file. The bookmarks bar is off until you want it.
+- **Private tabs.** Ctrl+Shift+N. Their logins live in memory and go with the last one, and Peek writes nothing about them down.
 - **Profiles.** School, work and home each get their own logins, tabs, extensions and windows, with their own face in the bar
   and their own shortcut. A profile can ask for your Windows PIN, and a guest window forgets everything when it closes.
 - **A main window and side windows.** Closing a side window closes only its tabs. Closing the main one closes Peek, and every
@@ -66,9 +72,13 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Floating players.** A site's mini player opens in its own small window that stays on top.
 - **The shield** at `peek://shield`: Off, Light, Strong or Aggressive, for every site or just one. It stops ads, trackers,
   pop-ups and clicks that send your tab to an ad. Point at anything to hide it, or let Peek catch a bad click and remember it.
+  When a click opens an ad, Peek offers to stop that on the site. When a page opens itself twice to turn the first tab into an ad, it
+  closes that one, and can open the site already started next time. It also cleans tracking off links and tells sites not to sell your data.
   The blocking engine is uBlock Origin Lite.
 - **Settings** at `peek://settings`, with a backup file that holds no passwords.
 - **Chromium extensions,** from the Chrome Web Store or a folder. Keep the ones you use in the bar; the rest wait in a list.
+  Each has a page of its own: the sites it may work on, its shortcut, and what it can do.
+- **Site permissions** in Settings: see what every site may use, and take it back.
 - **A home screen you can shape.** Seven styles, from a dock to a terminal, live backgrounds, pinned sites and a proper
   search bar with Google, DuckDuckGo, Bing or Brave.
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
@@ -162,6 +172,9 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+Tab, Ctrl+1 to 9 | switch tabs |
 | Ctrl+L | edit the address |
 | Ctrl+N, Ctrl+O, Ctrl+J | new window, open a file, downloads |
+| Ctrl+D, Ctrl+Shift+B, Ctrl+H | bookmark this page, all bookmarks, history |
+| Ctrl+Shift+S | two pages side by side |
+| Ctrl+Shift+N | new private tab |
 | Ctrl+Shift+L | search part of the page with Google Lens, when signed in to Google |
 | F7, F8, F9 | stay on top, phone size, hide the bar |
 | F11, F12 | full screen, developer tools |
@@ -188,7 +201,7 @@ program running as you could reach them.
 
 ## What it keeps, and what it contacts
 
-Your tabs, recent pages, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
+Your tabs, history, bookmarks, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
 nothing to its maker. Unsaved writing, and where you stopped in a book or a video, are kept there too. A Markdown file can load pictures from the web, as it does on GitHub. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
 public DNS which provider you use, only while you have it open. Your speed is rated on your PC, from a table inside Peek. On its own it contacts the Chrome Web Store, for the shield's engine and for extension updates every
 two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
@@ -199,7 +212,7 @@ two days, GitHub every six hours for a new version of Peek, and Have I Been Pwne
 Agent control is off until you turn it on. Then an agent gives its name, and you let each session in, or all of them.
 There is no network port: only programs you run under your own Windows login can reach it.
 
-- **Private tabs, private sites and saved logins are closed** until you say yes, or turn on Full control with your PIN.
+- **Private tabs, private sites, history and saved logins are closed** until you say yes, or turn on Full control with your PIN.
   In Full control Peek types a login into its site without showing the agent the password; reading passwords is a
   separate switch.
 - **Asking before it sends, buys or deletes** is a rule the agent follows by default. You can have Peek hold such clicks
@@ -225,6 +238,10 @@ Sites can't turn your password into a passkey by themselves in Peek. That reques
 so Peek declines it. Passkeys you ask for are left alone.
 
 The ad blocker can't catch trackers disguised as part of the site itself.
+
+Extensions don't run in private tabs. Peek blocks about 100,000 ad and tracker servers there by itself, but it doesn't hide the empty
+boxes they leave. An extension set to work "Only when clicked" starts again when you press its button on a new site, and some pages
+need a reload after that.
 
 ## Building it
 

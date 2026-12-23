@@ -21,7 +21,7 @@ static const wchar_t* kFindTab =
     L"return (same.length?same:all.filter(t=>!t.url||!t.url.startsWith('chrome-extension://'+chrome.runtime.id))).sort((a,b)=>(b.lastAccessed||0)-(a.lastAccessed||0))[0]})";
 
 void Extensions::load(const std::wstring& data) {
-    data_ = data; std::string s; list_.clear(); makeBridge();
+    data_ = data; std::string s; list_.clear(); makeBridge(); loadHow();
     if (!readFile(data_ + L"\\extensions.txt", s)) return;
     for (auto& line : split(toWide(s), L'\n')) {
         auto f = split(line, L'\t'); if (f.size() < 3) continue;
@@ -33,8 +33,24 @@ void Extensions::save() {
     std::wstring s; for (auto& e : list_) s += e.id + L"\t" + e.folder + L"\t" + (e.enabled ? L"on" : L"off") + (e.pinned ? L"" : L"\tloose") + L"\n";
     writeFile(data_ + L"\\extensions.txt", toUtf8(s));
 }
+// Which sites each may work on. By folder: an extension without a key has another ID in another place.
+void Extensions::loadHow() {
+    std::string t; Json j; how_.clear(); if (!readFile(data_ + L"\\extension-access.json", t) || !Json::parse(t, j)) return;
+    for (auto& [k, v] : j.fields) { SiteAccess a; a.mode = (SiteAccess::Mode)std::clamp((int)v[L"mode"].number, 0, 2); for (auto& s : v[L"sites"].items) a.sites.push_back(s.text); a.files = v[L"files"].kind != Json::Bool || v[L"files"].flag; a.guest = v[L"guest"].flag; a.key = v[L"key"].text; how_[k] = a; }
+}
+void Extensions::saveHow() {
+    std::wstring o = L"{"; auto yes = [](bool b) { return b ? L"true" : L"false"; }; for (auto& [k, a] : how_) { o += (o.size() > 1 ? L"," : L"") + jsonQuote(k) + L":{\"mode\":" + std::to_wstring((int)a.mode) + L",\"sites\":["; for (size_t i = 0; i < a.sites.size(); i++) o += (i ? L"," : L"") + jsonQuote(a.sites[i]); o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"key\":" + jsonQuote(a.key) + L"}"; } writeFile(data_ + L"\\extension-access.json", toUtf8(o + L"}"));
+}
+void Extensions::allow(int i, const SiteAccess& a) {
+    if (i < 0 || i >= (int)list_.size() || list_[i].id == kBlocker) return; auto folder = list_[i].folder; auto& now = how_[lower(folder)]; bool other = now.mode != a.mode || now.files != a.files || now.now != a.now || (a.mode == SiteAccess::Sites && now.sites != a.sites); now = a; saveHow(); if (changed) changed();
+    if (other && list_[i].enabled && !list_[i].missing && profile_) addLive(std::wstring(folder), false);
+}
+// A store extension runs from its own folder, so what its manifest asked for before Peek narrowed it is kept beside it.
+static const wchar_t* const kAsked = L"\\peek-asked.json";
+static void asItWas(const std::wstring& folder, Json& m) { std::string t; Json was; if (!readFile(folder + kAsked, t) || !Json::parse(t, was) || was.kind != Json::Object) return; for (auto k : { L"permissions", L"host_permissions", L"optional_host_permissions", L"content_scripts" }) if (was.fields.count(k)) m.fields[k] = was.fields[k]; else m.fields.erase(k); }
+
 bool Extensions::describe(const std::wstring& folder, Extension& e) {
-    std::string s; Json m; if (!readFile(folder + L"\\manifest.json", s) || !Json::parse(s, m)) return false;
+    std::string s; Json m; if (!readFile(folder + L"\\manifest.json", s) || !Json::parse(s, m)) return false; asItWas(folder, m); e.asks = asksFor(m);
     e.folder = folder;
     Json words; std::string w;
     if (!m[L"default_locale"].text.empty() && readFile(folder + L"\\_locales\\" + m[L"default_locale"].text + L"\\messages.json", w)) Json::parse(w, words);
@@ -84,14 +100,14 @@ void Extensions::addLive(const std::wstring& folder, bool announce, int tries) {
         nextLoad(); { wchar_t c[60]; swprintf_s(c, L" try %d (%08lX)", tries + 1, (unsigned long)h); logLine(FAILED(h) ? Level::Warn : Level::Info, "extension", L"load " + logUrl(L"file://" + folder.substr(folder.find_last_of(L'\\'))) + c); }
         if (FAILED(h) || !x) {
             if (tries < 3) after(700, [=, this] { addLive(folder, announce, tries + 1); });
-            else if (say) { wchar_t code[16]; swprintf_s(code, L" (%08lX)", (unsigned long)h); say(L"That extension couldn't be added." + std::wstring(code)); }
+            else if (say) { wchar_t code[16]; swprintf_s(code, L" (%08lX)", (unsigned long)h); for (auto& e : list_) if (lower(e.folder) == lower(folder)) e.trouble = L"The engine refused it" + std::wstring(code); say(L"That extension couldn't be added." + std::wstring(code)); }
             return S_OK; }
         Extension e; describe(folder, e); CoText id; x->get_Id(&id); e.id = id.str(); e.live = x; std::wstring before = clickless();
         // One folder is one extension. Without a "key" its ID comes from where it runs, so an older entry may carry another ID.
         for (size_t k = 0; k < list_.size(); k++) if (list_[k].id != e.id && lower(list_[k].folder) == lower(folder)) { if (list_[k].live) list_[k].live->Remove(Callback<ICoreWebView2BrowserExtensionRemoveCompletedHandler>([](HRESULT) { return S_OK; }).Get()); list_.erase(list_.begin() + k--); }
         auto it = std::find_if(list_.begin(), list_.end(), [&](auto& o) { return o.id == e.id; });
         bool engine = e.id == kBlocker, firstBlocker = engine && it == list_.end(); std::wstring name = e.name; e.pinned = it == list_.end() ? e.id == kBlocker || e.id == kRedDot : it->pinned; if (it == list_.end()) list_.push_back(std::move(e)); else *it = std::move(e);   // a new one starts in the list, like in Chrome
-        save(); if (changed) changed(); if (engine && blockerReady) blockerReady(firstBlocker);
+        save(); if (changed) changed(); if (then_ && thenFor_ == lower(folder)) { auto f = std::move(then_); then_ = {}; after(250, f); } if (engine && blockerReady) blockerReady(firstBlocker);
         if (announce && say) say(clickless() != before ? name + L" added. Restart Peek so it can capture tab sound." : name + L" added.");
         return S_OK; }).Get());
     if (FAILED(hr)) nextLoad();
@@ -154,7 +170,7 @@ int Extensions::byShortcut(UINT vk) const {
     if (!c && !a) return -1;
     for (int i : buttons()) {
         bool kc = false, ka = false, ks = false; UINT key = 0;
-        for (auto& p : split(list_[i].shortcut, L'+')) { if (p == L"Ctrl") kc = true; else if (p == L"Alt") ka = true; else if (p == L"Shift") ks = true; else if (p.size() == 1) key = p[0]; }
+        for (auto& p : split(shortcutOf(list_[i]), L'+')) { if (p == L"Ctrl") kc = true; else if (p == L"Alt") ka = true; else if (p == L"Shift") ks = true; else if (p.size() == 1) key = p[0]; }
         if (key && key == vk && kc == c && ka == a && ks == s) return i;
     }
     return -1;
@@ -162,6 +178,9 @@ int Extensions::byShortcut(UINT vk) const {
 void Extensions::press(int i, HWND over, ICoreWebView2* page, const std::wstring& url, POINT at) {
     if (i < 0 || i >= (int)list_.size()) return;
     auto& e = list_[i];
+    // "Only when clicked": this press lets it work on this site, so it starts again with that one site before its button does anything.
+    if (auto a = how(e); a.mode == SiteAccess::Clicked && startsWith(url, L"http")) { auto h = hostOf(url); if (startsWith(h, L"www.")) h = h.substr(4); if (size_t c = h.find(L':'); c != std::wstring::npos) h = h.substr(0, c); if (!h.empty() && !a.reaches(h)) {
+        a.now = h; thenFor_ = lower(e.folder); ComPtr<ICoreWebView2> v = page; auto folder = e.folder; then_ = [=, this] { if (say) say(L"It can work on " + h + L" now. Reload the page if it needs to."); for (int k = 0; k < (int)list_.size(); k++) if (list_[k].folder == folder) press(k, over, v.Get(), url, at); }; allow(i, a); return; } }
     if (!e.popup.empty()) { openPopup(over, e, url, at); return; }
     if (!page) { if (say) say(L"Open a page first."); return; }
     click(page, e.id, e.name, url, 0);
@@ -248,12 +267,17 @@ bool Extensions::prepare(const std::wstring& folder, bool& fresh) {
     if (run != folder) listFiles(folder, L"", files); else files[L"\\manifest.json"] = 0;
     std::string manifest, old; Json m; if (!readFile(folder + L"\\manifest.json", manifest)) return false;
     ULONGLONG sum = 1469598103934665603ull; auto mix = [&](ULONGLONG v) { sum = (sum ^ v) * 1099511628211ull; }; for (auto& [n, t] : files) { for (wchar_t c : n) mix(c); mix(t); } for (wchar_t c : bridge_) mix(c);
+    SiteAccess a; if (auto h = how_.find(lower(folder)); h != how_.end()) a = h->second; if (a.narrow()) { mix(a.mode * 2 + a.files); for (wchar_t c : a.now) mix(c); if (a.mode == SiteAccess::Sites) for (auto& x : a.sites) { mix(7); for (wchar_t c : x) mix(c); } }
     std::string stamp = std::to_string(sum); if (readFile(stampFile, old) && old == stamp) return true;
     if (run != folder) {
         wipe(run); SHCreateDirectoryExW(nullptr, run.c_str(), nullptr);
         for (auto& [n, t] : files) { std::wstring to = run + n; SHCreateDirectoryExW(nullptr, to.substr(0, to.find_last_of(L'\\')).c_str(), nullptr); if (!CopyFileW((folder + n).c_str(), to.c_str(), FALSE)) return false; SetFileAttributesW(to.c_str(), FILE_ATTRIBUTE_NORMAL); }
     }
     if (!Json::parse(manifest, m)) return false;
+    if (run == folder && (a.narrow() || GetFileAttributesW((run + kAsked).c_str()) != INVALID_FILE_ATTRIBUTES)) {
+        if (GetFileAttributesW((run + kAsked).c_str()) == INVALID_FILE_ATTRIBUTES) { Json keep; keep.kind = Json::Object; for (auto k : { L"permissions", L"host_permissions", L"optional_host_permissions", L"content_scripts" }) if (m.fields.count(k)) keep.fields[k] = m.fields[k]; if (!writeFile(run + kAsked, toUtf8(jsonText(keep)))) return false; }
+        asItWas(run, m); }
+    limitManifest(m, a); if (a.narrow() || run == folder) writeFile(run + L"\\manifest.json", toUtf8(jsonText(m)));
     std::wstring worker = m[L"background"][L"service_worker"].text; while (startsWith(worker, L"/") || startsWith(worker, L"./")) worker.erase(0, worker[0] == L'/' ? 1 : 2);
     if (!worker.empty() && worker.find(L"peek-worker.js") == std::wstring::npos) {
         // Beside the original, so a classic worker's relative importScripts still resolve.

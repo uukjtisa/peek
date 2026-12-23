@@ -1,13 +1,15 @@
 // Chromium extensions. WebView2 runs them but has no toolbar, so Peek supplies the button, popup and badge.
 #pragma once
 #include "browser/engine.h"
+#include "browser/site_access.h"
 #include "common/text.h"
 #include "ui/canvas.h"
 #include <memory>
 #include <vector>
 
 struct Extension {
-    std::wstring id, folder, about, iconFile, name, popup, options, shortcut, version, access; std::wstring badge; Picture icon;
+    std::wstring id, folder, about, iconFile, name, popup, options, shortcut, version, access, trouble; std::vector<std::wstring> asks; std::wstring badge;   // trouble: why the engine refused it. asks: see asksFor
+    Picture icon;
     bool stale = false;                                       // its copy changed since the engine last loaded it
     bool button = false, tabCapture = false, enabled = true, missing = false, pinned = true;   // pinned: has its own button in the bar
     ComPtr<ICoreWebView2BrowserExtension> live;
@@ -45,6 +47,9 @@ public:
     void install(const Fetched& f, bool announce);            // moves a download into place and loads it
     bool fromStore(const Extension& e) const;
     int find(const std::wstring& id) const; void keepInBar(int i, bool on);
+    const SiteAccess& how(const Extension& e) const { static const SiteAccess any; auto i = how_.find(lower(e.folder)); return i == how_.end() ? any : i->second; }
+    void allow(int i, const SiteAccess& a);   // allow: where it may work; it loads again when that changes
+    std::wstring shortcutOf(const Extension& e) const { auto& k = how(e).key; return k == L"none" ? L"" : k.empty() ? e.shortcut : k; }
     void askFirst(bool on); void saveTo(const std::wstring& folder);   // for the downloads extensions start: ask where each goes, and the folder they go under
 
     // The blocking engine behind the shield. `message` runs a line inside an extension and hands back its answer.
@@ -57,6 +62,7 @@ public:
     const std::vector<Extension>& all() const { return list_; }
     std::vector<int> buttons() const;
 private:
+    std::map<std::wstring, SiteAccess> how_; void saveHow(); void loadHow(); std::function<void()> then_; std::wstring thenFor_;
     std::wstring data_; std::vector<Extension> list_; ComPtr<ICoreWebView2Profile7> profile_; HWND owner_ = nullptr; Engine* engine_ = nullptr;
     bool askFirst_ = false; void save(); void addLive(const std::wstring& folder, bool announce, int tries = 0); bool loading_ = false; std::vector<std::function<void()>> loads_; void nextLoad(); void openPopup(HWND over, const Extension& e, const std::wstring& url, POINT anchor);
     void inWorker(ICoreWebView2* page, std::wstring id, std::wstring script, bool wake, std::function<void(const std::wstring&)> done, int tries = 0);

@@ -48,7 +48,7 @@ void Shield::push(std::function<void()> then) {
         L"const old=(await N.getDynamicRules()).map(r=>r.id).filter(i=>i>=" + std::to_wstring(kFirstRule) + L"&&i<=" + std::to_wstring(kLastRule) + L");await N.updateDynamicRules({removeRuleIds:old,addRules:" + rules + L"});return (await N.getEnabledRulesets()).length})()";
     s_.ext.message(kBlocker, js, [this, then, print, run](const Json& r) { bool ok = r.kind == Json::Number; if (ok && run == run_) writeFile(file(s_, L"shield-sent.txt"), print); if (ok) note("shield", L"the engine has its orders, " + std::to_wstring((int)r.number) + L" lists on"); else logLine(Level::Warn, "shield", L"the engine didn't take its orders"); tell(); if (then) then(); });
 }
-void Shield::change(const TabRef& reload) { save(); s_.refreshAll(); tell(); std::weak_ptr<Tab> w = reload; push([w] { if (auto t = w.lock(); t && t->view && t->win) t->view->Reload(); }); }
+void Shield::change(const TabRef& reload) { save(); dressAll(); s_.refreshAll(); tell(); std::weak_ptr<Tab> w = reload; push([w] { if (auto t = w.lock(); t && t->view && t->win) t->view->Reload(); }); }
 void Shield::setStart(Guard l) { auto was = st_.start; st_.start = l; for (auto i = st_.sites.begin(); i != st_.sites.end();) if (i->second == l && was != l) i = st_.sites.erase(i); else ++i; change({}); }
 
 // ---- the panel and the page ----
@@ -73,9 +73,10 @@ void Shield::asked(Tab* page, const std::wstring& what, const std::wstring& id) 
     if (what == L"hello") {
         page->view->PostWebMessageAsJson(json().c_str()); std::weak_ptr<Tab> me; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (w->tab(i).get() == page) me = w->tab(i);
         s_.ext.message(kBlocker, L"(async()=>{const d=(await chrome.storage.local.get('peekDays')).peekDays||{},R=await chrome.runtime.sendMessage({what:'getRulesetDetails'}),f=await chrome.runtime.sendMessage({what:'getAllCustomFilters'});return {days:d,regions:R.filter(r=>r.group==='regions').map(r=>[r.id,r.name]),hidden:f||[]}})()", [me](const Json& r) { if (auto t = me.lock(); t && t->view && r.kind == Json::Object) t->view->PostWebMessageAsJson((L"{\"more\":" + jsonText(r) + L"}").c_str()); }); return; }
-    static const std::map<std::wstring, bool ShieldState::*> on = { { L"links", &ShieldState::links }, { L"scam", &ShieldState::scam }, { L"cookies", &ShieldState::cookies }, { L"social", &ShieldState::social }, { L"traps", &ShieldState::traps }, { L"nag", &ShieldState::nag }, { L"ads", &ShieldState::ads }, { L"trackers", &ShieldState::trackers }, { L"radar", &ShieldState::radar }, { L"malware", &ShieldState::malware } };
+    static const std::map<std::wstring, bool ShieldState::*> on = { { L"links", &ShieldState::links }, { L"scam", &ShieldState::scam }, { L"cookies", &ShieldState::cookies }, { L"social", &ShieldState::social }, { L"traps", &ShieldState::traps }, { L"nag", &ShieldState::nag }, { L"ads", &ShieldState::ads }, { L"trackers", &ShieldState::trackers }, { L"radar", &ShieldState::radar }, { L"malware", &ShieldState::malware }, { L"notice", &ShieldState::notice }, { L"intro", &ShieldState::intro }, { L"strict", &ShieldState::strict }, { L"gpc", &ShieldState::gpc }, { L"hide", &ShieldState::hide } };
     Json j; auto two = [&](std::wstring& a, std::wstring& b) { if (!Json::parse(toUtf8(id), j) || j.items.size() != 2) return false; a = j.items[0].text; b = j.items[1].text; return true; }; std::wstring a, b;
     if (what == L"toggle") { auto k = on.find(id); if (k == on.end()) return; st_.*(k->second) = !(st_.*(k->second)); change({}); tick(); }
+    else if (what == L"twin") { st_.twin = _wtoi(id.c_str()) == 2 ? 2 : 1; change({}); }
     else if (what == L"start") setStart(levelOf(id, st_.start));
     else if (what == L"site") { if (two(a, b)) { auto h = shieldHost(a.find(L"://") == std::wstring::npos ? L"https://" + a : a); if (h.empty()) { if (s_.last) s_.last->say(L"That isn't a site address."); return; } st_.sites[h] = levelOf(b, Guard::Strong); change({}); } }
     else if (what == L"forget-site") { st_.sites.erase(id); change({}); }
@@ -89,13 +90,14 @@ void Shield::asked(Tab* page, const std::wstring& what, const std::wstring& id) 
 // ---- tricks on a click ----
 bool Shield::isAd(const std::wstring& url, std::wstring* host) const { auto h = shieldHost(url); if (h.empty()) return false; for (auto& l : st_.learned) if (!l.ad.empty() && (h == l.ad || (h.size() > l.ad.size() && h.compare(h.size() - l.ad.size() - 1, std::wstring::npos, L"." + l.ad) == 0))) { if (host) *host = l.ad; return true; } return false; }
 void Shield::count(const std::wstring& kind, const std::wstring& site) { s_.store.number[L"traps"]++; s_.store.saveNumbers(); Lesson* best = nullptr; for (auto& l : st_.learned) if (l.kind == kind && (l.site == site || (!best && l.everywhere))) best = &l; if (best) { best->stopped++; save(); } tell(); }
-bool Shield::opens(const TabRef& t, const std::wstring& url, bool user) {
+bool Shield::opens(const TabRef& t, const std::wstring& url, bool user, const std::wstring& from) {
     if (t->caught && t->caught->clicked) { if (t->caught->opened.empty()) t->caught->opened = url; return true; }
     auto l = level(t->url); if (l <= Guard::Light || !s_.ext.blocking()) return false; auto site = shieldHost(t->url);
     if (isAd(url)) { t->stopped++; count(L"popup", site); return true; }
     if (!user || (GetAsyncKeyState(VK_CONTROL) < 0) || (GetAsyncKeyState(VK_MBUTTON) & 1) || sameOwner(url, t->url) || trustedWindow(url) || !startsWith(url, L"http")) return false;
-    if (l != Guard::Aggressive && !learned(st_, L"popup", site)) return false;
     if (GetTickCount64() - t->clickedAt < 2500 && !t->clicked.empty() && (samePage(t->clicked, url) || sameOwner(t->clicked, url))) return false;   // it was a link to there
+    for (auto& x : st_.learned) if (x.kind == L"fine" && x.site == site && x.ad == shieldHost(url)) return false;
+    if (l != Guard::Aggressive && !learned(st_, L"popup", site)) { offerStop(t, url, from); return false; }
     t->stopped++; count(L"popup", site); if (t->win) t->win->say(L"Peek stopped a pop-up to " + shieldHost(url) + L". Hold Ctrl and click to allow it."); return true;
 }
 bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected) {
@@ -103,8 +105,7 @@ bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected) {
     if (t->caught && t->caught->clicked) { if (away && t->caught->moved.empty()) t->caught->moved = url; return true; }
     auto l = level(t->url); if (l <= Guard::Light || !s_.ext.blocking() || !away) return false; auto site = shieldHost(t->url);
     if (st_.traps && t->twinAt && GetTickCount64() - t->twinAt < 3000) {   // it opened itself in a new tab, and now sends this one away. The address changes daily, so no list has it
-        t->twinAt = GetTickCount64(); t->stopped++; count(L"trap", site); note("shield", L"stopped a click trap on " + Window::logged(*t, t->url)); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); std::weak_ptr<Tab> k = t;
-        if (auto n = t->twin.lock(); n && n->win && samePage(n->url, t->url) && t->win) t->win->after(0, [k, w = t->twin] { auto a = k.lock(), n = w.lock(); if (!a || !n || !n->win || n->win != a->win) return; auto* win = a->win; win->closeTab(win->indexOf(n.get())); win->showTab(win->indexOf(a.get())); });   // the copy has no use
+        t->twinAt = GetTickCount64(); t->stopped++; count(L"trap", site); note("shield", L"stopped a click trap on " + Window::logged(*t, t->url)); auto n = t->twin.lock(); if (n && n->win && n->win == t->win) t->win->after(0, [this, a = std::weak_ptr<Tab>(t), w = t->twin] { auto o = a.lock(), n = w.lock(); if (o && n && o->win && n->win == o->win) twins(o, n); }); else if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); t->twin.reset();   // only once
         return true; }
     if (isAd(url)) { t->stopped++; count(L"redirect", site); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); return true; }
     if (redirected || !learned(st_, L"redirect", site) || GetTickCount64() - t->clickedAt > 1200 || trustedWindow(url) || (!t->clicked.empty() && sameOwner(t->clicked, url))) return false;
@@ -112,8 +113,8 @@ bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected) {
 }
 void Shield::loaded(const TabRef& t) {
     if (shieldPanelOpen() && t->win && t == t->win->current()) t->win->after(900, [this, w = std::weak_ptr<Tab>(t)] { if (auto k = w.lock(); k && shieldPanelOpen()) tally(k); });
-    auto site = shieldHost(t->url); auto l = level(t->url); if (!t->view || site.empty() || l <= Guard::Light || !s_.ext.blocking() || !(l == Guard::Aggressive || learned(st_, L"popup", site) || learned(st_, L"redirect", site))) return;
-    t->view->ExecuteScript(L"(()=>{const w=self.chrome&&chrome.webview;if(!w)return;const post=w.postMessage.bind(w);addEventListener('pointerdown',e=>{const a=e.composedPath().find(n=>n.tagName=='A'&&n.href);post({do:'clicked',id:a?String(a.href).slice(0,3000):''})},true)})()", nullptr);
+    auto site = shieldHost(t->url); auto l = level(t->url); if (!t->view || site.empty() || l <= Guard::Light || !s_.ext.blocking()) return;
+    t->view->ExecuteScript(watcher(t).c_str(), nullptr);
 }
 // Points at something on the page. `click`: the click goes through, and what it tries is written down instead of done.
 void Shield::pick(const TabRef& t, bool click) {
@@ -134,6 +135,7 @@ else{for(const k of['pointerdown','mousedown','pointerup','mouseup','contextmenu
 }
 void Shield::stopPicking(const TabRef& t) { if (!t->picking.empty() && t->view) t->view->ExecuteScript((L"document.getElementById(" + jsonQuote(t->picking) + L")?.peekStop?.()").c_str(), nullptr); t->picking.clear(); t->caught.reset(); }
 void Shield::heard(const TabRef& t, const std::wstring& what, const std::wstring& id) {
+    if (what == L"before") { t->before = id == L"null" ? L"" : id; return; }
     if (what == L"clicked") { t->clicked = id.substr(0, 3000); t->clickedAt = GetTickCount64(); return; }
     if (t->picking.empty() || !t->win) return; if (what == L"pick-off") { t->picking.clear(); t->caught.reset(); return; }
     Json j; if (!Json::parse(toUtf8(id), j)) return; auto sel = j[L"sel"].text; if (sel.empty() || sel.size() > 1500) return; auto c = std::make_shared<Caught>(); c->clicked = true; c->selector = sel; c->name = j[L"name"].text.substr(0, 40); c->link = j[L"link"].text; c->cover = j[L"cover"].flag;

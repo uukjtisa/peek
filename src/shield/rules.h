@@ -14,10 +14,14 @@ Guard levelOf(const std::wstring& name, Guard otherwise);
 //   popup:    opened another site in a new tab, though the click wasn't on a link to it
 //   redirect: sent this tab to another site, though the click wasn't on a link to it
 //   cover:    a clear layer over the page took the click
-struct Lesson { std::wstring kind, site, ad; int stopped = 0; bool everywhere = true; };
+// And what the user answered:
+//   fine:     pop-ups from there to `ad` are wanted
+//   twin, twinkeep:   it opens itself in a new tab: close the old one, or leave both
+//   intro, introkeep: set up what its first click does (`data`), or leave it
+struct Lesson { std::wstring kind, site, ad; int stopped = 0; bool everywhere = true; std::wstring data = {}; };
 struct ShieldState {
     Guard start = Guard::Strong; std::map<std::wstring, Guard> sites;      // hosts without "www."; a site covers what is below it
-    bool links = true, scam = true, cookies = false, social = false, traps = true, nag = true;
+    bool links = true, scam = true, cookies = false, social = false, traps = true, nag = true, notice = true, intro = true, strict = true, gpc = true, hide = true; int twin = 1;   // twin: 1 close the old tab right away, 2 ask first on each site
     bool ads = true, trackers = true, radar = true, malware = true; std::vector<std::wstring> regions, lists;   // `lists`: addresses of the user's own
     std::vector<Lesson> learned; bool moved = false;                       // `moved`: the old blocker's exceptions were taken over
 };
@@ -29,6 +33,7 @@ void learn(ShieldState& s, const Lesson& l); bool learned(const ShieldState& s, 
 
 // Trackers from DuckDuckGo's list: who owns them, and which to block. Peek downloads it; its licence doesn't allow shipping it.
 struct Radar { std::map<std::wstring, std::wstring> owner; std::map<std::wstring, std::vector<std::wstring>> sites, block; };   // host -> company; company -> its own sites; company -> hosts to block
+struct Json; std::wstring startedState(const Json& before, const Json& after);   // what a click left behind, as JSON; empty when there is nothing worth keeping
 bool readRadar(const std::string& json, Radar& out);
 std::wstring companyOf(const Radar& r, const std::wstring& host);          // the company behind a host, or the host's own site
 

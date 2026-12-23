@@ -133,6 +133,7 @@ void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wst
     if (startsWith(what, L"mon-")) { if (startsWith(t->url, L"peek://monitoring")) { if (what != L"mon-stats" && what != L"mon-disk") note("page-button", what); s_.monitor.asked(t.get(), what.substr(4), id); } return; }
     int i = ext_.find(id);
     if (what != L"log" && what != L"hello") note("page-button", what);
+    if (startsWith(what, L"x-")) { if (startsWith(t->url, L"peek://extensions")) extensionAsked(t, what.substr(2), id); return; }
     if (what == L"page") s_.monitor.asked(t.get(), what, id); else if (what == L"log") s_.showLog(id, t.get()); else if (what == L"logcopy" || what == L"logcopyfull") s_.copyReport(id, what == L"logcopyfull"); else if (what == L"logfolder") ShellExecuteW(h_, L"explore", logFolder().c_str(), nullptr, nullptr, SW_SHOWNORMAL); else if (what == L"logdelete") { logDeleteOld(); s_.showLog(L"", t.get()); }
     else if (what == L"hello") s_.tellPages(t.get()); else if (what == L"on" || what == L"off") ext_.enable(i, what == L"on"); else if (what == L"remove") askRemove(id); else if (what == L"reload") ext_.reload(i);
     else if (what == L"options" && id == kBlocker) s_.openUrl(L"peek://shield/", false); else if (what == L"options" && i >= 0) s_.openUrl(L"chrome-extension://" + id + L"/" + ext_.all()[i].options, false); else if (what == L"folder") addFolder(); else if (what == L"store") s_.openUrl(L"https://chromewebstore.google.com/category/extensions", false);
@@ -434,7 +435,7 @@ void Window::wire(const TabPtr& t) {
     v->AddScriptToExecuteOnDocumentCreated(L"(()=>{const C=self.CredentialsContainer,P=self.PublicKeyCredential;if(!C||!C.prototype.create)return;const make=C.prototype.create;"
         L"C.prototype.create={create(o){if(o&&o.mediation==='conditional')return Promise.reject(new DOMException('The operation is not allowed.','NotAllowedError'));return make.apply(this,arguments)}}.create;"
         L"if(P&&P.getClientCapabilities){const caps=P.getClientCapabilities.bind(P);P.getClientCapabilities={async getClientCapabilities(){return{...await caps(),conditionalCreate:false}}}.getClientCapabilities}})()", nullptr);
-    v->AddScriptToExecuteOnDocumentCreated(Keeper::script(), nullptr);
+    v->AddScriptToExecuteOnDocumentCreated(Keeper::script(), nullptr); s_.shield.dress(t); s_.shield.strictness(v);
     v->AddScriptToExecuteOnDocumentCreated(ext_.bridge().c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([t](HRESULT, LPCWSTR) {
         // Only now may the first page load: before this, an extension's own page would miss the bridge.
         auto todo = std::move(t->onView); t->onView.clear(); if (!t->view) return S_OK; if (!todo.empty()) for (auto& f : todo) f(); else if (!t->url.empty()) t->view->Navigate(t->url.c_str()); else if (t->win) t->win->goHome(t); return S_OK; }).Get());
@@ -451,11 +452,11 @@ void Window::wire(const TabPtr& t) {
         CoText src, j; a->get_Source(&src); auto k = weak.lock(); if (!k || !k->win) return S_OK; a->get_WebMessageAsJson(&j);
         if (startsWith(src.str(), L"file:") && k->win->s_.viewer.heard(k, j.str())) return S_OK;
         if (!startsWith(src.str(), L"peek://")) {
-            Json m; if (j.str().size() > 6000 || !Json::parse(toUtf8(j.str()), m)) return S_OK; auto& what = m[L"do"].text; auto& id = m[L"id"].text;
+            Json m; if (j.str().size() > 60000 || (j.str().size() > 6000 && j.str().find(L"\"before\"") == std::wstring::npos) || !Json::parse(toUtf8(j.str()), m)) return S_OK; auto& what = m[L"do"].text; auto& id = m[L"id"].text;
             if (startsWith(what, L"login")) {   // from Keeper::script. Only the page in front, and only about itself
                 auto& keep = k->win->s_.keeper; if (originOf(src.str()) != originOf(k->url)) return S_OK; Json p;
                 if (what == L"login") keep.field(k, id); else if (what == L"login-off") k->win->after(180, [k] { if (k->win) k->win->s_.keeper.field(k, L""); }); else if (what == L"login-user") keep.typed(k, id.substr(0, 300), L""); else if (what == L"login-sent" && Json::parse(toUtf8(id), p) && p.items.size() == 2) keep.typed(k, p.items[0].text, p.items[1].text); return S_OK; }
-            if (what == L"clicked" || what == L"pick" || what == L"caught" || what == L"pick-off") { k->win->s_.shield.heard(k, what, id); return S_OK; }
+            if (what == L"clicked" || what == L"before" || what == L"pick" || what == L"caught" || what == L"pick-off") { k->win->s_.shield.heard(k, what, id); return S_OK; }
             if (what != L"float") return S_OK;
             auto size = split(m[L"id"].text, L'x'); k->floatW = _wtoi(size[0].c_str()); k->floatH = size.size() > 1 ? _wtoi(size[1].c_str()) : 0; k->floatAsked = GetTickCount64();
             if (auto n = k->child.lock(); n && n->win && !n->win->floating() && k->floatAsked - k->childAt < 1500) { k->floatAsked = 0; n->win->floatOut(n, k->floatW, k->floatH); }   // the window came first
@@ -564,7 +565,7 @@ void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventAr
     if (startsWith(u.str(), L"peek:") && !fromExtension) return;
     note("popup", L"tab " + std::to_wstring(k->id) + L" " + (user ? L"clicked open " : L"opens by itself ") + logged(*k, u.str()));
     // A link that hides its opener has no source, and neither has an extension; only the first follows a click on the page.
-    if (!startsWith(src.str(), L"chrome-extension:") && (!fromExtension || !startsWith(u.str(), L"peek:")) && s_.shield.opens(k, u.str(), user && (!fromExtension || k->clickedAt == 0 || GetTickCount64() - k->clickedAt < 3000))) { note("shield", L"stopped a new tab"); return; }
+    if (!startsWith(src.str(), L"chrome-extension:") && (!fromExtension || !startsWith(u.str(), L"peek:")) && s_.shield.opens(k, u.str(), user && (!fromExtension || k->clickedAt == 0 || GetTickCount64() - k->clickedAt < 3000), src.str())) { note("shield", L"stopped a new tab"); return; }
     if (!user && src.p && *src.p && !startsWith(src.str(), L"chrome-extension:")) { say(L"Pop-up blocked: " + shortAddress(u.str()).substr(0, 60)); return; }
     ComPtr<ICoreWebView2Deferral> wait; a->GetDeferral(&wait); ComPtr<ICoreWebView2NewWindowRequestedEventArgs> args = a;
     bool behind = GetAsyncKeyState(VK_CONTROL) < 0 && GetAsyncKeyState(VK_SHIFT) >= 0; if (GetAsyncKeyState(VK_MBUTTON) & 1) behind = true; if (s_.takeBehind(u.str())) behind = true;
@@ -574,7 +575,7 @@ void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventAr
         k->child = n; k->childAt = GetTickCount64();
         if (k->floatAsked && k->childAt - k->floatAsked < 1500) { k->floatAsked = 0; floatOut(n, k->floatW, k->floatH); return; }
     }
-    if (user && sameOwner(u.str(), k->url)) { k->twinAt = GetTickCount64(); k->twin = n; }
+    if (user) k->popped = n; if (user && sameOwner(u.str(), k->url)) { k->twinAt = GetTickCount64(); k->twin = n; }
     n->group = k->group;   // a link opened from a group stays in it
     tabs_.insert(tabs_.begin() + at, n); if (at <= cur_) cur_++; fixGroups(); at = indexOf(n.get()); ensureView(n); if (!behind) select(at); else refresh(); later();
 }

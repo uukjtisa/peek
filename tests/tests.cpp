@@ -12,6 +12,7 @@
 #include "profile/profiles.h"
 #include "browser/address.h"
 #include "browser/crx.h"
+#include "browser/site_access.h"
 #include "common/log.h"
 #include "net/verdict.h"
 #include "common/text.h"
@@ -50,6 +51,25 @@ static void placeTests() {
 static void hostTests() {
     HostList h; CHECK(h.add("[{\"action\":{\"type\":\"block\"},\"condition\":{\"requestDomains\":[\"ads.example\",\"t.co.uk\"]}},{\"action\":{\"type\":\"block\"},\"condition\":{\"urlFilter\":\"||bat.bing.com^\"}},{\"action\":{\"type\":\"block\"},\"condition\":{\"urlFilter\":\"||good.example/ad.js\"}},{\"action\":{\"type\":\"allow\"},\"condition\":{\"requestDomains\":[\"fine.example\"]}},{\"action\":{\"type\":\"block\"},\"condition\":{\"requestDomains\":[\"only.example\"],\"initiatorDomains\":[\"a.example\"]}}]") == 3); h.done();
     CHECK(h.has(L"ads.example") && h.has(L"cdn.ads.example") && h.has(L"bat.bing.com") && h.has(L"x.t.co.uk")); CHECK(!h.has(L"bing.com") && !h.has(L"myads.example") && !h.has(L"example") && !h.has(L"good.example") && !h.has(L"fine.example") && !h.has(L"only.example") && !h.has(L"")); CHECK(h.add("not a list") == 0);
+}
+static void startedTests() {   // what a click left behind, and what is never kept of it
+    auto of = [](const char* a, const char* b) { Json x, y; Json::parse(a, x); Json::parse(b, y); return startedState(x, y); }; Json j;
+    auto s = of(R"({"u":"https://m.example/film?id=3","s":{"a":"1"},"l":{},"c":"_ga=1; lang=en"})", R"({"u":"https://m.example/film?id=3&go=1#play","s":{"a":"1","ready":"yes"},"l":{"adseen":"1","authToken":"xyz","amplitude_id":"7"},"c":"_ga=2; lang=en; shown=1; PHPSESSION=9"})");
+    CHECK(Json::parse(toUtf8(s), j)); IS(j[L"q"][L"go"].text, L"1"); IS(j[L"h"].text, L"play"); IS(j[L"p"].text, L"/film"); IS(j[L"s"][L"ready"].text, L"yes"); IS(j[L"l"][L"adseen"].text, L"1"); IS(j[L"c"][L"shown"].text, L"1");
+    CHECK(j[L"q"].fields.size() == 1 && j[L"s"].fields.size() == 1 && j[L"l"].fields.size() == 1 && j[L"c"].fields.size() == 1);
+    CHECK(of(R"({"u":"https://m.example/","s":{},"l":{},"c":""})", R"({"u":"https://m.example/","s":{},"l":{},"c":"_ga=1"})").empty() && of("{}", "{}").empty()); CHECK(of(R"({"u":"https://m.example/a","s":{},"l":{},"c":""})", R"({"u":"https://m.example/b?x=1","s":{},"l":{},"c":""})").empty());
+    ShieldState t; t.twin = 2; t.gpc = false; learn(t, { L"intro", L"m.example", L"", 0, false, s }); auto back = readShield(writeShield(t)); CHECK(back.twin == 2 && !back.gpc && back.hide && back.learned.size() == 1); IS(back.learned[0].data, s);
+}
+static void accessTests() {   // an extension narrowed to some sites
+    const char* text = R"({"permissions":["storage","tabs","http://old.example/*"],"host_permissions":["<all_urls>","https://*.maps.example/*"],"optional_host_permissions":["*://*/*"],"content_scripts":[{"matches":["*://*/*"],"js":["a.js"]},{"matches":["https://only.example/x*"],"js":["b.js"]},{"matches":["file:///*"],"js":["c.js"]}]})";
+    auto read = [&](SiteAccess a) { Json m; Json::parse(text, m); limitManifest(m, a); return m; }; auto list = [](const Json& j) { std::wstring o; for (auto& x : j.items) o += (o.empty() ? L"" : L" ") + x.text; return o; };
+    Json whole; Json::parse(text, whole); IS(jsonText(read({})), jsonText(whole)); auto asks = asksFor(whole); CHECK(asks.size() == 3 && asks[0] == L"sites" && asks[2] == L"tabs");
+    SiteAccess a; a.mode = SiteAccess::Sites; a.sites = { L"news.example", L"www.maps.example" }; auto m = read(a); IS(list(m[L"host_permissions"]), L"file:///* *://*.news.example/* *://*.www.maps.example/* https://*.www.maps.example/*"); IS(list(m[L"permissions"]), L"storage tabs"); CHECK(m[L"optional_host_permissions"].kind == Json::Null && m[L"content_scripts"].items.size() == 2); IS(list(m[L"content_scripts"].items[0][L"matches"]), L"*://*.news.example/* *://*.www.maps.example/*");
+    CHECK(a.reaches(L"news.example") && a.reaches(L"m.news.example") && !a.reaches(L"badnews.example") && !a.reaches(L"example"));
+    a.sites = { L"only.example" }; a.files = false; m = read(a); CHECK(m[L"content_scripts"].items.size() == 2); IS(list(m[L"content_scripts"].items[1][L"matches"]), L"https://only.example/x*"); IS(list(m[L"host_permissions"]), L"*://*.only.example/*");
+    SiteAccess c; c.mode = SiteAccess::Clicked; m = read(c); IS(list(m[L"host_permissions"]), L"file:///*"); CHECK(!c.reaches(L"news.example")); c.now = L"news.example"; CHECK(c.reaches(L"news.example") && c.narrow()); m = read(c); IS(list(m[L"content_scripts"].items[0][L"matches"]), L"*://*.news.example/*");
+    SiteAccess f; f.files = false; m = read(f); IS(list(m[L"host_permissions"]), L"http://*/* https://*/* https://*.maps.example/*"); CHECK(m[L"content_scripts"].items.size() == 2 && m[L"optional_host_permissions"].items.size() == 1);
+    CHECK(goodShortcut(L"Alt+Shift+R") && goodShortcut(L"Ctrl+7") && !goodShortcut(L"Shift+R") && !goodShortcut(L"Alt") && !goodShortcut(L"Alt+R+T") && !goodShortcut(L"Alt+r"));
 }
 static void agentTests() {
     // ---- agents: the user's rules, what a click looks like, and how a command is read ----
@@ -147,8 +167,8 @@ int main() {
       CHECK(engineModes(s) == L"{\"none\":[\"127.0.0.1\",\"localhost\"],\"basic\":[],\"optimal\":[],\"complete\":[\"all-urls\",\"site.org\"]}"); CHECK(engineRulesets(s).find(L"annoyances-cookies") != std::wstring::npos && engineRulesets(s).find(L"annoyances-social") == std::wstring::npos);
       Radar r; std::string d = "{\"trackers\":{\"track.me\":{\"owner\":{\"name\":\"Me Inc\",\"displayName\":\"Me Ads (Me)\",\"ownedBy\":\"Me Holding\"},\"default\":\"block\"}"; for (int i = 0; i < 120; i++) d += ",\"t" + std::to_string(i) + ".net\":{\"owner\":{\"name\":\"T\"},\"default\":\"ignore\"}"; d += "},\"entities\":{\"Me Holding\":{\"domains\":[\"me.com\",\"track.me\"],\"displayName\":\"Me\"}},\"domains\":{\"me.com\":\"Me Holding\"}}";
       CHECK(readRadar(d, r) && r.block.size() == 1 && companyOf(r, L"a.b.track.me") == L"Me Ads" && companyOf(r, L"cdn.me.com") == L"Me" && companyOf(r, L"x.y.other.org") == L"other.org" && !readRadar("{}", r));
-      Json j; CHECK(Json::parse(toUtf8(engineRules(s, r)), j) && j.items.size() == 3); auto& c = j.items[1][L"condition"]; CHECK(c[L"initiatorDomains"].items.size() == 1 && c[L"initiatorDomains"].items[0].text == L"site.org" && c[L"excludedInitiatorDomains"].items.size() == 4); CHECK(j.items[2][L"condition"][L"requestDomains"].items[0].text == L"ad.example");
-      ShieldState off; off.sites.clear(); CHECK(engineRules(off, r) == L"[]"); off.start = Guard::Aggressive; CHECK(Json::parse(toUtf8(engineRules(off, r)), j) && j.items.size() == 2 && j.items[0][L"condition"][L"requestDomains"].kind == Json::Null);
+      Json j; CHECK(Json::parse(toUtf8(engineRules(s, r)), j) && j.items.size() == 4); auto& c = j.items[2][L"condition"]; CHECK(c[L"initiatorDomains"].items.size() == 1 && c[L"initiatorDomains"].items[0].text == L"site.org" && c[L"excludedInitiatorDomains"].items.size() == 4); CHECK(j.items[3][L"condition"][L"requestDomains"].items[0].text == L"ad.example"); CHECK(j.items[0][L"action"][L"type"].text == L"modifyHeaders" && j.items[0][L"condition"][L"excludedRequestDomains"].items.size() == 2 && j.items[1][L"action"][L"type"].text == L"redirect");
+      ShieldState off; off.sites.clear(); CHECK(Json::parse(toUtf8(engineRules(off, r)), j) && j.items.size() == 2); off.start = Guard::Light; CHECK(Json::parse(toUtf8(engineRules(off, r)), j) && j.items.size() == 1); off.start = Guard::Off; CHECK(engineRules(off, r) == L"[]"); off.gpc = false; off.start = Guard::Aggressive; CHECK(Json::parse(toUtf8(engineRules(off, r)), j) && j.items.size() == 2 && j.items[0][L"condition"][L"requestDomains"].kind == Json::Null);
       CHECK(trustedWindow(L"https://accounts.google.com/o/oauth2") && trustedWindow(L"about:blank") && !trustedWindow(L"https://google.com.ads.net/") && !trustedWindow(L"https://dulyhagglermounting.com/1")); }
     // how a speed compares, from the table Peek ships
     { std::string d; CHECK(readFile(L"res\\data\\speeds.json", d) || readFile(L"..\\res\\data\\speeds.json", d)); auto ph = standing(d, L"PH", Measure::Down, 114); CHECK(ph.known && ph.checked && std::abs(ph.percent - 50) < 2 && ph.word == L"Average" && ph.middle == 114); CHECK(standing(d, L"", Measure::Down, 129.68).word == L"Average");
@@ -241,7 +261,7 @@ int main() {
     { Store s; wchar_t d[MAX_PATH]; GetTempPathW(MAX_PATH, d); s.folder = std::wstring(d) + L"peek-tests-windows"; CreateDirectoryW(s.folder.c_str(), nullptr); SavedWindow a, b; a.tabs = { { L"https://a.b/", L"A" } }; b.tabs = { { L"https://c.d/", L"C", false, 3 }, { L"https://e.f/", L"E", true } }; b.main = true; b.w = 900; s.saveSession({ a, b });
       std::vector<Closed> gone(7); for (auto& g : gone) g.window = std::make_shared<SavedWindow>(b); gone.push_back({ { L"https://x.y/", L"one tab" } }); s.saveClosed(gone); Store back; back.load(s.folder); CHECK(back.session.size() == 2 && !back.session[0].main && back.session[1].main && back.session[1].w == 900 && back.session[1].tabs[0].group == 3 && back.session[1].tabs[1].pinned); CHECK(back.closedWindows().size() == 5 && back.closedWindows()[0].tabs.size() == 2);
       for (auto f : { L"\\session.txt", L"\\closed.txt" }) DeleteFileW((s.folder + f).c_str()); RemoveDirectoryW(s.folder.c_str()); }
-    agentTests(); placeTests(); hostTests();
+    agentTests(); placeTests(); hostTests(); startedTests(); accessTests();
     // pinned tabs stay at the left while the window is squeezed and widened again
     { int bad = 0; for (int pinned : { 1, 3, 5 }) for (int on : { 0, pinned, 9, 15 }) for (int grouped = 0; grouped < 2; grouped++) { bar::Shape s; s.active = 170; s.face = true; if (grouped) s.chips = { { pinned + 1, 3, 60, false } }; auto wide = bar::arrange(1300, 16, on, 3, -1, {}, pinned, s); s.start = wide.first; s.shown = wide.last - wide.first + wide.pins;
         for (int step = 0; step < 300; step++) { float w = step < 150 ? 1300 - step * 5.4f : 495 + (step - 150) * 5.4f; auto q = bar::arrange(w, 16, on, 3, -1, {}, pinned, s); s.start = q.first; s.shown = q.last - q.first + q.pins; bool ok = q.fits(on); float x = q.strip.x - .6f; for (int i = 0; i < 16; i++) if (q.fits(i)) { ok = ok && q.tabs[i].x >= x && q.tabs[i].w > 20; x = q.tabs[i].x + q.tabs[i].w; } ok = ok && x <= q.strip.x + q.strip.w + .6f; if (w > (pinned == 5 ? 900 : 800)) for (int i = 0; i < pinned; i++) ok = ok && q.fits(i);
