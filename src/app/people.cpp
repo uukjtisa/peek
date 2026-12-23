@@ -25,10 +25,10 @@ void Shared::peopleChanged(bool tell) {
 void Window::profileMenu() {
     if (menuJustClosed(kProfileMenu)) return; prepareSeed(s_.root); std::vector<Row> r; int i = 0;
     for (auto& p : s_.people.all) { Row k; k.id = 100 + i++; k.text = p.name; k.picture = facePicture(faceOf(s_.root, p), 48); k.current = p.id == s_.me; k.right = k.current ? L"This window" : p.lock && !hubOf(s_.root, p.id) ? L"Locked" : hubOf(s_.root, p.id) ? L"Open" : L""; r.push_back(k); }
-    r.push_back({}); r.push_back({ 1, 0xE710, L"New profile\u2026", L"" }); r.push_back({ 2, 0xE77B, L"Guest window", L"" }); r.push_back({ 3, 0xE713, L"Manage profiles", L"" });
+    r.push_back({}); if (!s_.google.on()) { r.push_back({ 4, 0xE8FA, L"Sign in to Google", L"" }); r.push_back({}); } r.push_back({ 1, 0xE710, L"New profile\u2026", L"" }); r.push_back({ 2, 0xE77B, L"Guest window", L"" }); r.push_back({ 3, 0xE713, L"Manage profiles", L"" });
     bool face = bar_.model().face != nullptr;
     showMenu(h_, kProfileMenu, bar_.below(face ? Part::Face : Part::More, 0, true), true, 290, r, [this](int id) {
-        if (id == 1) s_.openUrl(s_.guest() ? L"peek://settings/" : L"peek://settings/?new", false); else if (id == 2) openPeek(s_.root, kGuest); else if (id == 3) s_.openUrl(L"peek://settings/?profiles", false);
+        if (id == 1) s_.openUrl(s_.guest() ? L"peek://settings/" : L"peek://settings/?new", false); else if (id == 2) openPeek(s_.root, kGuest); else if (id == 4) s_.google.asked(L"signin", L""); else if (id == 3) s_.openUrl(L"peek://settings/?profiles", false);
         else if (id >= 100 && id - 100 < (int)s_.people.all.size() && s_.people.all[id - 100].id != s_.me) openPeek(s_.root, s_.people.all[id - 100].id); });
 }
 void Window::openAs(const TabPtr& t, POINT at) {
