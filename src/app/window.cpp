@@ -120,7 +120,7 @@ void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wst
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
         if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } if (!s_.waking) after(1000, [this] { s_.startPicture.Reset(); }); else after(4000, [this] { s_.startPicture.Reset(); awake(); });   /* normally the page says sooner that its scene is ready to be seen */ s_.monitor.loaded(kHome, 0); if (t != current() && shows(t)) showView(t, true); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
-        else if (what == L"home-over") { if (t == current()) s_.showUntil = 0; }
+        else if (what == L"home-over") { if (t == current()) s_.showUntil = GetTickCount64() + 3500; }   // the calm scene settles first
         else if (what == L"home-set") { after(s_.waking ? 250 : 0, [this] { s_.startPicture.Reset(); awake(); }); }
         else if (what == L"home-drawn") { t->homeAnswer = _wtoi(id.c_str()); if (t->homeAnswer == t->homeAsk) t->homeTries = 0; }
         else s_.homeAsked(t.get(), what.substr(5), id);

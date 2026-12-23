@@ -83,6 +83,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   search bar with Google, DuckDuckGo, Bing or Brave.
 - **Scenes that open with a show.** A star caves in and leaves a black hole, the fog lifts off a lake, an ink drawing fills with
   cherry blossom. Pick one for each scene, set its pace, replay it, or turn it off. Typing or clicking skips it.
+  Five of them have nights of their own, with fireflies, lanterns or a glowing tide, and can follow your clock.
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
