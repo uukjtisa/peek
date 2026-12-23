@@ -77,7 +77,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   and a check that shows whether a bad connection is your PC, router or provider. It measures only while it is open.
 - **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
   diagrams), pictures you can crop and draw on, a video player with instant previews, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
-  moves with the beat, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
+  moves with the beat, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
 - **PDFs** open in a tab too, and web pages on your PC get an Edit button. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name

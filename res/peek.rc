@@ -57,6 +57,7 @@
 46 RCDATA "view/sound.js"
 47 RCDATA "view/book.js"
 48 RCDATA "view/deck.js"
+49 RCDATA "view/style.js"
 50 RCDATA "view/lib/code.js.gz"
 51 RCDATA "view/lib/md.js.gz"
 52 RCDATA "view/lib/math.js.gz"
