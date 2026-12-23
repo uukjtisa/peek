@@ -157,10 +157,16 @@ void Bar::paint() {
     c.clip(l_.strip.x, 0, (std::max)(0.f, stripEnd - l_.strip.x), bar::kHeight);
     for (int g = 0; g < (int)std::min(l_.chips.size(), m_.groups.size()); g++) {   // the name, and a line in its colour under its tabs
         auto& k = m_.groups[g]; float x = chipLeft(g), w = drawn((const void*)(INT_PTR)k.id, 0, l_.chips[g].w).w; if (w < 2) continue; c.clip(x, 0, w, bar::kHeight); auto ink = groupColor(k.color); bool on = hot_ == Part::Group && hotI_ == g; std::wstring n = k.name.substr(0, 40); if (k.folded) n += (n.empty() ? L"" : L"  ") + std::to_wstring(k.count);
-        if (n.empty() || (l_.chips[g].w > 0 && l_.chips[g].w <= bar::kDot)) c.box(x + 3, y + 7, 14, 14, ink, 7, on ? .8f : 1); else { c.box(x, y + 4, w, 20, ink, 6, on ? .85f : 1); c.text(n, x + 9, y + 4, l_.chips[g].w > 0 ? l_.chips[g].w - 14 : w, 20, groupInk(), { 12, true }); if (on) c.ring(x, y + 4, w, 20, t.text, 6, 1); }
+        if (n.empty() || (l_.chips[g].w > 0 && l_.chips[g].w <= bar::kDot)) { if (!k.folded) c.box(x + 9, y + 18, 2, 10, ink); c.box(x + 3, y + 7, 14, 14, ink, 7, on ? .8f : 1); } else { const float cy = k.folded ? y + 4 : y + 3, ch = k.folded ? 20.f : 25.f;   /* an open group's name reaches down into its line */ c.box(x, cy, w, ch, ink, 6, on ? .85f : 1); if (!k.folded) c.box(x + w - 7, bar::kHeight - 6, 7, 2, ink); c.text(n, x + 9, cy, l_.chips[g].w > 0 ? l_.chips[g].w - 14 : w, ch - (k.folded ? 0 : 1), groupInk(), { 12, true }); if (on) c.ring(x, cy, w, ch, t.text, 6, 1); }
         c.unclip();
     }
+    auto under = [&](bool top) {   // one unbroken line per group, from its name to its last tab. A held tab from elsewhere passes over it; one of its own carries it along
+        for (int g = 0; g < (int)std::min(l_.chips.size(), m_.groups.size()); g++) { auto& k = m_.groups[g]; if (k.folded) continue; float from = 1e9f, to = -1; bool mine = false;
+            for (int i = k.first; i < k.first + k.count && i < (int)std::min(l_.tabs.size(), m_.tabs.size()); i++) { if (!l_.fits(i) && !held(i)) continue; mine |= held(i); float x = shownLeft(i), w = held(i) ? l_.tabs[i].w : drawn(m_.tabs[i].id, l_.tabs[i].x, l_.tabs[i].w).w; if (w < 2) continue; from = (std::min)(from, x + 5); to = (std::max)(to, x + w - 5); }
+            if (to < 0 || (top && !mine)) continue; if (float w = drawn((const void*)(INT_PTR)k.id, 0, l_.chips[g].w).w; w >= 2) from = (std::min)(from, chipLeft(g) + (std::min)(w - 1, 9.f)); if (to > from) c.box(from, bar::kHeight - 6, to - from, 2, groupColor(k.color), 1); }
+    };
     for (int turn = 0, total = (int)std::min(l_.tabs.size(), m_.tabs.size()); turn <= total + 1; turn++) {
+        if (turn == total) under(false);
         int i = turn == total ? other() : turn > total ? dragged_ : turn; if (i < 0 || i >= total || (turn < total && held(i))) continue;   // the held tab is drawn last, on top
         bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || held(i) ? s.x : 0, l_.fits(i) || held(i) ? s.w : 0); s = { shownLeft(i), held(i) ? s.w : at.w }; if (!l_.fits(i) && !held(i)) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
         if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && !held(i)) h = false;
@@ -170,7 +176,6 @@ void Bar::paint() {
         else if (carries) { } else if (a) c.box(s.x, y, s.w, bar::kButtonH, t.tab, 4); else if (h) c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4);
         if (!carries && !one) c.ring(s.x, y, s.w, bar::kButtonH, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
         if (b.beside && !one) c.box(s.x + 5, y, s.w - 10, 2, t.accent, 1);   // on show beside the open tab
-        for (auto& g : m_.groups) if (!g.folded && i >= g.first && i < g.first + g.count) c.box(s.x + 5, bar::kHeight - 6, s.w - 10, 2, groupColor(g.color), 1);
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);
         if (b.loading) c.spinner(x, y + 6, 16, turn_);
@@ -191,8 +196,9 @@ void Bar::paint() {
         if ((a && edit_) || flash_ == i) c.ring(s.x, y, s.w, bar::kButtonH, t.accent);
         c.unclip();
     }
+    if (dragged_ >= 0) under(true);
     for (int i = 0; i + 1 < (int)m_.tabs.size(); i++) if (m_.tabs[i].join == 1 && joined(i)) {   // one outline around both halves of a split, and a thin line between them
-        float x0 = shownLeft(i), x1 = shownLeft(i + 1); if (x0 > stripEnd || x1 < x0) continue; float end = x1 + (held(i) ? l_.tabs[i + 1].w : drawn(m_.tabs[i + 1].id, l_.tabs[i + 1].x, l_.tabs[i + 1].w).w); bool on = i == m_.active || i + 1 == m_.active, asleep = m_.tabs[i].asleep && m_.tabs[i + 1].asleep;
+        float x0 = shownLeft(i), x1 = shownLeft(i + 1); if (x0 > stripEnd || x1 < x0) continue; float end = x1 + (held(i) ? l_.tabs[i + 1].w : drawn(m_.tabs[i + 1].id, l_.tabs[i + 1].x, l_.tabs[i + 1].w).w); if (end - x0 < 12) continue;   /* folded away with its group */ bool on = i == m_.active || i + 1 == m_.active, asleep = m_.tabs[i].asleep && m_.tabs[i + 1].asleep;
         if (!(on && edit_)) { c.ring(x0, y, end - x0, bar::kButtonH, on || !asleep ? t.strong : t.edge, 4, 1); c.box(x1 - bar::kGap / 2 - .5f, y + 6, 1, bar::kButtonH - 12, t.strong); } }
     c.unclip();
     if (l_.all.w > 0) {
