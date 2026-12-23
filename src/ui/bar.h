@@ -12,7 +12,7 @@ struct BarModel {
     std::vector<BarTab> tabs; std::vector<BarGroup> groups; int active = 0; std::vector<BarExtension> extensions;
     bool canBack = false, canForward = false, phone = false, pinned = false, maximised = false;
     int lead = 0;   // 1: the main window, 2: a side window, 0: the only one
-    Picture mark, face; std::wstring who; bool line = false; D2D1_COLOR_F color{};   // whose window this is; no face while there is one profile
+    Picture mark, face; std::wstring who; bool line = false; D2D1_COLOR_F color{};   // whose window this is
 };
 class Bar {
 public:

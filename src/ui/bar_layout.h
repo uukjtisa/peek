@@ -11,7 +11,7 @@ constexpr float kSoundMin = 82;   // a tab that plays never gets thinner: its ic
 constexpr float kTight = 680, kDragTight = 28, kActiveTight = 170, kDot = 20, kTypeAlone = 900, kTypeRoom = 300, kSpare = 18;   // below kTypeAlone wide, an address with less than kTypeRoom to type in gets the row to itself
 struct Span { float x = 0, w = 0; bool has(float p) const { return p >= x && p < x + w; } };
 struct Layout {
-    Span lead, face;                      // which window this is, and whose. Nothing when there is only one
+    Span lead, face;                      // which window this is (nothing when there is only one), and whose
     Span back, forward, reload, strip, all, add, drag, pin, more, minimise, maximise, close;
     std::vector<Span> chips;              // the coloured names in front of tab groups
     std::vector<Span> tabs, extensions;   // tab spans are already scrolled; clip them to `strip`
