@@ -124,6 +124,7 @@ void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wst
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
     if (startsWith(what, L"acc-")) { if (!startsWith(t->url, L"peek://accounts")) return; if (what == L"acc-page") s_.monitor.asked(t.get(), L"page", id); else if (what == L"acc-join") s_.openUrl(L"https://bitwarden.com/go/start-free/", false); else s_.keeper.asked(t.get(), what.substr(4), id); return; }
+    if (startsWith(what, L"split-")) { if (picker(t)) pickAsked(t, what.substr(6), id); return; }
     if (what == L"secret-go") { if (t->secret && t->url == L"peek://private/") if (auto u = toUrl(id.substr(0, 4000)); !u.empty()) navigate(t, u); return; }
     if (startsWith(what, L"mem-")) { if (startsWith(t->url, L"peek://history") || startsWith(t->url, L"peek://bookmarks")) s_.memory.asked(t.get(), what.substr(4), id); return; }
     if (startsWith(what, L"ag-")) { if (startsWith(t->url, L"peek://agents")) { if (what == L"ag-page") s_.monitor.asked(t.get(), L"page", id); else s_.pilot.asked(t.get(), what.substr(3), id); } return; }
@@ -241,7 +242,7 @@ void Window::select(int i, bool focus) {
 void Window::focusPage() { auto t = current(); if (GetForegroundWindow() != h_) return; if (t->ctl && (!t->url.empty() || t->home == 2)) t->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); else SetFocus(h_); }
 void Window::closeTab(int i) {
     if (i < 0 || i >= (int)tabs_.size()) return;
-    auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
+    auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret && !picker(t)) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
     auto beside = mateOf(t); unpair(t, false); bar_.stopEdit(); dropView(t); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
     if (t->secret) secretGone();
     if (tabs_.empty() && (float_ || side())) { closeEmpty(); return; }
@@ -298,7 +299,7 @@ void Window::tabActions(int i, POINT at) {
         for (auto& g : groupsNow_) if (g.id != t->group && shown++ < 5) { Row k = row(200 + g.id, 0, L"Add to " + (g.name.empty() ? L"group of " + std::to_wstring(g.count) : g.name)); k.group = g.color; r.push_back(k); }
         if (t->group) r.push_back(row(21, 0xE711, L"Remove from group"));
     }
-    if (!float_) { r.push_back({}); if (mateOf(t)) { r.push_back(row(28, 0xE8AB, L"Swap sides", L"", shows(t))); r.push_back(row(27, 0xE8A7, L"Take out of split view", t == current() ? L"Ctrl+Shift+S" : L"")); } else r.push_back(row(29, 0xE89F, t == current() ? L"Split with the last tab" : L"Open beside this one", t == current() ? L"Ctrl+Shift+S" : L"", n > 1)); }
+    if (!float_) { r.push_back({}); if (mateOf(t)) { r.push_back(row(28, 0xE8AB, L"Swap sides", L"", shows(t))); r.push_back(row(27, 0xE8A7, L"Take out of split view", t == current() ? L"Ctrl+Shift+S" : L"")); } else r.push_back(row(29, 0xE89F, t == current() ? L"Split this tab\u2026" : L"Open beside this one", t == current() ? L"Ctrl+Shift+S" : L"")); }
     r.push_back({}); r.push_back(row(4, 0xE72C, L"Reload", L"", !t->url.empty())); r.push_back(row(5, 0xE8C8, L"Duplicate", L"", !t->url.empty())); r.push_back(row(25, 0xEC4A, L"Let go", L"Frees memory", !t->secret && t->ctl != nullptr && !t->url.empty() && n > 1));
     r.push_back(row(6, t->pinned ? 0xE77A : 0xE718, t->pinned ? L"Unpin" : L"Pin")); r.push_back(row(22, 0xE80F, L"Add to home screen", L"", !t->url.empty() && !startsWith(t->url, L"peek://"))); r.push_back(row(23, 0xE7F4, L"Add to the desktop", L"", !t->url.empty())); if (s_.people.many() || s_.guest()) r.push_back(row(24, 0xE77B, L"Open in another profile\u2026", L"", !t->url.empty())); r.push_back(row(7, t->muted ? 0xE767 : 0xE74F, t->muted ? L"Unmute tab" : L"Mute tab", L"", t->view != nullptr && !t->url.empty()));
     if (s_.pilot.rules().on) { Row k = row(26, 0xE72E, L"Keep private from agents", L"", !t->url.empty() && !t->secret); k.on = t->priv; r.push_back(k); }
@@ -313,7 +314,7 @@ void Window::tabActions(int i, POINT at) {
         case 20: newGroup(t, upright() ? at : bar_.below(Part::Tab, i)); break; case 21: leaveGroup(t); break;
         case 3: moveTo(t, nullptr); break;
         case 4: if (t->view) t->view->Reload(); else ensureView(t); break;
-        case 27: unpair(t); break; case 28: swapSides(); break; case 29: if (t == current()) splitKey(); else pair(current(), t, true); break;
+        case 27: unpair(t); break; case 28: swapSides(); break; case 29: if (t == current()) splitPick(); else pair(current(), t, true); break;
         case 25: letGoNow(t); break; case 26: t->priv = !t->priv; refresh(); bar_.relayout(); later(); break;
         case 5: { auto d = t->secret ? addSecret(t->url, i + 1, false) : addTab(t->url, t->title, false, i + 1); d->group = t->group; fixGroups(); select(indexOf(d.get())); break; }
         case 6: pin(t, !t->pinned); break; case 7: mute(t, !t->muted); break; case 8: closeTab(i); break;
@@ -407,7 +408,7 @@ void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) 
     if (static bool asked = false; !asked) { asked = true; s_.google.check(); }   // later ones come from Google's own pages and the home screen
     SetWindowPos(bar_.hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     if (t == current() && !bar_.editing() && !s_.drag.pressed()) focusPage();
-    c->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>([w = std::weak_ptr<Tab>(t)](ICoreWebView2Controller*, IUnknown*) { if (auto k = w.lock(); k && k->win && k == k->win->besideNow()) k->win->after(0, [k] { if (k->win && k == k->win->besideNow()) k->win->select(k->win->indexOf(k.get()), false); }); return S_OK; }).Get(), nullptr);   // a click on the other side makes that one the open tab
+    c->add_GotFocus(Callback<ICoreWebView2FocusChangedEventHandler>([w = std::weak_ptr<Tab>(t)](ICoreWebView2Controller*, IUnknown*) { if (auto k = w.lock(); k && k->win && k == k->win->besideNow() && k->win->current()->ctl) k->win->after(0, [k] { if (k->win && k == k->win->besideNow()) k->win->select(k->win->indexOf(k.get()), false); }); return S_OK; }).Get(), nullptr);   // a click on the other side makes that one the open tab
     refresh();
 }
 void Window::wire(const TabPtr& t) {
@@ -700,7 +701,7 @@ void Window::refresh() {
 }
 void Window::later() { dirty_ = true; SetTimer(h_, kSave, 2000, nullptr); }
 SavedWindow Window::saved() const {
-    SavedWindow o; for (int i = 0; i < count(); i++) { if (tabs_[i]->secret) continue; if (i == cur_) o.active = (int)o.tabs.size(); o.tabs.push_back({ tabs_[i]->url.empty() ? std::wstring(kHome) : tabs_[i]->url, tabs_[i]->title, tabs_[i]->pinned, tabs_[i]->group, tabs_[i]->priv }); if (auto m = mateOf(tabs_[i]); m && !m->secret) { auto& p = o.tabs.back(); p.beside = (std::min)(i, indexOf(m.get())) + 1; p.right = tabs_[i]->right; p.part = tabs_[i]->part; } }
+    SavedWindow o; for (int i = 0; i < count(); i++) { if (tabs_[i]->secret || picker(tabs_[i])) continue; if (i == cur_ || (picker(tabs_[cur_]) && tabs_[i] == mateOf(tabs_[cur_]))) o.active = (int)o.tabs.size(); o.tabs.push_back({ tabs_[i]->url.empty() ? std::wstring(kHome) : tabs_[i]->url, tabs_[i]->title, tabs_[i]->pinned, tabs_[i]->group, tabs_[i]->priv }); if (auto m = mateOf(tabs_[i]); m && !m->secret) { auto& p = o.tabs.back(); p.beside = (std::min)(i, indexOf(m.get())) + 1; p.right = tabs_[i]->right; p.part = tabs_[i]->part; } }
     WINDOWPLACEMENT w = before_; if (!full_) GetWindowPlacement(h_, &w);
     // rcNormalPosition is in workspace coordinates; convert so a taskbar on top or left doesn't shift the window.
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromWindow(h_, MONITOR_DEFAULTTONEAREST), &mi); RECT r = w.rcNormalPosition; OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
@@ -749,7 +750,7 @@ bool Window::key(UINT k) {
     if (s) return false;
     if (k == 'E' && (current()->doc || Viewer::editable(current()->url))) { s_.viewer.edit(current()); return true; }
     if (s && k == 'N') { addSecret(L""); return true; }
-    if (s && k == 'S') { splitKey(); return true; }
+    if (s && k == 'S') { splitPick(); return true; }
     if (k == 'D') { starMenu(); return true; } if (k == 'H') { s_.openUrl(L"peek://history/", false); return true; }
     if (k == 'T') { press(Part::Add, 0); return true; } if (k == 'N') { newWindow(); return true; } if (k == 'O') { openFile(); return true; } if (k == 'J') { s_.openUrl(L"peek://downloads/", false); return true; } if (k == 'W' || k == VK_F4) { closeTab(cur_); return true; } if (k == 'L') { editAddress(); return true; }
     if (k >= '1' && k <= '8') { if ((int)(k - '1') < (int)tabs_.size()) select(k - '1'); return true; } if (k == '9') { select((int)tabs_.size() - 1); return true; }

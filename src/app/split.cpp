@@ -28,7 +28,6 @@ void Window::pair(const TabPtr& a, const TabPtr& b, bool bRight) {
     if (phone_) setPhone(false); note("split", L"tab " + std::to_wstring(a->id) + L" beside tab " + std::to_wstring(b->id)); select(indexOf(b.get())); handsUntil_ = GetTickCount64() + 3500; bar_.relayout();
 }
 void Window::unpair(const TabPtr& t, bool show) { auto m = t ? t->mate.lock() : nullptr; if (t) t->mate.reset(); if (m && m->mate.lock() == t) m->mate.reset(); if (m && show && !tabs_.empty()) { showNow(); layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); later(); } }
-void Window::splitKey() { auto t = current(); if (mateOf(t)) { unpair(t); return; } if (auto o = lastLooked(t)) pair(t, o, true); else say(L"Open a second tab first."); }
 void Window::openBeside(const TabPtr& t, const std::wstring& url) { if (float_ || t->win != this) { s_.openUrl(url, false); return; } int at = (std::max)(indexOf(t.get()) + 1, pins()); auto n = t->secret ? addSecret(url, at, false) : addTab(url, L"", false, at); n->cameFrom = t->url; pair(t, n, true); }
 RECT Window::splitBar() const { auto b = besideNow(); if (!b) return {}; auto l = b->right ? current() : b, r = b->right ? b : current(); RECT x = viewRect(l), y = viewRect(r); return { x.right, x.top, y.left, x.bottom }; }
 void Window::paintSplit(Canvas& c) {

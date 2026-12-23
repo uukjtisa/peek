@@ -32,6 +32,7 @@
 28 RCDATA "pages/history.html"
 29 RCDATA "pages/bookmarks.html"
 30 RCDATA "pages/private.html"
+31 RCDATA "pages/split.html"
 60 RCDATA "marks/home.png"
 61 RCDATA "marks/shield.png"
 62 RCDATA "marks/settings.png"

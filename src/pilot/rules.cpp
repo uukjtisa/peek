@@ -23,7 +23,7 @@ bool privateSite(const AgentRules& r, const std::wstring& url) {
     auto h = hostIn(u); for (auto& s : r.sites) if (h == s || (h.size() > s.size() && h.compare(h.size() - s.size() - 1, std::wstring::npos, L"." + s) == 0)) return true; return false;
 }
 std::wstring agentName(const std::wstring& n) { std::wstring o; for (wchar_t c : n) if (c >= 32 && c != 127 && !(c >= 0x202A && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069)) o += c; o = trim(o); if (o.size() > 32) o.resize(32); return o; }
-bool sealedPage(const std::wstring& url) { auto u = lower(url); return startsWith(u, L"peek://agents") || startsWith(u, L"peek://accounts") || startsWith(u, L"devtools:"); }
+bool sealedPage(const std::wstring& url) { auto u = lower(url); return startsWith(u, L"peek://agents") || startsWith(u, L"peek://accounts") || startsWith(u, L"peek://split") || startsWith(u, L"devtools:"); }
 
 // Words, not proof: a page can call its button anything. This is why the rule is also told to the agent.
 Risk riskOf(const Target& t) {
