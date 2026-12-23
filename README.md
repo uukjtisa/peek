@@ -84,7 +84,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
-  and a check that shows whether a bad connection is your PC, router or provider. Its graphs show the last 10 minutes, also from before you opened it.
+  and a check that shows whether a bad connection is your PC, router or provider. Its graphs keep the whole session: drag the strip below one to look back.
 - **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
   diagrams), pictures you can crop and draw on, a video player with instant previews, frame by frame, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
   moves with the beat, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.

@@ -31,10 +31,12 @@ void Monitor::loaded(const std::wstring& url, int ms) {
 }
 
 static long long clockMs() { return (long long)((now() - 116444736000000000ull) / 10000); }
-void Monitor::beat(double mb, double cpu) { auto t = clockMs(); past_.push_back({ t, mb, cpu }); size_t old = 0; while (old < past_.size() && (past_[old].at < t - 615000 || past_[old].at > t)) old++; past_.erase(past_.begin(), past_.begin() + old); }
-std::wstring Monitor::beats() const { std::wstring j = L"{\"beat\":["; for (auto& b : past_) j += (&b == &past_[0] ? L"[" : L",[") + std::to_wstring(b.at) + L"," + num(b.mb) + L"," + num(b.cpu, 2) + L"]"; return j + L"]}"; }
+void Monitor::beat(double mb, double cpu) { past_.add(clockMs(), mb, cpu); }
+std::wstring Monitor::beats() const {
+    std::wstring j = L"{\"every\":" + std::to_wstring(past_.width) + L",\"beat\":["; bool first = true; for (auto* l : { &past_.old, &past_.fine }) for (auto& b : *l) { j += (first ? L"[" : L",[") + std::to_wstring(b.at) + L"," + num(b.mb) + L"," + num(b.cpu, 2); first = false; if (b.n > 1) j += L"," + num(b.mbLo) + L"," + num(b.mbHi) + L"," + num(b.cpuLo, 2) + L"," + num(b.cpuHi, 2); j += L"]"; } return j + L"]}";
+}
 void Monitor::pulse() {
-    if (!past_.empty() && clockMs() - past_.back().at < 5000) { beatWhen_ = 0; return; }   // the page is open and asks far more often
+    if (!past_.fine.empty() && clockMs() - past_.fine.back().at < 5000) { beatWhen_ = 0; return; }   // the page is open and asks far more often
     ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return;
     SYSTEM_INFO si; GetSystemInfo(&si); auto t = now(); double span = beatWhen_ ? (double)(t - beatWhen_) * si.dwNumberOfProcessors : 0, mb = 0, cpu = 0; std::map<DWORD, ULONGLONG> spent;
     auto read = [&](DWORD pid, HANDLE h) {
@@ -78,7 +80,7 @@ void Monitor::measure() {
             const wchar_t* state = front ? L"open" : loud ? L"playing" : !k->ctl ? L"let go" : k->suspended ? L"frozen" : L"awake"; auto u = tabs[k.get()];
             j += (first ? L"{\"id\":" : L",{\"id\":") + std::to_wstring(k->id) + L",\"n\":" + q(k->title.empty() ? k->url.empty() ? L"New tab" : shortAddress(k->url) : k->title) + L",\"u\":" + q(k->url) + L",\"s\":\"" + state + L"\",\"m\":" + num(u.mb) + L",\"c\":" + num(u.cpu, 2) + L",\"k\":\"" + (k->pinned ? L"pinned" : !k->url.empty() && isLocalSite(k->url) ? L"local" : L"") + L"\",\"a\":" + std::to_wstring(front ? 0 : (tick - k->seen) / 1000) + L"}"; first = false; }
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
-        j += L"],\"t\":" + std::to_wstring(known ? past_.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
+        j += L"],\"t\":" + std::to_wstring(known ? past_.fine.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"keep\":" + (s_.store.number[L"graphslide"] != 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
         first = true; for (auto& l : loads_) { j += (first ? L"[" : L",[") + q(l.site) + L"," + std::to_wstring(l.ms) + L"]"; first = false; }
         last_ = j + L"]}}"; s_.tellMonitor(last_); return S_OK;
     }).Get());
@@ -133,6 +135,7 @@ void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id)
     if (startsWith(what, L"net-")) return network(what.substr(4), id);
     if (what == L"cache") return clearCache();
     if (what == L"undo") return bringBack();
+    if (what == L"graphs") { auto& slide = s_.store.number[L"graphslide"]; slide = slide != 1; s_.store.saveNumbers(); return; }
     if (what == L"saver") { auto& on = s_.store.number[L"saver"]; on = on != 1; s_.store.saveNumbers(); return measure(); }
     if (what == L"folder") { ShellExecuteW(nullptr, L"explore", s_.data.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
     if (what == L"page") { if (id == L"extensions" || id == L"downloads" || id == L"log" || id == L"monitoring" || id == L"accounts" || id == L"about" || id == L"shield" || id == L"settings" || id == L"agents" || id == L"history" || id == L"bookmarks") s_.openUrl(L"peek://" + id + L"/", false); return; }

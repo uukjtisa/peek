@@ -13,6 +13,7 @@
 #include "browser/address.h"
 #include "browser/crx.h"
 #include "browser/site_access.h"
+#include "common/readings.h"
 #include "common/log.h"
 #include "net/verdict.h"
 #include "common/text.h"
@@ -70,6 +71,11 @@ static void accessTests() {   // an extension narrowed to some sites
     SiteAccess c; c.mode = SiteAccess::Clicked; m = read(c); IS(list(m[L"host_permissions"]), L"file:///*"); CHECK(!c.reaches(L"news.example")); c.now = L"news.example"; CHECK(c.reaches(L"news.example") && c.narrow()); m = read(c); IS(list(m[L"content_scripts"].items[0][L"matches"]), L"*://*.news.example/*");
     SiteAccess f; f.files = false; m = read(f); IS(list(m[L"host_permissions"]), L"http://*/* https://*/* https://*.maps.example/*"); CHECK(m[L"content_scripts"].items.size() == 2 && m[L"optional_host_permissions"].items.size() == 1);
     CHECK(goodShortcut(L"Alt+Shift+R") && goodShortcut(L"Ctrl+7") && !goodShortcut(L"Shift+R") && !goodShortcut(L"Alt") && !goodShortcut(L"Alt+R+T") && !goodShortcut(L"Alt+r"));
+}
+static void readingTests() {   // a day of readings: the newest stay whole, a spike long ago is still there, and it never grows past its limit
+    Readings h; long long t = 1000000000; for (int i = 0; i < 1200; i++) h.add(t += 1000, i == 30 ? 900 : 100, 1); CHECK(h.fine.size() == 616 && h.old.size() < 62 && h.old.size() > 55); double hi = 0, lo = 1e9; for (auto& b : h.old) { hi = (std::max)(hi, b.mbHi); lo = (std::min)(lo, b.mbLo); } CHECK(hi == 900 && lo == 100);
+    int n = 0; for (auto& b : h.old) n += b.n; CHECK(n + (int)h.fine.size() == 1200); for (int i = 0; i < 20000; i++) h.add(t += 10000, 100, i == 5 ? 80 : 2); CHECK(h.old.size() <= Readings::kMost && h.width > 10000); double top = 0; for (auto& b : h.old) top = (std::max)(top, b.cpuHi); CHECK(top == 80);
+    for (size_t i = 1; i < h.old.size(); i++) if (h.old[i].at <= h.old[i - 1].at) { CHECK(false); break; } h.add(t - 3600000, 100, 1); CHECK(h.fine.back().at == t - 3600000 && h.fine.size() >= 1 && (h.old.empty() || h.old.back().at <= t - 3600000));
 }
 static void pairTests() {   // two joined tabs held as one: they pass a neighbour when their middle does, like one wide tab
     std::vector<float> w = { 100, 100, 100, 100 }; auto at = [&](int first, float left, std::vector<bar::Chip> c = {}) { return bar::dropPair(w, c, first, left, -1).at; };
@@ -266,7 +272,7 @@ int main() {
     { Store s; wchar_t d[MAX_PATH]; GetTempPathW(MAX_PATH, d); s.folder = std::wstring(d) + L"peek-tests-windows"; CreateDirectoryW(s.folder.c_str(), nullptr); SavedWindow a, b; a.tabs = { { L"https://a.b/", L"A" } }; b.tabs = { { L"https://c.d/", L"C", false, 3 }, { L"https://e.f/", L"E", true } }; b.main = true; b.w = 900; s.saveSession({ a, b });
       std::vector<Closed> gone(7); for (auto& g : gone) g.window = std::make_shared<SavedWindow>(b); gone.push_back({ { L"https://x.y/", L"one tab" } }); s.saveClosed(gone); Store back; back.load(s.folder); CHECK(back.session.size() == 2 && !back.session[0].main && back.session[1].main && back.session[1].w == 900 && back.session[1].tabs[0].group == 3 && back.session[1].tabs[1].pinned); CHECK(back.closedWindows().size() == 5 && back.closedWindows()[0].tabs.size() == 2);
       for (auto f : { L"\\session.txt", L"\\closed.txt" }) DeleteFileW((s.folder + f).c_str()); RemoveDirectoryW(s.folder.c_str()); }
-    agentTests(); placeTests(); hostTests(); startedTests(); accessTests(); pairTests();
+    agentTests(); placeTests(); hostTests(); startedTests(); accessTests(); pairTests(); readingTests();
     // pinned tabs stay at the left while the window is squeezed and widened again
     { int bad = 0; for (int pinned : { 1, 3, 5 }) for (int on : { 0, pinned, 9, 15 }) for (int grouped = 0; grouped < 2; grouped++) { bar::Shape s; s.active = 170; s.face = true; if (grouped) s.chips = { { pinned + 1, 3, 60, false } }; auto wide = bar::arrange(1300, 16, on, 3, -1, {}, pinned, s); s.start = wide.first; s.shown = wide.last - wide.first + wide.pins;
         for (int step = 0; step < 300; step++) { float w = step < 150 ? 1300 - step * 5.4f : 495 + (step - 150) * 5.4f; auto q = bar::arrange(w, 16, on, 3, -1, {}, pinned, s); s.start = q.first; s.shown = q.last - q.first + q.pins; bool ok = q.fits(on); float x = q.strip.x - .6f; for (int i = 0; i < 16; i++) if (q.fits(i)) { ok = ok && q.tabs[i].x >= x && q.tabs[i].w > 20; x = q.tabs[i].x + q.tabs[i].w; } ok = ok && x <= q.strip.x + q.strip.w + .6f; if (w > (pinned == 5 ? 900 : 800)) for (int i = 0; i < pinned; i++) ok = ok && q.fits(i);
