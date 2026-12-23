@@ -1,4 +1,5 @@
 #include "app/keeper.h"
+#include "app/owner.h"
 #include "app/shared.h"
 #include "app/window.h"
 #include "browser/address.h"
@@ -12,16 +13,10 @@
 #include <set>
 #include <thread>
 #include <commdlg.h>
-#include <roapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
-#include <userconsentverifierinterop.h>
-#include <windows.security.credentials.ui.h>
-#include <wincred.h>
 #include <wincrypt.h>
-#include <wrl/wrappers/corewrappers.h>
 
-namespace Ui = ABI::Windows::Security::Credentials::UI; namespace Wf = ABI::Windows::Foundation;
 namespace {
 const std::string kTag = "Peek accounts 1";
 bool lock(const std::string& in, std::string& out, bool open) {   // tied to this Windows user on this PC
@@ -30,13 +25,6 @@ bool lock(const std::string& in, std::string& out, bool open) {   // tied to thi
 }
 SyncServer server() { SyncServer s; wchar_t t[200]; if (GetEnvironmentVariableW(L"PEEK_TEST_BITWARDEN", t, 200) && startsWith(t, L"http://127.0.0.1:")) s.identity = std::wstring(t) + L"/identity", s.api = std::wstring(t) + L"/api"; return s; }   // the tests' own server, only ever on this PC
 Http caller() { return [](const std::string& m, const std::wstring& u, const std::vector<std::pair<std::wstring, std::wstring>>& h, const std::string& b) { auto a = webCall(m, u, h, b); return HttpAnswer{ a.status, std::move(a.body) }; }; }
-// For a PC without a PIN, fingerprint or face: the Windows password.
-bool windowsPassword(HWND h, const std::wstring& why) {
-    CREDUI_INFOW i{ sizeof i, h, why.c_str(), L"Is it you?", nullptr }; ULONG pack = 0, size = 0; void* out = nullptr; BOOL keep = FALSE; if (CredUIPromptForWindowsCredentialsW(&i, 0, &pack, nullptr, 0, &out, &size, &keep, CREDUIWIN_ENUMERATE_CURRENT_USER) != ERROR_SUCCESS) return false;
-    wchar_t u[514], d[256], p[514]; DWORD a = 514, b = 256, c = 514; bool ok = false; if (CredUnPackAuthenticationBufferW(CRED_PACK_PROTECTED_CREDENTIALS, out, size, u, &a, d, &b, p, &c)) { std::wstring user = u, dom = d; if (size_t k = user.find(L'\\'); k != std::wstring::npos) { dom = user.substr(0, k); user = user.substr(k + 1); }
-        HANDLE t = nullptr; ok = LogonUserW(user.c_str(), dom.empty() ? L"." : dom.c_str(), p, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT, &t) != 0; if (t) { BYTE x[256], y[256]; DWORD n; HANDLE me = nullptr; ok = ok && OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &me) && GetTokenInformation(t, TokenUser, x, 256, &n) && GetTokenInformation(me, TokenUser, y, 256, &n) && EqualSid(((TOKEN_USER*)x)->User.Sid, ((TOKEN_USER*)y)->User.Sid); if (me) CloseHandle(me); CloseHandle(t); } }
-    SecureZeroMemory(p, sizeof p); SecureZeroMemory(out, size); CoTaskMemFree(out); return ok;
-}
 }
 
 std::wstring Keeper::file() const { return s_.data + L"\\accounts.dat"; }
@@ -61,13 +49,7 @@ void Keeper::ifOwner(const std::wstring& why, std::function<void()> then, bool a
 #ifdef PEEK_TESTING
     unlocked_ = GetTickCount64(); then(); return;
 #else
-    HWND h = s_.last ? s_.last->hwnd() : nullptr; if (!h) return; auto yes = [this, then] { unlocked_ = GetTickCount64(); then(); };
-    using Op = Wf::IAsyncOperation<Ui::UserConsentVerificationResult>; using Done = Wf::IAsyncOperationCompletedHandler<Ui::UserConsentVerificationResult>;
-    ComPtr<IUserConsentVerifierInterop> v; ComPtr<Op> op; Microsoft::WRL::Wrappers::HStringReference name(RuntimeClass_Windows_Security_Credentials_UI_UserConsentVerifier); Microsoft::WRL::Wrappers::HString text; text.Set(why.c_str(), (unsigned)why.size());
-    if (FAILED(RoGetActivationFactory(name.Get(), IID_PPV_ARGS(&v))) || FAILED(v->RequestVerificationForWindowAsync(h, text.Get(), IID_PPV_ARGS(&op)))) { if (windowsPassword(h, why)) yes(); return; }
-    op->put_Completed(Callback<Done>([this, h, why, yes, hub = s_.hub](Op* o, AsyncStatus st) {
-        Ui::UserConsentVerificationResult r = Ui::UserConsentVerificationResult_Canceled; if (st == AsyncStatus::Completed) o->GetResults(&r); int how = r == Ui::UserConsentVerificationResult_Verified ? 1 : r == Ui::UserConsentVerificationResult_DeviceNotPresent || r == Ui::UserConsentVerificationResult_NotConfiguredForUser || r == Ui::UserConsentVerificationResult_DisabledByPolicy ? 2 : 0;
-        if (how) { auto* go = new std::function<void()>([this, h, why, yes, how] { if (how == 1 || windowsPassword(h, why)) yes(); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; } return S_OK; }).Get());
+    if (HWND h = s_.last ? s_.last->hwnd() : nullptr) askOwner(h, s_.hub, kLater, why, [this, then](bool ok) { if (ok) { unlocked_ = GetTickCount64(); then(); } });
 #endif
 }
 void Keeper::copy(const std::wstring& text, bool secret) {

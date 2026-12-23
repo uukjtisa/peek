@@ -6,6 +6,7 @@
 #include "vault/sync.h"
 #include "net/release.h"
 #include "app/command_line.h"
+#include "profile/profiles.h"
 #include "browser/address.h"
 #include "browser/crx.h"
 #include "common/log.h"
@@ -181,5 +182,22 @@ int main() {
     for (size_t n = 0; n < crx.size() - 2; n++) readCrx(crx.substr(0, n), r);   // must not crash
     crx[20] ^= 1; CHECK(!readCrx(crx, r)); CHECK(base64("ab") == "YWI="); CHECK(base64("abc") == "YWJj");
     CHECK(withKey("{\"name\":\"x\"}", "abc") == "{\"key\":\"YWJj\",\"name\":\"x\"}"); CHECK(withKey("{\"key\":\"k\"}", "abc") == "{\"key\":\"k\"}");
+    // profiles: what is read, where a launch goes, and names that become folders
+    { auto p = readProfiles(""); CHECK(p.all.size() == 1 && p.all[0].id == L"main" && p.all[0].name == L"Personal"); CHECK(whereTo(p, false, L"", [](auto&) { return false; }) == L"main"); CHECK(whereTo(p, true, L"gone", [](auto&) { return true; }) == L"main");
+      p.all.push_back({ newProfileId(p), L"School", L"E7BE", 1, true, true }); auto id = p.all[1].id; CHECK(goodProfileId(id)); p.links = id; p.straight = true; auto q = readProfiles(writeProfiles(p)); CHECK(q.all.size() == 2 && q.all[1].name == L"School" && q.all[1].pic == L"E7BE" && q.all[1].lock && q.all[1].line && q.links == id && q.straight);
+      auto none = [](const std::wstring&) { return false; }; auto only = [&](const std::wstring& k) { return k == id; }; p.links.clear(); p.straight = false;
+      CHECK(whereTo(p, false, id, only) == L""); CHECK(whereTo(p, true, L"main", none) == L""); CHECK(whereTo(p, true, L"main", only) == id); CHECK(whereTo(p, true, id, [](auto&) { return true; }) == id);
+      p.straight = true; CHECK(whereTo(p, false, id, none) == id); CHECK(whereTo(p, false, L"deleted", none) == L"main"); p.links = L"main"; CHECK(whereTo(p, true, id, only) == L"main");
+      for (auto bad : { L"", L"..", L"p1234567", L"p123456789", L"P12345678", L"p1234567/", L"p..\\..\\x", L"pABCDEF12" }) CHECK(!goodProfileId(bad)); CHECK(profileFolder(L"R", L"..\\x") == L"R" && profileFolder(L"R", L"guest") == L"R\\Guest" && profileFolder(L"R", id) == L"R\\Profiles\\" + id);
+      auto strange = readProfiles("{\"profiles\":[{\"id\":\"../x\",\"name\":\"a\"},{\"id\":\"guest\",\"name\":\"b\"},{\"id\":\"p00000001\",\"name\":\"\",\"pic\":\"@../../x.png\",\"color\":99},{\"id\":\"p00000001\",\"name\":\"twice\"},{\"id\":\"main\",\"name\":\"Me\"}],\"links\":\"p0000dead\"}"); CHECK(strange.all.size() == 2 && strange.all[0].name == L"Me" && strange.all[1].name == L"Unnamed" && strange.all[1].pic.empty() && strange.all[1].color == 7 && strange.links.empty());
+      CHECK(cleanName(L"  a\tb  ") == L"a b" && cleanName(std::wstring(80, L'x')).size() == 24 && firstLetter(L"school") == L"S" && firstLetter(L"") == L"?"); CHECK(hubClass(L"C:\\A") == hubClass(L"c:\\a") && hubClass(L"a") != hubClass(L"b"));
+      auto line = parseCommandLine({ L"--profile", id, L"--", L"https://a.b/" }, L"C:\\"); CHECK(line.profile == id && line.open.size() == 1); CHECK(parseCommandLine({ L"--guest" }, L"").profile == L"guest"); }
+    // which window it is, and whose: the two buttons never cost the bar its other pieces
+    for (float w = 574; w < 1700; w += 31) for (int n : { 1, 4, 12, 25 }) for (int e : { 0, 2, 5 }) { bar::Shape s; s.lead = s.face = true; auto q = bar::arrange(w, n, n / 2, e, -1, {}, 0, s); bool ok = q.lead.w == bar::kButton && q.lead.x < q.back.x && q.face.w == bar::kButton && q.face.x + q.face.w <= q.more.x + .5f && q.face.x >= q.drag.x && q.close.x + q.close.w <= w + .5f && q.strip.x + q.strip.w <= q.add.x + .5f && q.fits(n / 2); if (!ok) { CHECK(!"the window and profile buttons overlap"); w = 9999; break; } s.edit = true; q = bar::arrange(w, n, n / 2, e, -1, {}, 0, s); if (q.tabs[n / 2].x + q.tabs[n / 2].w > q.face.x + .5f) { CHECK(!"typing covers the face"); w = 9999; break; } }
+    CHECK(bar::arrange(1120, 3, 0, 0, -1).lead.w == 0 && bar::arrange(1120, 3, 0, 0, -1).face.w == 0);
+    // the main window is remembered, and side windows that were closed
+    { Store s; wchar_t d[MAX_PATH]; GetTempPathW(MAX_PATH, d); s.folder = std::wstring(d) + L"peek-tests-windows"; CreateDirectoryW(s.folder.c_str(), nullptr); SavedWindow a, b; a.tabs = { { L"https://a.b/", L"A" } }; b.tabs = { { L"https://c.d/", L"C", false, 3 }, { L"https://e.f/", L"E", true } }; b.main = true; b.w = 900; s.saveSession({ a, b });
+      std::vector<Closed> gone(7); for (auto& g : gone) g.window = std::make_shared<SavedWindow>(b); gone.push_back({ { L"https://x.y/", L"one tab" } }); s.saveClosed(gone); Store back; back.load(s.folder); CHECK(back.session.size() == 2 && !back.session[0].main && back.session[1].main && back.session[1].w == 900 && back.session[1].tabs[0].group == 3 && back.session[1].tabs[1].pinned); CHECK(back.closedWindows().size() == 5 && back.closedWindows()[0].tabs.size() == 2);
+      for (auto f : { L"\\session.txt", L"\\closed.txt" }) DeleteFileW((s.folder + f).c_str()); RemoveDirectoryW(s.folder.c_str()); }
     printf("%d checks, %d failed\n", ran, failed); return failed ? 1 : 0;
 }

@@ -1,6 +1,7 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
 #include "app/icons.h"
+#include "app/launch.h"
 #include "app/viewer.h"
 #include "app/store.h"
 #include "browser/engine.h"
@@ -13,16 +14,19 @@
 #include <memory>
 #include <vector>
 
-class Window;
-// Other launches send this to the hub window (WM_COPYDATA). Lines: "phone", "reload", "ext <folder>", "open <url>".
+class Window; struct Tab;
+// Other launches and other profiles send this to the hub window (WM_COPYDATA). Lines: "profiles" (their list changed), "quit", "phone", "reload", "ext <folder>", "open <url>".
 constexpr ULONG_PTR kOpenMessage = 0x5045454B;
 
 struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
-    std::wstring windowClass, data;
+    std::wstring windowClass, data, root, me;   // root: where Peek keeps everything. data: this profile's part of it, `me`
+    Profiles people; bool guest() const { return me == kGuest; } const Profile* mine() const { return people.find(me); }   // null for a guest
+    Picture mark() const; Picture face(); std::wstring pictureFor; void peopleChanged(bool tell); void wearAll();
+    std::wstring peopleJson(); void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
     Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Shield shield{ *this }; Viewer viewer{ *this };
-    std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr;   // last: the one used most recently
-    std::vector<Page> closed; std::vector<std::wstring> pendingExt;
+    std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
+    std::vector<Closed> closed; std::vector<std::wstring> pendingExt;
     bool starting = false; bool redDotAsked = false; int downloads = 0;
     int engineRun = 0;                     // every tab reports a dead engine; only the first report for a run counts
     ULONGLONG sleepMs = 5 * 60 * 1000, dropMs = 10 * 60 * 1000;

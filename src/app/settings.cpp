@@ -13,7 +13,7 @@ static int engineOf(const std::wstring& data) { std::string s; Json j; return re
 std::wstring Shared::settingsJson() const {
     auto n = [&](const wchar_t* k) { auto i = store.number.find(k); return i == store.number.end() ? 0 : i->second; }; auto yes = [](bool b) { return b ? L"true" : L"false"; };
     return L"{\"settings\":{\"closenext\":" + std::to_wstring(n(L"closenext")) + L",\"startnew\":" + std::to_wstring(n(L"startnew")) + L",\"warn\":" + yes(n(L"nowarn") != 1) + L",\"theme\":" + std::to_wstring(n(L"theme")) + L",\"engine\":" + std::to_wstring(engineOf(data)) + L",\"level\":" + jsonQuote(levelName(shield.start())) + L",\"fill\":" + yes(n(L"nofill") != 1) + L",\"save\":" + yes(n(L"nosave") != 1) + L",\"leak\":" + yes(n(L"noleak") != 1)
-        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"}}";
+        + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + const_cast<Shared*>(this)->peopleJson() + L"}}";
 }
 void Shared::tellSettings() { auto j = settingsJson(); for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://settings")) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shared::applyTheme() {
@@ -48,5 +48,6 @@ void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std:
         for (auto k : kKept) if (j[L"numbers"][k].kind == Json::Number) n[k] = std::clamp((int)j[L"numbers"][k].number, 0, 2); store_.saveNumbers(); if (auto& d = j[L"folder"].text; !d.empty() && GetFileAttributesW(d.c_str()) != INVALID_FILE_ATTRIBUTES) writeFile(s_.data + L"\\download-folder.txt", toUtf8(d));
         if (j[L"home"].kind == Json::Object) { writeFile(s_.data + L"\\home.json", toUtf8(jsonText(j[L"home"]))); searchWith((int)j[L"home"][L"S"][L"eng"].number); s_.tellHome(); } if (j[L"shield"].kind == Json::Object) s_.shield.restore(toUtf8(jsonText(j[L"shield"])));
         s_.applyTheme(); s_.tellPages(); say(L"Settings loaded."); }
+    else if (startsWith(what, L"prof-")) { s_.peopleAsked(t.get(), what.substr(5), id); return; }
     s_.tellSettings();
 }

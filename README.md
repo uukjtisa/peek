@@ -43,8 +43,7 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 ---
 
 > [!WARNING]
-> **Early development.** Peek has **one profile** for now: everyone who uses it on the same Windows account shares the same
-> logins, tabs and settings. There are no bookmarks yet either. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
+> **Early development.** There are no bookmarks yet. [Releases](https://github.com/uukjtisa/peek/releases) is the only place it comes from.
 
 ## What it does
 
@@ -54,6 +53,10 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
 - **Tabs you can throw around.** Drag to rearrange, pull one out into its own window, drop it back in. Every tab has a
   close button and a speaker to mute it. Right-click one to pin, duplicate, move or close several.
+- **Profiles.** School, work and home each get their own logins, tabs, extensions and windows, with their own face in the bar
+  and their own shortcut. A profile can ask for your Windows PIN, and a guest window forgets everything when it closes.
+- **A main window and side windows.** Closing a side window closes only its tabs. Closing the main one closes Peek, and every
+  window is back next time.
 - **Tab groups that stay.** Right-click a tab to start one, then drag tabs in and out. Click its name to fold it. A
   closed group is kept, even after a restart, until you delete it.
 - **Accounts.** Peek saves your logins, fills them in, and warns about leaked, reused and weak passwords. Bring them in
@@ -137,6 +140,8 @@ peek 127.0.0.1:8788/mock    open an address
 peek --phone mock.html      open it at phone width
 peek --reload mock.html     the same, and load it again if it was already open
 peek --add-extension DIR    add an unpacked extension
+peek --profile ID ...       open it in that profile; its shortcut has the ID
+peek --guest ...            open it in a guest window, which keeps nothing
 ```
 
 The command returns at once; the window stays open.

@@ -14,6 +14,7 @@ class Keeper {
 public:
     explicit Keeper(Shared& s) : s_(s) {}
     void askAgain() { if (!unlocked_ && !session_) return; session_ = false; unlocked_ = 0; tell(); }      // Windows was locked
+    void ifOwner(const std::wstring& why, std::function<void()> then, bool always = false);          // runs `then` once Windows says it is the owner
     void begin(); void tick(); void news(KeeperNews n);
     void asked(Tab* page, const std::wstring& what, const std::wstring& id);                       // peek://accounts
     void field(const std::shared_ptr<Tab>& t, const std::wstring& at);                             // a login box got the focus: where it is on the page
@@ -23,7 +24,7 @@ public:
 private:
     Shared& s_; Vault v_; int edits_ = 0; bool session_ = false, busy_ = false, checking_ = false; ULONGLONG unlocked_ = 0; std::wstring found_, trouble_, unread_; std::vector<Account> waiting_; DWORD copied_ = 0;
     std::wstring file() const; void save(bool changed = true); std::wstring json() const; void tell(); void answer(const std::wstring& json);
-    bool on(const wchar_t* off) const; void ifOwner(const std::wstring& why, std::function<void()> then, bool always = false); void copy(const std::wstring& text, bool secret);
+    bool on(const wchar_t* off) const; void copy(const std::wstring& text, bool secret);
     void fill(const std::shared_ptr<Tab>& t, const std::wstring& account); void offer(const std::shared_ptr<Tab>& t); void look(const std::wstring& path); void pick(); void import(); void exportAll(); void signOut(const std::wstring& url);
     void sync(); void check(bool all); void signInTo(const std::wstring& form);
 };

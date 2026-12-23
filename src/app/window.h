@@ -63,6 +63,8 @@ public:
     void settle();                                         // after a drag: focus the page, save
     void closeEmpty();
     bool overBar(POINT screen, float margin) const;
+    bool side() const;                                     // closing it leaves Peek open
+    void bringHome(); void leadMenu(); void profileMenu(); void openAs(const TabPtr& t, POINT at); void wear();   // wear: the taskbar icon of its profile
 
     TabPtr addTab(const std::wstring& url, const std::wstring& title, bool front, int at = -1);
     bool show(const std::wstring& url, bool reload);       // true if a tab here already has it

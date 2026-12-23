@@ -95,7 +95,7 @@ void Monitor::bringBack() {
     for (auto& u : undo_) {
         Window* w = nullptr; for (auto& k : s_.windows) if (k->hwnd() == u.window) w = k.get(); if (!w) w = s_.last; if (!w) break;
         auto t = w->addTab(u.page.url, u.page.title, false, (std::min)(u.at, w->count())); if (u.page.pinned) w->pin(t, true); else if (s_.store.group(u.page.group)) { t->group = u.page.group; w->fixGroups(); } w->refresh();
-        for (auto k = s_.closed.rbegin(); k != s_.closed.rend(); ++k) if (k->url == u.page.url) { s_.closed.erase(std::next(k).base()); break; }
+        for (auto k = s_.closed.rbegin(); k != s_.closed.rend(); ++k) if (!k->window && k->page.url == u.page.url) { s_.closed.erase(std::next(k).base()); break; }
     }
     undo_.clear(); s_.saveAll(); measure();
 }

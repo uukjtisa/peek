@@ -11,7 +11,8 @@ std::wstring savedLine(const Saved& d); Saved savedFrom(const std::wstring& line
 struct Page { std::wstring url, title; bool pinned = false; int group = 0; };
 // A tab group. It is kept until it is deleted: `tabs` is what it holds, also while it is closed.
 struct Group { int id = 0; std::wstring name; int color = 0; bool folded = false, open = false; std::vector<Page> tabs; };
-struct SavedWindow { std::vector<Page> tabs; int active = 0, x = 0, y = 0, w = 0, h = 0; bool max = false; };
+struct SavedWindow { std::vector<Page> tabs; int active = 0, x = 0, y = 0, w = 0, h = 0; bool max = false, main = false; };
+struct Closed { Page page; std::shared_ptr<SavedWindow> window; };   // for Ctrl+Shift+T: one tab, or a whole side window
 struct Store {
     std::wstring folder; std::vector<Page> recent; std::vector<std::shared_ptr<Saved>> downloads;   // newest first
     std::vector<std::shared_ptr<Group>> groups; Group* group(int id) const; Group* addGroup(); void saveGroups();
@@ -21,6 +22,6 @@ struct Store {
     bool sawOrigin(const std::wstring& url);
     void saveOrigins();
     void visited(const Page& p);
-    void saveSession(const std::vector<SavedWindow>& windows);
+    void saveSession(const std::vector<SavedWindow>& windows); void saveClosed(const std::vector<Closed>& all); std::vector<SavedWindow> closedWindows() const;
     void saveRecent(); void saveNumbers();
 };

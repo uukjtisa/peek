@@ -16,4 +16,5 @@ D2D1_COLOR_F letterColor(const std::wstring& key);   // steady colour for a page
 constexpr int kGroupColors = 8;
 D2D1_COLOR_F groupColor(int i);            // tab groups; readable under groupInk in light and dark
 D2D1_COLOR_F groupInk();
+D2D1_COLOR_F faceColor(int i);             // profiles
 void darkFrame(HWND h);                    // window border and shadow follow the theme

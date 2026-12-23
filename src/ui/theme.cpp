@@ -33,3 +33,6 @@ void darkFrame(HWND h) {
     BOOL d = theme().dark; DwmSetWindowAttribute(h, 20 /*immersive dark mode*/, &d, sizeof d);
     COLORREF line = gdi(theme().line); DwmSetWindowAttribute(h, 34 /*border colour*/, &line, sizeof line);
 }
+D2D1_COLOR_F faceColor(int i) {   // profiles; the last one is the guest. The same list is in res/pages/settings.html
+    static const unsigned set[] = { 0x0f9d76, 0x2f7fe0, 0xd07a12, 0x7c5cff, 0xe2477f, 0xd9303e, 0xb07800, 0x6b7280 }; return c(set[i & 7]);
+}

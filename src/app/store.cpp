@@ -7,13 +7,13 @@ static std::vector<Page> pages(const std::wstring& path) {
     for (auto& l : split(toWide(s), L'\n')) { auto f = split(l, L'\t'); if (f.size() >= 2) r.push_back({ f[0], f[1] }); }
     return r;
 }
-// "window  x y w h max active" starts each window; its tabs follow. 0.1.0 wrote one window as "active  n".
+// "window  x y w h max active [main]" starts each window; its tabs follow. 0.1.0 wrote one window as "active  n".
 static std::vector<SavedWindow> windows(const std::wstring& path) {
     std::vector<SavedWindow> r; std::string s; if (!readFile(path, s)) return r;
     for (auto& l : split(toWide(s), L'\n')) {
         auto f = split(l, L'\t'); if (f.size() < 2) continue;
         if (f[0] == L"active") { r.emplace_back(); r.back().active = _wtoi(f[1].c_str()); }
-        else if (f[0] == L"window" && f.size() >= 7) { SavedWindow w; w.x = _wtoi(f[1].c_str()); w.y = _wtoi(f[2].c_str()); w.w = _wtoi(f[3].c_str()); w.h = _wtoi(f[4].c_str()); w.max = f[5] == L"1"; w.active = _wtoi(f[6].c_str()); r.push_back(w); }
+        else if (f[0] == L"window" && f.size() >= 7) { SavedWindow w; w.x = _wtoi(f[1].c_str()); w.y = _wtoi(f[2].c_str()); w.w = _wtoi(f[3].c_str()); w.h = _wtoi(f[4].c_str()); w.max = f[5] == L"1"; w.active = _wtoi(f[6].c_str()); w.main = f.size() > 7 && f[7] == L"main"; r.push_back(w); }
         else { if (r.empty()) r.emplace_back(); r.back().tabs.push_back({ f[0], f[1], f.size() > 2 && f[2] == L"pin", f.size() > 2 && f[2].size() > 1 && f[2][0] == L'g' ? _wtoi(f[2].c_str() + 1) : 0 }); }
     }
     return r;
@@ -49,10 +49,14 @@ void Store::visited(const Page& p) {
     recent.erase(std::remove_if(recent.begin(), recent.end(), [&](auto& r) { return samePage(r.url, p.url); }), recent.end());
     recent.insert(recent.begin(), p); if (recent.size() > 50) recent.resize(50);
 }
-void Store::saveSession(const std::vector<SavedWindow>& all) {
-    std::string s; for (auto& w : all) { s += "window\t" + std::to_string(w.x) + "\t" + std::to_string(w.y) + "\t" + std::to_string(w.w) + "\t" + std::to_string(w.h) + "\t" + (w.max ? "1" : "0") + "\t" + std::to_string(w.active) + "\n" + lines(w.tabs); }
-    writeFile(folder + L"\\session.txt", s);
+static std::string windowLines(const std::vector<SavedWindow>& all) {
+    std::string s; for (auto& w : all) { s += "window\t" + std::to_string(w.x) + "\t" + std::to_string(w.y) + "\t" + std::to_string(w.w) + "\t" + std::to_string(w.h) + "\t" + (w.max ? "1" : "0") + "\t" + std::to_string(w.active) + (w.main ? "\tmain" : "") + "\n" + lines(w.tabs); }
+    return s;
 }
+void Store::saveSession(const std::vector<SavedWindow>& all) { writeFile(folder + L"\\session.txt", windowLines(all)); }
+// The last five side windows that were closed, so they can still come back after a restart.
+void Store::saveClosed(const std::vector<Closed>& all) { std::vector<SavedWindow> w; for (auto& c : all) if (c.window) w.push_back(*c.window); if (w.size() > 5) w.erase(w.begin(), w.end() - 5); writeFile(folder + L"\\closed.txt", windowLines(w)); }
+std::vector<SavedWindow> Store::closedWindows() const { return windows(folder + L"\\closed.txt"); }
 void Saved::cameFrom(const std::wstring& kind, const std::wstring& url) {
     if (url.size() > 3000 || (!startsWith(url, L"http://") && !startsWith(url, L"https://"))) return; for (wchar_t c : url) if (c < 33) return;
     if (from.size() < 6 && std::none_of(from.begin(), from.end(), [&](auto& s) { return s.url == url; })) from.push_back({ kind, url });

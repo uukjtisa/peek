@@ -30,3 +30,7 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - A menu row can have a small button at its right end (`Row::side`), for a switch that belongs to that row.
 - Peek's pages share one sidebar in one order (`nav.js`, `page.css`). Below 680 wide the bar puts Forward and stay on top in the menu, and a group's name shrinks to a dot before the open tab gets unreadable.
 - A card can also carry good news: accent edge instead of red. Same size, same place.
+- Left end of the bar, only while a side window is open: Peek's mark on the main window, a move-back button on side windows. Same place, so one glance tells which it is.
+- A profile's face is a 20 px circle left of the menu, only with two or more profiles or in a guest window. Its colour comes from `faceColor`; the line under the bar in that colour is a choice, off at first.
+- The start window and the lock window are Peek's own (`app/start_window`), drawn with the same `Canvas` and theme. They are the only windows that open before the engine.
+

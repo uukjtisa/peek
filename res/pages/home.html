@@ -351,7 +351,7 @@ document.addEventListener('mousedown',v=>{if(!v.target.closest('.menu'))shut();i
 
 // Asked for from the Settings page.
 const asked=d=>{if(d.engine>=0&&d.engine!=S.eng){S.eng=d.engine;draw()}if(d.customize){$('panel').hidden=false;panel();send('customized')}};asked(IN);
-chrome.webview.addEventListener('message',e=>{const d=e.data.home;if(!d)return;setTimeout(()=>asked(d));const before=JSON.stringify([R,GR,P]);if(d.state&&d.state!=save.last){try{const n=JSON.parse(d.state);Object.assign(S,n.S);P=n.P;save.last=d.state}catch(x){}take(d);draw()}else{take(d);if(JSON.stringify([R,GR,P])!=before)draw()}});
+chrome.webview.addEventListener('message',e=>{const d=e.data.home;if(!d)return;setTimeout(()=>asked(d));const before=JSON.stringify([R,GR,P]);if(d.state&&d.state!=save.last){try{const n=JSON.parse(d.state);Object.assign(S,n.S);P=n.P||P;save.last=d.state}catch(x){}take(d);draw()}else{take(d);if(JSON.stringify([R,GR,P])!=before)draw()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)send('hello')});
 // A downloaded update waits. It goes in when Peek closes; this only offers to do it now.
 let U=IN.update||{};function upd(){const b=$('upd');b.hidden=!U.card;b.className=S.style=='dock'||S.style=='task'?'up':'';if(!U.card)return;const k=(t,f,c)=>{const x=el('button',c||'',t);x.onclick=f;return x},act=a=>()=>send('update',a);

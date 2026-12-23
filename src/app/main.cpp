@@ -1,5 +1,7 @@
 // Peek starts twice: the command returns at once, and a detached copy of it owns the window.
 #include "app/command_line.h"
+#include "app/launch.h"
+#include "app/start_window.h"
 #include "app/version.h"
 #include "app/shared.h"
 #include "app/window.h"
@@ -24,7 +26,6 @@ static bool send(HWND h, const CommandLine& c) {
     DWORD pid = 0; GetWindowThreadProcessId(h, &pid); AllowSetForegroundWindow(pid); COPYDATASTRUCT d{ kOpenMessage, (DWORD)m.size() * 2, m.data() }; DWORD_PTR r = 0;
     return SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&d, SMTO_ABORTIFHUNG, 8000, &r) && r;
 }
-static std::wstring quoted(std::wstring s) { std::wstring o; for (auto ch : s) if (ch == L'"') o += L"%22"; else o += ch; if (!o.empty() && o.back() == L'\\') o += L'\\'; return L" \"" + o + L"\""; }
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
@@ -33,20 +34,27 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     CommandLine c = parseCommandLine(args, cwd);
     if (!c.error.empty()) { print(c.missing ? c.error + L"\n" : c.error + L"\n\n" + kUsage); return c.missing ? 3 : 2; }
     if (c.help) { print(kUsage); return 0; } if (c.version) { print(L"Peek " PEEK_VERSION L"\n"); return 0; }
-    std::wstring data = c.data; if (data.empty()) { wchar_t* p = nullptr; SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &p); data = std::wstring(p ? p : L".") + L"\\Peek"; CoTaskMemFree(p); }
-    SHCreateDirectoryExW(nullptr, data.c_str(), nullptr);
-    unsigned hash = 2166136261u; for (wchar_t ch : lower(data)) hash = (hash ^ ch) * 16777619u; std::wstring cls = L"Peek." + std::to_wstring(hash);
+    std::wstring root = c.data.empty() ? defaultRoot() : c.data; SHCreateDirectoryExW(nullptr, root.c_str(), nullptr);
+    if (c.after && !c.forgetGuest) if (HANDLE was = OpenProcess(SYNCHRONIZE, FALSE, c.after)) { WaitForSingleObject(was, 10000); CloseHandle(was); }   // a restart for an update
+    if (c.forgetGuest) return forgetGuest(root, c.after);
+    if (c.seed) { OleInitialize(nullptr); int r = makeSeed(root); TerminateProcess(GetCurrentProcess(), r); }
 
-    if (c.after) if (HANDLE was = OpenProcess(SYNCHRONIZE, FALSE, c.after)) { WaitForSingleObject(was, 10000); CloseHandle(was); }   // a restart for an update
+    // Whose Peek? A profile's shortcut says it. Otherwise the one in use, or the start window asks.
+    auto people = loadProfiles(root); std::wstring id = c.profile; if (!id.empty() && id != kGuest && !people.find(id)) id.clear();   // a shortcut to a profile that was deleted
+    if (id.empty() && !c.start) id = whereTo(people, !c.open.empty() || !c.addExtension.empty(), lastProfile(root), [&](auto& k) { return hubOf(root, k) != nullptr; });
+    if (id.empty() && !c.addExtension.empty()) id = people.find(lastProfile(root)) ? lastProfile(root) : kMain;
+    bool start = id.empty(); std::wstring data = start ? root : profileFolder(root, id), cls = start ? startClass(root) : hubClass(data), lock = start ? L"" : lockClass(root, id); SHCreateDirectoryExW(nullptr, (id == kGuest ? root : data).c_str(), nullptr);
     if (HWND h = FindWindowW(cls.c_str(), nullptr)) if (send(h, c)) return 0;
+    if (HWND h = start ? nullptr : FindWindowW(lock.c_str(), nullptr)) return send(h, c) ? 0 : 1;
     if (!c.host) {
-        wchar_t exe[MAX_PATH]; GetModuleFileNameW(nullptr, exe, MAX_PATH); std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --host --data" + quoted(data); if (c.phone) cmd += L" --phone"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);
+        std::wstring exe(MAX_PATH, 0); exe.resize(GetModuleFileNameW(nullptr, exe.data(), MAX_PATH)); std::wstring cmd = L"\"" + exe + L"\" --host --data" + quoted(root) + (start ? L" --start" : L" --profile " + id); if (c.phone) cmd += L" --phone"; if (c.reload) cmd += L" --reload"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);
         STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-        if (!CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, data.c_str(), &si, &pi) && !CreateProcessW(exe, cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, data.c_str(), &si, &pi)) return 1;
+        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, root.c_str(), &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, root.c_str(), &si, &pi)) return 1;
         AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread);
-        // 0 means the window is really up. A copy that exits early may have handed over to another one.
-        for (int i = 0; i < 1000 && !FindWindowW(cls.c_str(), nullptr); i++) if (WaitForSingleObject(pi.hProcess, 10) != WAIT_TIMEOUT) break;
-        CloseHandle(pi.hProcess); return FindWindowW(cls.c_str(), nullptr) ? 0 : 1;
+        // 0 means a window is really up: Peek, or the one that asks something first. A copy that exits early may have handed over to another one.
+        auto up = [&] { return FindWindowW(cls.c_str(), nullptr) || (!start && FindWindowW(lock.c_str(), nullptr)); };
+        for (int i = 0; i < 1000 && !up(); i++) if (WaitForSingleObject(pi.hProcess, 10) != WAIT_TIMEOUT) break;
+        CloseHandle(pi.hProcess); return up() ? 0 : 1;
     }
     HANDLE one = CreateMutexW(nullptr, TRUE, (L"Local\\" + cls).c_str());
     if (GetLastError() == ERROR_ALREADY_EXISTS) {   // two launches at once, or the last Peek is still closing
@@ -56,8 +64,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
 own:
     SetUnhandledExceptionFilter(crashed);
     OleInitialize(nullptr); int code = 0;
+    if (start) { code = runStartWindow(root, c.open, c.phone, c.reload); TerminateProcess(GetCurrentProcess(), code); }
+    if (id == kGuest) { if (!startGuest(root)) { MessageBoxW(nullptr, L"The last guest window is still closing. Try again in a moment.", L"Peek", MB_ICONINFORMATION); return 1; } }
+    else { plantSeed(root, data); if (auto* p = people.find(id); p->lock && !unlockProfile(root, *p, c.open)) return 0; }
     {
-        Shared peek{ .drag = TabDrag(peek) }; if (!peek.begin(cls, data, c.open, c.phone, c.addExtension)) return 1;
+        Shared peek{ .drag = TabDrag(peek) }; peek.root = root; peek.me = id; peek.people = std::move(people); if (!peek.begin(cls, data, c.open, c.phone, c.addExtension)) return 1;
         MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!peek.translate(m)) { TranslateMessage(&m); DispatchMessageW(&m); }
         code = (int)m.wParam;
     }
