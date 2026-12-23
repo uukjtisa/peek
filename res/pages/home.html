@@ -589,7 +589,9 @@ let waits=0,patience=0,lively=0,begun=0,sig='';const sigOf=()=>JSON.stringify([S
 let quiet=0;const hush=new BroadcastChannel('show');hush.onmessage=e=>quiet=+e.data||0;
 function calmly(){const w=quiet-Date.now();if(document.hidden&&w>0&&!begun)setTimeout(calmly,w+300);else fresh()}
 function fresh(){if(begun||sigOf()==sig)return;clearTimeout(waits);PL=null;document.body.classList.remove('cine');tuned=0;ready();if(!RD||!PL||!(S.sky in SCENES))return;const go=()=>{if(!begun&&!tune())setTimeout(go,25)};go()}
-function ready(){sig=sigOf();const v=IV(),i=choice(S.sky);if(i<0||!v.on||!S.move||matchMedia('(prefers-reduced-motion:reduce)').matches)return;PL={k:S.sky,i,from:0,secs:secsOf(S.sky,i),hits:v.hits,hold:0};if(S.sky in SCENES)document.body.classList.add('cine');waits=setTimeout(()=>{if(PL&&PL.hold===0&&!document.hidden)stopIntro()},9000)}
+function ready(){sig=sigOf();const v=IV(),i=choice(S.sky);if(i<0||!v.on||!S.move||matchMedia('(prefers-reduced-motion:reduce)').matches)return;PL={k:S.sky,i,from:0,secs:secsOf(S.sky,i),hits:v.hits,hold:0};if(S.sky in SCENES)document.body.classList.add('cine');guard()}
+// Black is never the end of it: if nobody says go, the page starts by itself.
+function guard(){clearTimeout(waits);waits=setTimeout(()=>{if(!PL||PL.hold!==0||begun)return;if(document.hidden)guard();else begin(2)},4500)}
 function begin(n){fresh();begun=1;clearTimeout(waits);const v=IV();if(!PL||PL.hold!==0)return;if(n>1&&v.later=='none')return stopIntro();const it=INTROS[PL.k][PL.i];PL.hold=null;PL.at=null;if(n>1&&v.later=='short'){PL.brief=1;const calm=it[5],to=TRIPS[PL.k]&&it[1]>10;PL.from=to?0:calm?.62:Math.max(0,it[2]-.05);PL.secs=(to?5:calm?1.7:1.5)*Math.min(1.5,v.slow);if(to)PL.brief=0}
  patience=setTimeout(()=>{if(PL&&PL.at==null){PL.brief=1;document.body.classList.remove('cine')}},300)}   // not built yet: your page comes first, the show starts beside it
 function stopIntro(){setTimeout(skipper);if(PL&&PL.at&&PL.q&&S.detail=='auto'){keepSharp(PL.k+PL.i,PL.low?PL.q:Math.min(1,PL.q+.05));save()}if(PL&&quiet!=-1)hush.postMessage(0);clearTimeout(patience);if(PL)send('over');PL=null;lively=performance.now()+20000;jolt(0);hud();document.body.classList.remove('cine')}
@@ -755,6 +757,8 @@ let lock=null,idleT=0;const bare=()=>document.body.classList.contains('bare');
 async function stayOn(){try{if(bare()&&!document.hidden&&(!lock||lock.released))lock=await navigator.wakeLock.request('screen')}catch(e){}}
 function idle(){clearTimeout(idleT);document.body.classList.remove('idle');if(bare())idleT=setTimeout(()=>document.body.classList.add('idle'),2000)}
 function setBare(on){document.body.classList.toggle('bare',on);$('panel').hidden=true;if(on){document.activeElement?.blur();stayOn()}else{if(lock)lock.release().catch(()=>{});lock=null}idle()}
+// The graphics card can drop a scene, after sleep or a driver update for one. The page then starts over, twice at most.
+$('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();let n=0;try{n=+sessionStorage.lost||0;sessionStorage.lost=n+1;setTimeout(()=>sessionStorage.removeItem('lost'),60000)}catch(x){}if(n<2)setTimeout(()=>location.reload(),400);else{document.body.classList.remove('cine');PL=null}});addEventListener('pageshow',e=>{if(e.persisted)draw()});
 addEventListener('pointermove',idle);document.addEventListener('visibilitychange',stayOn);
 addEventListener('keydown',v=>{if(bare()&&(v.key=='Escape'||v.key.length==1&&!v.ctrlKey&&!v.altKey&&!v.metaKey)){v.preventDefault();setBare(false)}},true);
 let warming=0,inked=0;function ink(){if(inked||document.hidden)return;inked=1;warming++;const me=PL,ps=[.10,.13,.16,.19,.193,.20,.21,.30,.45,.62,.80,.90,.97];let t=0;const go=()=>{if(PL!==me){warming--;return}if(t<ps.length){trip(me.k,ps[t++],{opts:[]},me);hud();const h=$('hud');if(h)h.style.opacity='.012';return requestAnimationFrame(go)}const h=$('hud');if(h){h.getContext('2d').clearRect(0,0,h.width,h.height);h.style.opacity=''}warming--};go()}

@@ -28,7 +28,7 @@ struct Tab {
     ComPtr<ICoreWebView2Controller> ctl; ComPtr<ICoreWebView2> view;
     bool loading = false, creating = false, suspended = false, loud = false, muted = false, pinned = false; std::wstring loginUser; std::vector<std::wstring> loginSent; ULONGLONG loginAt = 0;   // a login just typed on the page: address, name, password. Only until it is saved or dropped
     bool priv = false; int touched = 0; ULONGLONG touchedAt = 0;   // priv: kept from agents. touched: how often the user used it while an agent was at work
-    bool introd = false;   // its scene's intro has been told to play, once per tab
+    bool introd = false;   // its scene's intro has been told to play, once per home page loaded in it
     int homeAsk = 0, homeAnswer = 0, homeTries = 0;   // the home screen is asked whether it has drawn anything, see watchHome
     int group = 0, home = 0; ULONGLONG seen = 0;   // home: 1 its home screen is loading, 2 it shows (then the address is empty)
    
