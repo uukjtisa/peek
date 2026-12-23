@@ -2,7 +2,7 @@
 #include <dwmapi.h>
 static D2D1_COLOR_F c(unsigned v) { return D2D1::ColorF(v); }
 static Theme make(bool dark) {
-    Theme t; t.dark = dark; t.white = c(0xffffff); t.danger = c(0xc42b1c); t.badge = c(0xc42b1c);
+    Theme t; t.dark = dark; t.white = c(0xffffff); t.black = c(0); t.danger = c(0xc42b1c); t.badge = c(0xc42b1c);
     if (dark) { t.bar = c(0x202020); t.tab = c(0x353535); t.hover = c(0x303030); t.text = c(0xf5f5f5); t.dim = c(0xaaaaaa); t.line = c(0x3d3d3d); t.edge = c(0x454545); t.strong = c(0x8c8c8c); t.accent = c(0x60cdff); t.pop = c(0x2b2b2b); t.around = c(0x161616); t.onAccent = c(0x003350); }
     else { t.bar = c(0xf3f3f3); t.tab = c(0xffffff); t.hover = c(0xe5e5e5); t.text = c(0x1b1b1b); t.dim = c(0x626262); t.line = c(0xd9d9d9); t.edge = c(0xd0d0d0); t.strong = c(0x8a8a8a); t.accent = c(0x005fb8); t.pop = c(0xfcfcfc); t.around = c(0xe4e4e4); t.onAccent = c(0xffffff); }
     return t;

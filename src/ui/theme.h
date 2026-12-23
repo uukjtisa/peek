@@ -6,7 +6,7 @@
 
 struct Theme {
     bool dark = false;
-    D2D1_COLOR_F bar, tab, hover, text, dim, line, edge, strong, accent, pop, around, onAccent, danger, white, badge;
+    D2D1_COLOR_F bar, tab, hover, text, dim, line, edge, strong, accent, pop, around, onAccent, danger, white, black, badge;   // black: the wait before a scene's intro
 };
 const Theme& theme();
 void chooseTheme(int how);                 // 0 like Windows, 1 light, 2 dark

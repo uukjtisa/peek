@@ -119,7 +119,9 @@ void Window::extensionList() {
 void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     if (startsWith(what, L"home-")) {
         if (!t->home) return;
-        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } after(1000, [this] { s_.startPicture.Reset(); awake(); }); s_.monitor.loaded(kHome, 0); if (t != current() && shows(t)) showView(t, true); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        if (what == L"home-ready") { t->home = 2; if (static bool first = true; first) { first = false; note("times", L"home screen after " + std::to_wstring(sinceLaunch()) + L" ms"); } if (!s_.waking) after(1000, [this] { s_.startPicture.Reset(); }); else after(4000, [this] { s_.startPicture.Reset(); awake(); });   /* normally the page says sooner that its scene is ready to be seen */ s_.monitor.loaded(kHome, 0); if (t != current() && shows(t)) showView(t, true); if (t == current()) { watchScene(true); s_.google.check(); showView(t, true); watchHome(t); if (bar_.editing() && bar_.typed().empty()) bar_.stopEdit(); if (!bar_.editing() && !s_.drag.pressed()) focusPage(); } }
+        else if (what == L"home-over") { if (t == current()) s_.showUntil = 0; }
+        else if (what == L"home-set") { after(s_.waking ? 250 : 0, [this] { s_.startPicture.Reset(); awake(); }); }
         else if (what == L"home-drawn") { t->homeAnswer = _wtoi(id.c_str()); if (t->homeAnswer == t->homeAsk) t->homeTries = 0; }
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
@@ -225,16 +227,17 @@ void Window::keepPicture() {
 }
 void Window::makeSpare() {
     KillTimer(h_, kSpare); if (float_ || spare_ || tabs_.empty() || !engine_.ready() || s_.quitting || s_.last != this || IsIconic(h_)) return;
-    if (current()->creating || current()->loading) { SetTimer(h_, kSpare, 500, nullptr); return; }   // the page someone waits for goes first
+    if (current()->creating || current()->loading || GetTickCount64() < s_.showUntil) { SetTimer(h_, kSpare, 500, nullptr); return; }   // the page someone waits for goes first
     for (auto& w : s_.windows) if (w.get() != this) w->dropSpare();
     spare_ = std::make_shared<Tab>(); spare_->win = this; spare_->title = L"New tab"; ensureView(spare_);
 }
 void Window::dropSpare() { if (auto t = std::move(spare_)) { spare_ = nullptr; dropView(t); t->win = nullptr; } }
-void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showNow(); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
+void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showNow(); w->playIntro(w->current()); w->playIntro(w->besideNow()); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
 void Window::showView(const TabPtr& t, bool on) {
     if (!t->ctl || (!on && s_.pilot.keepLit(t))) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
-    if (on) { t->leaving = false; t->ctl->put_Bounds(t->waking ? aside(viewRect(t)) : viewRect(t)); if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
+    if (on) { t->leaving = false; t->ctl->put_Bounds(t->waking || (s_.waking && t->url.empty() && s_.opensDark()) ? aside(viewRect(t)) : viewRect(t));   // a scene gets ready out of sight, so its black start has no grey in it
+        if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
     t->ctl->put_IsVisible(on && (s_.waking ? t->home == 2 : !t->url.empty() || t->home == 2));   // the first page stays behind Peek's mark until it has something to show
     if (!on && v && t != spare_) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
 }
@@ -375,7 +378,10 @@ void Window::dropView(const TabPtr& t) { closeChild(t); if (t->ctl) note("tab", 
 // ---- the home screen: a new tab's page. Its address stays empty, so everything that asks "is this tab blank" still works. ----
 void Window::goHome(const TabPtr& t) { t->url.clear(); t->title = L"New tab"; t->icon.Reset(); if (t->view) { t->home = 1; t->view->Navigate(kHome); } else ensureView(t); refresh(); later(); }
 // The page kept ready for the next new tab can be stuck, mostly when the PC is short of memory: its tab then stays blank for good. So a home screen on show has to say that it drew something, or it is made again.
+// A new tab's page waits, black and prepared, at the first moment of its intro. It plays only once the tab can be seen: 1 for the first after a start, 2 for later ones.
+void Window::playIntro(const TabPtr& t) { if (!t || t->introd || s_.waking || t->home != 2 || !t->view || !t->url.empty() || !shows(t)) return; t->introd = true; s_.showUntil = GetTickCount64() + (s_.intros ? 2500 : 25000); t->view->PostWebMessageAsJson(s_.intros++ ? L"{\"intro\":2}" : L"{\"intro\":1}"); }
 void Window::watchHome(const TabPtr& t) {
+    playIntro(t);
     if (!t->url.empty() || float_ || s_.quitting) return; int n = ++t->homeAsk; if (t->home == 2 && t->view) t->view->PostWebMessageAsJson((L"{\"drawn\":" + std::to_wstring(n) + L"}").c_str());
     after(t->home == 2 ? 3000 : 15000, [this, t, n] { if (t->win != this || t->homeAsk != n || t->homeAnswer == n || t != current() || !t->url.empty() || IsIconic(h_) || s_.quitting || !engine_.ready()) return;
         if (t->home == 2 || !t->creating) remakeHome(t, t->home == 2 ? L"didn't answer" : L"didn't load"); });
@@ -389,7 +395,7 @@ void Window::remakeHome(const TabPtr& t, const wchar_t* why) {
     dropView(t); InvalidateRect(h_, nullptr, FALSE); after(700, [this, t] { if (t->win == this && t->url.empty() && t == current()) { ensureView(t); watchHome(t); } });   // the engine first has to end the stuck process, or the new page lands in it
 }
 // What shows before a page has drawn: the bar's colour for the home screen, white for websites, which count on it.
-void Window::backdrop(const TabPtr& t, bool home) { ComPtr<ICoreWebView2Controller2> c; if (!t->ctl || FAILED(t->ctl.As(&c))) return; auto k = gdi(theme().bar); c->put_DefaultBackgroundColor(home ? COREWEBVIEW2_COLOR{ 255, GetRValue(k), GetGValue(k), GetBValue(k) } : COREWEBVIEW2_COLOR{ 255, 255, 255, 255 }); }
+void Window::backdrop(const TabPtr& t, bool home) { ComPtr<ICoreWebView2Controller2> c; if (!t->ctl || FAILED(t->ctl.As(&c))) return; auto k = home && s_.opensDark() ? gdi(theme().black) : gdi(theme().bar); c->put_DefaultBackgroundColor(home ? COREWEBVIEW2_COLOR{ 255, GetRValue(k), GetGValue(k), GetBValue(k) } : COREWEBVIEW2_COLOR{ 255, 255, 255, 255 }); }
 void Window::restFocus() { if (current()->home == 2) focusPage(); else if (GetForegroundWindow() == h_) SetFocus(h_); }   // keys typed before it shows go to the bar (WM_CHAR)
 void Window::navigate(const TabPtr& t, const std::wstring& url) {
     if (url == kHome) { goHome(t); return; }
@@ -689,7 +695,7 @@ void Window::layout() {
     SetWindowPos(bar_.hwnd(), HWND_TOP, 0, y, r.right, bh, SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
     if (marks_.hwnd()) { bool on = marksShow(); SetWindowPos(marks_.hwnd(), HWND_TOP, 0, bh, r.right, (int)(MarksBar::kHeight * s + .5f), SWP_NOACTIVATE | (on ? SWP_SHOWWINDOW : SWP_HIDEWINDOW)); }
     if (side_.hwnd()) { int w = (int)(rail() * s), from = (int)(top() * s); SetWindowPos(side_.hwnd(), HWND_TOP, 0, from, w, (std::max)(0L, r.bottom - from), SWP_NOACTIVATE | (w ? SWP_SHOWWINDOW : SWP_HIDEWINDOW)); }
-    for (auto& t : { current(), besideNow() }) if (t && t->ctl) t->ctl->put_Bounds(t->waking ? aside(viewRect(t)) : viewRect(t));
+    for (auto& t : { current(), besideNow() }) if (t && t->ctl) t->ctl->put_Bounds(t->waking || (s_.waking && t->url.empty() && s_.opensDark()) ? aside(viewRect(t)) : viewRect(t));
     paneButtons();
 }
 void Window::refresh() {
@@ -1035,8 +1041,9 @@ void Window::paint() {
         c.text(n, m - 52, y + 5, 84, 26, t.dim, { 13, false, Align::Center }); c.icon(0xE7AD, m + 34, y + 5, 30, 26, t.dim); y += 36;
     }
     // Until the first page is there: the home screen's picture, or Peek's mark. The words only come when it takes long enough to read them.
+    if (!float_ && !tabs_.empty() && current()->url.empty() && s_.opensDark()) { RECT r = pageRect(); float k = scaleOf(h_); c.box(r.left / k, r.top / k, (r.right - r.left) / k, (r.bottom - r.top) / k, theme().black); }   // the page itself comes out of black
     if (s_.waking && !float_) {
-        UINT w = 0, h = 0; RECT r = pageRect(); float k = scaleOf(h_); if (none && s_.startPicture) s_.startPicture->GetSize(&w, &h);
+        UINT w = 0, h = 0; RECT r = pageRect(); float k = scaleOf(h_); const bool dark = none && s_.opensDark(); if (none && s_.startPicture && !dark) s_.startPicture->GetSize(&w, &h);
         if (w && (int)w == r.right - r.left && (int)h == r.bottom - r.top) c.image(s_.startPicture, r.left / k, r.top / k);   // a picture of another size would only jump
         else { static Picture mark = appPicture((UINT)(56 * k)); float x = (r.left + r.right) / 2 / k, m = (r.top + r.bottom) / 2 / k - 26; if (mark) c.picture(mark, x - 28, m - 28, 56); if (sinceLaunch() > 450) c.text(L"Starting the engine\u2026", x - 150, m + 44, 300, 22, t.dim, { 13, false, Align::Center }); }
     }

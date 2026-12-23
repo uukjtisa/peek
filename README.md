@@ -81,6 +81,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Site permissions** in Settings: see what every site may use, and take it back.
 - **A home screen you can shape.** Seven styles, from a dock to a terminal, live backgrounds, pinned sites and a proper
   search bar with Google, DuckDuckGo, Bing or Brave.
+- **Scenes that open with a show.** A star caves in and leaves a black hole, the fog lifts off a lake, an ink drawing fills with
+  cherry blossom. Pick one for each scene, set its pace, replay it, or turn it off. Typing or clicking skips it.
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,

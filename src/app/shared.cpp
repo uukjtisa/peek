@@ -152,6 +152,10 @@ bool Shared::pageShortcut(const std::wstring& name, const std::wstring& url) {
     if (url.find(L'"') != std::wstring::npos) return false; auto args = people.many() && !guest() ? profileArgs(root, me) + L" " : L"";
     return makeShortcut(desktopFolder(), { name.empty() ? shortAddress(url) : name, args + L"\"" + url + L"\"", icons.shortcutIcon(url), name.substr(0, 80) + L" in Peek" });
 }
+bool Shared::opensDark() const {
+    static ULONGLONG at = 0; static bool was = false; if (at && GetTickCount64() - at < 1500) return was; at = GetTickCount64(); was = false; std::string t; Json j; if (!readFile(data + L"\\home.json", t) || !Json::parse(t, j)) return false; auto& s = j[L"S"]; auto& sky = s[L"sky"].text; BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
+    auto& on = s[L"intro"][L"on"]; was = moves && !sky.empty() && sky != L"none" && sky != L"aurora" && !(s[L"move"].kind == Json::Bool && !s[L"move"].flag) && !(on.kind == Json::Bool && !on.flag); return was;
+}
 std::wstring Shared::startFile() const { return data + (theme().dark ? L"\\start-dark.jpg" : L"\\start-light.jpg"); }
 void Shared::forgetStart() { for (auto f : { L"\\start-dark.jpg", L"\\start-light.jpg" }) DeleteFileW((data + f).c_str()); }   // it can show recent pages
 void Shared::googleChanged() { tellHome(); tellSettings(); }
