@@ -3,6 +3,7 @@
 #include "app/shield.h"
 #include "app/shared.h"
 #include "ui/bar.h"
+#include "ui/marks_bar.h"
 #include "ui/flyout.h"
 #include <memory>
 
@@ -14,6 +15,7 @@ struct Tab {
     bool again = false;   // only here to fetch a file once more
     std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
+    bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
@@ -89,13 +91,13 @@ public:
     void storeDone(std::unique_ptr<Fetched> f);
     void blockerReady(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
-    void focusPage(); void closeTab(int i);
+    void focusPage(); void closeTab(int i); void marksChanged(); void reopenAt(int i); void starMenu();
     void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:
     friend struct AgentJob; friend class Pilot;
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
-    HWND h_ = nullptr; Bar bar_; std::vector<TabPtr> tabs_; int cur_ = 0;
+    HWND h_ = nullptr; Bar bar_; MarksBar marks_; void marksBarSetUp(); bool marksShow() const; std::vector<TabPtr> tabs_; int cur_ = 0;
     bool float_ = false, closing_ = false; void becomeFloat(int w, int h, HWND beside); void backToTab(); void floatOut(const TabPtr& t, int w, int h); void closeChild(const TabPtr& t);
     bool phone_ = false, land_ = false, pinned_ = false, hidden_ = false, revealed_ = false, full_ = false, pageFull_ = false, dirty_ = false;
     int width_ = 0, hot_ = -1, engineTries_ = 0; float slide_ = 1; ULONGLONG slideAt_ = 0, awaySince_ = 0; WINDOWPLACEMENT before_{ sizeof(WINDOWPLACEMENT) };

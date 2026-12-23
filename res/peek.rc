@@ -29,6 +29,8 @@
 25 RCDATA "pages/agents.html"
 26 RCDATA "pilot/page.js"
 27 RCDATA "pilot/skill.md"
+28 RCDATA "pages/history.html"
+29 RCDATA "pages/bookmarks.html"
 60 RCDATA "marks/home.png"
 61 RCDATA "marks/shield.png"
 62 RCDATA "marks/settings.png"
@@ -67,6 +69,8 @@
 82 RCDATA "fonts/Syne.woff2"
 83 RCDATA "fonts/Bricolage.woff2"
 84 RCDATA "fonts/Archivo.woff2"
+85 RCDATA "marks/history.png"
+86 RCDATA "marks/bookmarks.png"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

@@ -4,8 +4,8 @@
 #include "ui/canvas.h"
 #include <functional>
 
-enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Sound, AllTabs, Add, Extension, Agent, AgentStop, Pin, Lead, Face, More, Minimise, Maximise, Close };
-struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false; Picture icon; };
+enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Star, Sound, AllTabs, Add, Extension, Agent, AgentStop, Pin, Lead, Face, More, Minimise, Maximise, Close };
+struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false, canStar = false, starred = false; Picture icon; };
 struct BarGroup { int id = 0, color = 0, first = 0, count = 0; std::wstring name; bool folded = false; };   // `first` and `count`: its tabs, side by side
 struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; };   // a glyph replaces the picture
 struct BarModel {
@@ -41,7 +41,7 @@ public:
     bool tight() const { return !carries && l_.forward.w <= 0; }   // Forward and the pin are in the menu
     const BarModel& model() const { return m_; }
     void edit(const std::wstring& text);
-    void stopEdit();
+    void stopEdit(); void retype(const std::wstring& text); void fill(const std::wstring& rest);   // the rest of the address, selected, so the next letter replaces it
     bool editing() const { return edit_ != nullptr; }
     std::wstring typed() const;
     void flash(int tab);
@@ -68,12 +68,14 @@ private:
     int heldGroup_ = 0; float inGroup_ = 0; POINT groupAt_{}; bool groupMoves_ = false; std::vector<float> rowWidths() const; std::vector<bar::Chip> chipsNow() const;
     bar::Held held_; void hold(); void letGo();   // tabs keep their width while the mouse is closing them, so the next close button comes to it
     bool closable(int i) const { return carries ? false : i == m_.active || (l_.tabs[i].w >= bar::kCloseHover && !(i < (int)m_.tabs.size() && m_.tabs[i].pinned)); }
+    bool starAt(int i) const { return i == m_.active && i < (int)m_.tabs.size() && m_.tabs[i].canStar && !edit_ && !carries && l_.tabs[i].w >= 170; }
+    float starLeft(int i) const { auto& t = m_.tabs[i]; return closeLeft(i) - (t.sound || t.priv ? 44 : 22); }
     float soundLeft(int i) const { return closeLeft(i) - 22; }
     bool soundButton(int i) const { return i == m_.active || l_.tabs[i].w >= bar::kSoundMin; }   // narrower (a pinned tab), a small speaker sits on the icon and a click opens the tab
     float closeLeft(int i) const { auto& t = l_.tabs[i]; return t.w - (i == m_.active || t.w >= bar::kCloseMin ? 25 : 20); }
     static LRESULT CALLBACK proc(HWND, UINT, WPARAM, LPARAM);
     static LRESULT CALLBACK editProc(HWND, UINT, WPARAM, LPARAM, UINT_PTR, DWORD_PTR);
     LRESULT on(UINT, WPARAM, LPARAM);
-    bool quiet_ = false; void paint(); void placeEdit(); void hover(Part p, int i); std::wstring tipFor(Part p, int i) const;
+    bool quiet_ = false, erased_ = false; void paint(); void placeEdit(); void hover(Part p, int i); std::wstring tipFor(Part p, int i) const;
     const bar::Span* span(Part p, int i) const;
 };

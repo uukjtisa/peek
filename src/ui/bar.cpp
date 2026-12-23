@@ -23,7 +23,7 @@ const bar::Span* Bar::span(Part p, int i) const {
     switch (p) {
     case Part::Back: return &l_.back; case Part::Forward: return &l_.forward; case Part::Reload: return &l_.reload; case Part::AllTabs: return &l_.all; case Part::Add: return &l_.add;
     case Part::Agent: return &l_.agent; case Part::AgentStop: return &l_.stop; case Part::Lead: return &l_.lead; case Part::Face: return &l_.face; case Part::Pin: return &l_.pin; case Part::More: return &l_.more; case Part::Minimise: return &l_.minimise; case Part::Maximise: return &l_.maximise; case Part::Close: return &l_.close;
-    case Part::Tab: case Part::CloseTab: case Part::Sound: return i >= 0 && i < (int)l_.tabs.size() ? &l_.tabs[i] : nullptr;
+    case Part::Tab: case Part::CloseTab: case Part::Star: case Part::Sound: return i >= 0 && i < (int)l_.tabs.size() ? &l_.tabs[i] : nullptr;
     case Part::Extension: return i >= 0 && i < (int)l_.extensions.size() ? &l_.extensions[i] : nullptr;
     case Part::Group: return i >= 0 && i < (int)l_.chips.size() ? &l_.chips[i] : nullptr;
     default: return nullptr;
@@ -36,6 +36,7 @@ Part Bar::hit(POINT pt, int* index) const {
         for (int i = 0; i < (int)l_.chips.size(); i++) if (l_.chips[i].has(x)) { *index = i; return Part::Group; }
         for (int i = 0; i < l_.last && i < (int)l_.tabs.size(); i++) if (l_.fits(i) && l_.tabs[i].has(x)) {
             *index = i; auto& t = l_.tabs[i]; if (i < (int)m_.tabs.size() && m_.tabs[i].sound && soundButton(i) && !(i == m_.active && edit_) && x >= t.x + soundLeft(i) && x < t.x + soundLeft(i) + 21) return Part::Sound;
+            if (starAt(i) && x >= t.x + starLeft(i) && x < t.x + starLeft(i) + 21) return Part::Star;
             return closable(i) && x >= t.x + closeLeft(i) - 1 && x < t.x + t.w - 2 ? Part::CloseTab : Part::Tab;
         }
         return Part::Drag;
@@ -61,7 +62,7 @@ float Bar::chipWidth(const BarGroup& g) const {
 // The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
 bar::Shape Bar::shape() const {
     bar::Shape s; if (!m_.agent.empty() && !carries) { RECT r; GetClientRect(hwnd_, &r); float w = r.right / scaleOf(hwnd_); s.agent = w < 820 ? 24.f : (std::min)(230.f, Canvas::measure(m_.agent, { 12, true }) + 32); s.stop = 44; } s.lead = m_.lead != 0; s.face = m_.face != nullptr; s.start = near_; s.list = list_; s.shown = shownNow_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
-    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound || t.priv ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
+    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound || t.priv ? 22 : 0) + (t.canStar ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
     return s;
 }
 std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
@@ -122,6 +123,7 @@ std::wstring Bar::tipFor(Part p, int i) const {
     case Part::Tab: if (i < (int)m_.tabs.size()) { auto& t = m_.tabs[i]; return t.title + (t.url.empty() ? L"" : L"\n" + t.url.substr(0, 300)) + (t.asleep ? L"\nAsleep, wakes when clicked" : L""); } break;
     case Part::Group: if (i < (int)m_.groups.size()) { auto& g = m_.groups[i]; return (g.name.empty() ? L"Tab group" : g.name) + L", " + std::to_wstring(g.count) + (g.count == 1 ? L" tab" : L" tabs") + (g.folded ? L"\nClick to unfold" : L"\nClick to fold, right-click for more"); } break;
     case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
+    case Part::Star: return i < (int)m_.tabs.size() && m_.tabs[i].starred ? L"Bookmarked (Ctrl+D)" : L"Bookmark this page (Ctrl+D)";
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
     case Part::Agent: return m_.agent + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return L"Stop. It has to ask before it can come back";
     case Part::Lead: return m_.lead == 1 ? L"Main window. Closing it closes the side windows too" : L"Move these tabs back to the main window"; case Part::Face: return m_.who;
@@ -170,13 +172,14 @@ void Bar::paint() {
         else { std::wstring n = b.title.empty() ? b.address : b.title; c.box(x, y + 6, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
         x += 23;
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
-            const bool lock = b.priv && !heard; float right = lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
+            const bool lock = b.priv && !heard; float right = starAt(i) ? s.x + starLeft(i) - 2 : lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
             if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
         if (b.priv && !heard && !(a && edit_)) { if (a || s.w >= bar::kCloseMin + 16) c.icon(0xE72E, s.x + closeLeft(i) - 18, y + 4, 16, 20, agentColor(1), 11); else { c.box(x - 15, y + 14, 13, 12, h ? t.hover : t.bar, 3); c.icon(0xE72E, x - 15, y + 14, 13, 12, agentColor(1), 9); } }
         if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
         if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
+        if (starAt(i)) { float bx = s.x + starLeft(i); bool on = hot_ == Part::Star; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.starred ? 0xE735 : 0xE734, bx, y + 4, 21, 20, b.starred ? D2D1_COLOR_F{ 1, .8f, .3f, 1 } : on ? t.text : t.dim, 12); }
         if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, t.line, 3); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? t.text : t.dim, 9); }
         if ((a && edit_) || flash_ == i) c.ring(s.x, y, s.w, bar::kButtonH, t.accent);
         c.unclip();
@@ -220,6 +223,8 @@ void Bar::edit(const std::wstring& text) {
     } else { quiet_ = true; SetWindowTextW(edit_, text.c_str()); quiet_ = false; }
     relayout(); SetFocus(edit_); SendMessageW(edit_, EM_SETSEL, 0, -1); InvalidateRect(hwnd_, nullptr, FALSE);
 }
+void Bar::retype(const std::wstring& text) { if (!edit_) return; quiet_ = true; SetWindowTextW(edit_, text.c_str()); SendMessageW(edit_, EM_SETSEL, text.size(), text.size()); quiet_ = false; }
+void Bar::fill(const std::wstring& rest) { if (!edit_ || erased_ || rest.empty()) return; int n = GetWindowTextLengthW(edit_); DWORD a = 0, b = 0; SendMessageW(edit_, EM_GETSEL, (WPARAM)&a, (LPARAM)&b); if ((int)a != n || a != b) return; quiet_ = true; SendMessageW(edit_, EM_REPLACESEL, TRUE, (LPARAM)rest.c_str()); SendMessageW(edit_, EM_SETSEL, n + (int)rest.size(), n); quiet_ = false; }
 std::wstring Bar::typed() const { if (!edit_) return L""; int n = GetWindowTextLengthW(edit_); std::wstring s(n + 1, 0); GetWindowTextW(edit_, s.data(), n + 1); s.resize(n); return s; }
 void Bar::stopEdit() {
     if (!edit_) return;
@@ -236,7 +241,7 @@ LRESULT CALLBACK Bar::editProc(HWND h, UINT m, WPARAM w, LPARAM l, UINT_PTR, DWO
     if (m == WM_CHAR && !GetWindowTextLengthW(h)) InvalidateRect(h, nullptr, TRUE);
     if (m == WM_CHAR && (w == L'\r' || w == 27 || w == 1 || w == 127 || w == L'\t')) return 0;
     if (m == WM_KEYDOWN || m == WM_SYSKEYDOWN) {
-        bool ctrl = GetKeyState(VK_CONTROL) < 0;
+        bool ctrl = GetKeyState(VK_CONTROL) < 0; b->erased_ = w == VK_BACK || w == VK_DELETE || (ctrl && w != 'V');
         if (!ctrl && b->listKey && b->listKey((UINT)w)) return 0;
         if (w == VK_ESCAPE) { b->stopEdit(); return 0; }
         if (w == VK_RETURN) { int n = GetWindowTextLengthW(h); std::wstring s(n + 1, 0); GetWindowTextW(h, s.data(), n + 1); s.resize(n); b->stopEdit(); if (b->go) b->go(s); return 0; }

@@ -36,7 +36,7 @@ bool Window::create(const RECT* at, bool floating) {
     CreateWindowExW(floating ? WS_EX_TOPMOST : 0, cls.c_str(), L"Peek", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, x, y, ww, hh, nullptr, nullptr, in, this);
     if (!h_) return false;
     SetWindowPos(h_, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);   // drops the system title bar
-    darkFrame(h_); wear(); bar_.create(h_); DragAcceptFiles(h_, TRUE);   // files dropped on the bar or a new tab; pages take their own
+    darkFrame(h_); wear(); bar_.create(h_); marksBarSetUp(); DragAcceptFiles(h_, TRUE);   // files dropped on the bar or a new tab; pages take their own
     bar_.press = [this](Part p, int i) { press(p, i); };
     bar_.closeTab = [this](int i) { closeTab(i); };
     bar_.extensionMenu = [this](int i) { auto b = barExtensions(); if (i < (int)b.size() && b[i] >= 0) extensionMenu(b[i], bar_.below(Part::Extension, i, true)); };
@@ -45,7 +45,7 @@ bool Window::create(const RECT* at, bool floating) {
     bar_.key = [this](UINT k) { return key(k); };
     bar_.typing = [this](const std::wstring& t) { typing(t); }; bar_.listKey = [](UINT k) { return suggestKey(k); };
     bar_.left = [this] { words_++; endSuggest(); if (GetFocus() == nullptr || GetFocus() == bar_.hwnd()) focusPage(); };
-    bar_.go = [this](const std::wstring& t) { auto u = toUrl(t); if (!u.empty()) navigate(current(), u); };
+    bar_.go = [this](const std::wstring& t) { auto u = toUrl(t); if (!u.empty()) { current()->typed = !startsWith(u, searchUrl(L"").substr(0, 24)); navigate(current(), u); } };
     bar_.grab = [this](int i, POINT p, bool was) { if (i < count()) s_.drag.press(this, i, p, was); };
     bar_.dragMove = [this](POINT p) { s_.drag.move(p); }; bar_.dragDrop = [this](POINT p) { s_.drag.drop(p); }; bar_.dragCancel = [this] { s_.drag.cancel(); }; bar_.dragLost = [this](HWND to) { s_.drag.captureLost(to); };
     SetTimer(h_, kSleep, (UINT)(std::min)((ULONGLONG)30000, s_.sleepMs / 2 + 50), nullptr);
@@ -123,6 +123,7 @@ void Window::pageAsked(const TabPtr& t, const std::wstring& what, const std::wst
         else s_.homeAsked(t.get(), what.substr(5), id);
         return; }
     if (startsWith(what, L"acc-")) { if (!startsWith(t->url, L"peek://accounts")) return; if (what == L"acc-page") s_.monitor.asked(t.get(), L"page", id); else if (what == L"acc-join") s_.openUrl(L"https://bitwarden.com/go/start-free/", false); else s_.keeper.asked(t.get(), what.substr(4), id); return; }
+    if (startsWith(what, L"mem-")) { if (startsWith(t->url, L"peek://history") || startsWith(t->url, L"peek://bookmarks")) s_.memory.asked(t.get(), what.substr(4), id); return; }
     if (startsWith(what, L"ag-")) { if (startsWith(t->url, L"peek://agents")) { if (what == L"ag-page") s_.monitor.asked(t.get(), L"page", id); else s_.pilot.asked(t.get(), what.substr(3), id); } return; }
     if (startsWith(what, L"sh-")) { if (startsWith(t->url, L"peek://shield")) { if (what == L"sh-page") s_.monitor.asked(t.get(), L"page", id); else s_.shield.asked(t.get(), what.substr(3), id); } return; }
     if (startsWith(what, L"set-")) { if (startsWith(t->url, L"peek://settings")) settingsAsked(t, what.substr(4), id); return; }
@@ -310,6 +311,22 @@ void Window::tabActions(int i, POINT at) {
         default: if (id >= 200) { joinGroup(t, id - 200); break; } for (auto& w : s_.windows) if (id >= 100 && w.get() == others[id - 100]) { moveTo(t, w.get()); break; }
         } });
 }
+void Window::reopenAt(int i) { auto& all = s_.closed; if (i < 0 || i >= (int)all.size()) return; auto c = all[i]; all.erase(all.begin() + i); all.push_back(c); reopen(); }
+void Window::starMenu() { auto t = current(); s_.memory.star(this, t, bar_.below(Part::Star, cur_, true)); }
+void Window::marksBarSetUp() {
+    if (float_) return; marks_.create(h_); static auto go = [](Window* w, const std::wstring& u, bool fresh) { if (fresh) w->addTab(u, L"", false); else w->navigate(w->current(), u); };
+    auto list = [this](const std::vector<Mark>& in, POINT at) { std::vector<Row> r; for (auto& m : in) { if (r.size() >= 40) break; Row k; k.id = m.id; k.text = m.title; k.picture = s_.icons.of(m.url); k.letter = m.title.empty() ? L'?' : m.title[0]; k.colorKey = m.url; r.push_back(k); } if (r.empty()) { Row k; k.id = -1; k.text = L"This folder is empty"; r.push_back(k); }
+        showMenu(h_, 78, at, false, 280, r, [this](int id) { if (auto* m = s_.memory.marks().byId(id)) go(this, m->url, GetKeyState(VK_CONTROL) < 0); }); };
+    marks_.open = [this](int i, bool fresh) { go(this, marks_.items()[i].url, fresh); };
+    marks_.folder = [this, list](int i, POINT at) { std::vector<Mark> in; for (auto& m : s_.memory.marks().all()) if (m.folder == marks_.items()[i].title) in.push_back(m); list(in, at); };
+    marks_.rest = [this, list](std::vector<int> left, POINT at) { std::vector<Mark> in; for (int i : left) { auto& k = marks_.items()[i]; if (k.folder) { for (auto& m : s_.memory.marks().all()) if (m.folder == k.title) in.push_back(m); } else if (auto* m = s_.memory.marks().byId(k.id)) in.push_back(*m); } list(in, at); };
+    marks_.menu = [this](int i, POINT at) { std::vector<Row> r; auto add = [&](int id, wchar_t g, const wchar_t* t) { Row k; k.id = id; k.icon = g; k.text = t; r.push_back(k); }; int id = i >= 0 && !marks_.items()[i].folder ? marks_.items()[i].id : 0; if (id) { add(1, 0xE8A7, L"Open in a new tab"); add(2, 0xE74D, L"Remove bookmark"); r.push_back({}); } add(3, 0xE728, L"All bookmarks"); add(4, 0xED1A, L"Hide this bar");
+        showMenu(h_, 79, at, false, 220, r, [this, id](int k) { auto* m = s_.memory.marks().byId(id); if (k == 1 && m) addTab(m->url, L"", false); else if (k == 2 && m) { s_.memory.marks().remove(id); s_.memory.changedMarks(); } else if (k == 3) s_.openUrl(L"peek://bookmarks/", false); else if (k == 4) { s_.store.number[L"marksbar"] = 0; s_.store.saveNumbers(); s_.memory.changedMarks(); } }); };
+}
+void Window::marksChanged() {
+    if (float_ || !marks_.hwnd()) return; if (marksShow()) { std::vector<MarkItem> r; auto& b = s_.memory.marks(); for (auto& f : b.folders()) r.push_back({ 0, f, L"", true, nullptr }); for (auto& m : b.all()) if (m.folder.empty()) r.push_back({ m.id, m.title, m.url, false, s_.icons.of(m.url) }); marks_.set(std::move(r)); }
+    if (!tabs_.empty()) { layout(); InvalidateRect(h_, nullptr, FALSE); }
+}
 void Window::reopen() {
     if (s_.closed.empty()) return; auto c = s_.closed.back(); s_.closed.pop_back(); if (!c.window) { addTab(c.page.url, c.page.title, true); return; }
     s_.store.saveClosed(s_.closed); auto v = *c.window; for (auto& p : v.tabs) if (Group* g = store_.group(p.group); !g || g->open) p.group = 0;   // its group may have been opened again since
@@ -434,14 +451,14 @@ void Window::wire(const TabPtr& t) {
         if (k->again && k->view) W.after(700, [k] { if (k->win && k->again && k->view) k->view->ExecuteScript((L"(n=>{const d=document;if(/html/.test(d.contentType)&&!d.querySelector('body>video,body>audio,body>img,embed'))return 0;const a=d.createElement('a');a.href=location.href;a.download=n;d.documentElement.append(a);a.click();return 1})(" + jsonQuote(k->title) + L")").c_str(), Callback<ICoreWebView2ExecuteScriptCompletedHandler>([k](HRESULT, LPCWSTR r) {   // Peek would show this file: ask for it as a download
             if (!k->win || !k->again || (r && *r == L'1')) return S_OK; k->again = false; k->win->select(k->win->indexOf(k.get())); k->win->say(L"That address opens a page now, not the file. It may still be on it."); return S_OK; }).Get()); });   // a real download has begun by now
         W.s_.keeper.settled(k); BOOL ok; a->get_IsSuccess(&ok); COREWEBVIEW2_WEB_ERROR_STATUS why; a->get_WebErrorStatus(&why); int code = 0; ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2)))) a2->get_HttpStatusCode(&code);
-        logLine(ok ? Level::Info : Level::Warn, "page", L"tab " + std::to_wstring(k->id) + L" " + (ok ? L"loaded" : L"failed, error " + std::to_wstring((int)why)) + L" in " + std::to_wstring(GetTickCount64() - k->went) + L" ms, status " + std::to_wstring(code) + L" " + logUrl(k->url)); if (ok && !k->url.empty()) { W.s_.monitor.loaded(k->url, (int)(GetTickCount64() - k->went)); W.store_.visited({ k->url, k->title }); W.later(); } if (k == W.current()) SetTimer(W.h_, kBadge, 800, nullptr); W.refresh(); return S_OK; }).Get(), nullptr);
+        logLine(ok ? Level::Info : Level::Warn, "page", L"tab " + std::to_wstring(k->id) + L" " + (ok ? L"loaded" : L"failed, error " + std::to_wstring((int)why)) + L" in " + std::to_wstring(GetTickCount64() - k->went) + L" ms, status " + std::to_wstring(code) + L" " + logUrl(k->url)); if (ok && !k->url.empty()) { W.s_.monitor.loaded(k->url, (int)(GetTickCount64() - k->went)); W.store_.visited({ k->url, k->title }); W.s_.memory.visited(k); W.later(); } if (k == W.current()) SetTimer(W.h_, kBadge, 800, nullptr); W.refresh(); return S_OK; }).Get(), nullptr);
     ComPtr<ICoreWebView2_2> v2; if (SUCCEEDED(t->view.As(&v2))) v2->add_DOMContentLoaded(Callback<ICoreWebView2DOMContentLoadedEventHandler>([weak](ICoreWebView2* w, ICoreWebView2DOMContentLoadedEventArgs*) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; if (!k->home) { k->win->s_.shield.loaded(k); k->win->s_.pilot.loaded(k); } if (!k->waking) return S_OK;
         // Scroll as soon as the page is tall enough, for up to three seconds, unless the user scrolls first.
         std::wstring y = std::to_wstring((int)k->scroll); if (k->scroll > 0) w->ExecuteScript((L"(()=>{const y=" + y + L",end=performance.now()+3000;let mine=true;for(const e of ['wheel','touchstart','keydown','mousedown'])addEventListener(e,()=>mine=false,{once:true,passive:true});const go=()=>{if(!mine)return;scrollTo({top:y,behavior:'instant'});if(Math.abs(scrollY-y)>2&&performance.now()<end)setTimeout(go,60)};go()})()").c_str(), nullptr);
         k->win->after(450, [k] { if (k->win) k->win->wake(k); }); return S_OK; }).Get(), nullptr);
     v->add_DocumentTitleChanged(Callback<ICoreWebView2DocumentTitleChangedEventHandler>([weak](ICoreWebView2* w, IUnknown*) {
-        auto k = weak.lock(); if (!k || !k->win || k->url.empty()) return S_OK; auto& W = *k->win; CoText x; w->get_DocumentTitle(&x); k->title = x.str(); for (auto& r : W.store_.recent) if (samePage(r.url, k->url)) r.title = k->title; W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
+        auto k = weak.lock(); if (!k || !k->win || k->url.empty()) return S_OK; auto& W = *k->win; CoText x; w->get_DocumentTitle(&x); k->title = x.str(); for (auto& r : W.store_.recent) if (samePage(r.url, k->url)) r.title = k->title; W.s_.memory.named(k); W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
     v->add_HistoryChanged(Callback<ICoreWebView2HistoryChangedEventHandler>([weak](ICoreWebView2*, IUnknown*) { auto k = weak.lock(); if (k && k->win) k->win->refresh(); return S_OK; }).Get(), nullptr);
     v->add_WindowCloseRequested(Callback<ICoreWebView2WindowCloseRequestedEventHandler>([weak](ICoreWebView2*, IUnknown*) { auto k = weak.lock(); if (k) note("tab", L"tab " + std::to_wstring(k->id) + L" " + L"asked to close itself"); if (k && k->win) PostMessageW(k->win->h_, WM_APP + 2, 0, (LPARAM)k.get()); return S_OK; }).Get(), nullptr);
     v->add_NewWindowRequested(Callback<ICoreWebView2NewWindowRequestedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NewWindowRequestedEventArgs* a) {
@@ -628,7 +645,8 @@ void Window::raise() {
     if (!SetForegroundWindow(h_)) { SetWindowPos(h_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); if (!pinned_) SetWindowPos(h_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 }
 // ---- layout ----
-float Window::top() const { return hidden_ || full_ ? 0 : bar::kHeight; }
+bool Window::marksShow() const { return !float_ && !hidden_ && !full_ && s_.memory.bar(); }
+float Window::top() const { return hidden_ || full_ ? 0 : bar::kHeight + (marksShow() ? MarksBar::kHeight : 0); }
 RECT Window::pageRect() const {
     RECT r; GetClientRect(h_, &r); float s = scaleOf(h_); r.top = (LONG)(top() * s);
     if (phone_ && !pageFull_) {
@@ -642,12 +660,13 @@ void Window::layout() {
     RECT r; GetClientRect(h_, &r); float s = scaleOf(h_); int bh = (int)(bar::kHeight * s + .5f); bool floats = hidden_ || full_; bar_.covers = floats;
     int y = floats ? (int)(-bh + bh * (revealed_ ? slide_ : 1 - slide_)) : 0; bool show = !floats || revealed_ || slide_ < 1;
     SetWindowPos(bar_.hwnd(), HWND_TOP, 0, y, r.right, bh, SWP_NOACTIVATE | (show ? SWP_SHOWWINDOW : SWP_HIDEWINDOW));
+    if (marks_.hwnd()) { bool on = marksShow(); SetWindowPos(marks_.hwnd(), HWND_TOP, 0, bh, r.right, (int)(MarksBar::kHeight * s + .5f), SWP_NOACTIVATE | (on ? SWP_SHOWWINDOW : SWP_HIDEWINDOW)); }
     if (auto t = current(); t->ctl) t->ctl->put_Bounds(t->waking ? aside(pageRect()) : pageRect());
 }
 void Window::refresh() {
     if (!bar_.hwnd() || tabs_.empty()) return;
     BarModel m; if (!float_ && s_.realWindows() > 1) { m.lead = side() ? 2 : 1; m.mark = s_.mark(); } if (!float_) { m.face = s_.face(); auto* p = s_.mine(); m.who = p ? p->name + (s_.people.many() ? L". Switch profile" : L". Profiles") : L"Guest. Nothing is kept"; if (p && p->line) { m.line = true; m.color = faceColor(p->color); } } s_.pilot.dress(this, m); m.active = cur_; m.phone = phone_; m.pinned = pinned_; m.maximised = IsZoomed(h_);
-    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = t->pinned; b.priv = t->priv; if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
+    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = t->pinned; b.priv = t->priv; if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
     for (int i : barExtensions()) {
         if (i == -2) { BarExtension b{ L"Edit this page (Ctrl+E)", L"", nullptr }; b.glyph = 0xE70F; m.extensions.push_back(std::move(b)); continue; }
         if (i < 0) { BarExtension b{ L"Extensions", L"", nullptr }; b.glyph = 0xEA86; m.extensions.push_back(std::move(b)); continue; }
@@ -703,11 +722,13 @@ bool Window::key(UINT k) {
     if (a && !c && k == 'D') { editAddress(); return true; }
     if (c && !a && !s && k == VK_OEM_COMMA) { s_.openUrl(L"peek://settings/", false); return true; }
     if (!c || a) return false;
+    if (s && (k == 'B' || k == 'O')) { s_.openUrl(L"peek://bookmarks/", false); return true; }
     if (s && k == VK_DELETE) { s_.openUrl(L"peek://accounts/", false); return true; }
     if (k == VK_TAB) { moveOn(s ? -1 : 1); return true; } if (k == VK_NEXT) { moveOn(1); return true; } if (k == VK_PRIOR) { moveOn(-1); return true; }
     if (s && k == 'T') { reopen(); return true; } if (s && k == 'L' && s_.google.on()) { searchPart(); return true; }
     if (s) return false;
     if (k == 'E' && (current()->doc || Viewer::editable(current()->url))) { s_.viewer.edit(current()); return true; }
+    if (k == 'D') { starMenu(); return true; } if (k == 'H') { s_.openUrl(L"peek://history/", false); return true; }
     if (k == 'T') { press(Part::Add, 0); return true; } if (k == 'N') { newWindow(); return true; } if (k == 'O') { openFile(); return true; } if (k == 'J') { s_.openUrl(L"peek://downloads/", false); return true; } if (k == 'W' || k == VK_F4) { closeTab(cur_); return true; } if (k == 'L') { editAddress(); return true; }
     if (k >= '1' && k <= '8') { if ((int)(k - '1') < (int)tabs_.size()) select(k - '1'); return true; } if (k == '9') { select((int)tabs_.size() - 1); return true; }
     return false;
@@ -727,7 +748,7 @@ void Window::press(Part p, int i) {
     case Part::Back: if (!jump(t, true) && v) v->GoBack(); break; case Part::Forward: { BOOL own = FALSE; if (v) v->get_CanGoForward(&own); if (own) v->GoForward(); else jump(t, false); break; }
     case Part::Reload: if (!v) ensureView(t); else if (t->loading) { v->Stop(); t->loading = false; refresh(); } else v->Reload(); break;
     case Part::Tab: if (i == cur_) editAddress(); else select(i); break;
-    case Part::CloseTab: closeTab(i); break;
+    case Part::Star: starMenu(); break; case Part::CloseTab: closeTab(i); break;
     case Part::Sound: if (i < count()) { mute(tabs_[i], !tabs_[i]->muted); } break; case Part::AllTabs: tabMenu(); break;
     case Part::Group: if (Group* g = store_.group(i)) foldGroup(i, !g->folded); break;
     case Part::Add: if (float_) { backToTab(); break; } addTab(L"", L"New tab", true); restFocus(); break;
@@ -897,16 +918,19 @@ void Window::searchPart() {
 }
 // ---- suggestions under the address ----
 void Window::typing(const std::wstring& text) {
-    int mine = ++words_; auto t = trim(text); if (!s_.google.suggests() || t.empty()) { endSuggest(); return; } showWords(t, {});
+    int mine = ++words_; auto t = trim(text); if (t.empty()) { endSuggest(); return; } showWords(t, {}); if (!s_.google.suggests()) return;
     // An address or a file never leaves this PC. Neither does something long that was pasted.
     bool address = t.size() > 100 || t.find_first_of(L":/\\@") != std::wstring::npos || (t.find(L' ') == std::wstring::npos && t.find(L'.') != std::wstring::npos); if (address) return;
     after(130, [this, mine, t] { if (mine == words_) s_.google.suggest(t, [this, mine, t](std::vector<std::wstring> all) { if (mine == words_ && bar_.editing()) showWords(t, all); }); });
 }
 void Window::showWords(const std::wstring& text, const std::vector<std::wstring>& more) {
-    static std::vector<std::wstring> before; if (!more.empty()) before = more; auto low = lower(text); std::vector<Row> r; std::vector<std::wstring> to;
-    for (auto& p : store_.recent) { if (r.size() >= 3) break; auto a = shortAddress(p.url); if (lower(p.title + L" " + a).find(low) == std::wstring::npos) continue; Row k; k.id = (int)to.size() + 1; k.icon = 0xE81C; k.dim = true; k.text = p.title.empty() ? a : p.title; k.right = p.title.empty() ? L"" : a; r.push_back(k); to.push_back(p.url); }
-    bool line = r.empty(); int n = 0; for (auto& w : more.empty() ? before : more) { if (more.empty() && !startsWith(lower(w), low)) continue; if (n++ >= 6) break; if (!line) { r.push_back({}); line = true; } Row k; k.id = (int)to.size() + 1; k.icon = 0xE721; k.dim = true; k.text = w; r.push_back(k); to.push_back(searchUrl(w)); }
-    if (r.empty()) { endSuggest(); return; } POINT p = bar_.below(Part::Tab, cur_); int wide = (int)(420 * scaleOf(h_)); suggest(h_, { p.x, p.y - (LONG)(6 * scaleOf(h_)), p.x + wide, p.y - (LONG)(2 * scaleOf(h_)) }, r, [this, to](int id) { if (id < 1 || id > (int)to.size()) return; auto u = to[id - 1]; bar_.stopEdit(); navigate(current(), u); });
+    static std::vector<std::wstring> before; if (!more.empty()) before = more; auto low = lower(text); std::vector<Row> r; struct To { std::wstring url; int tab = 0; }; std::vector<To> to; auto o = s_.memory.offers(text); if (more.empty()) bar_.fill(o.fill);
+    for (auto& p : o.list) { auto a = plainAddress(p.url); Row k; k.id = (int)to.size() + 1; k.text = p.title; k.right = p.kind == Offer::Tab ? L"Open tab  \u00b7  " + a : p.kind == Offer::Marked ? L"\u2605 " + (p.note.empty() ? L"" : p.note + L"  \u00b7  ") + a : a; k.picture = s_.icons.of(p.url); k.letter = p.title.empty() ? L'?' : (wchar_t)towupper(p.title[0]); k.colorKey = p.url; if (p.kind == Offer::Page) k.side = 0xE711; r.push_back(k); to.push_back({ p.url, p.tab }); }
+    auto search = [&](const std::wstring& w) { Row k; k.id = (int)to.size() + 1; k.icon = 0xE721; k.dim = true; k.text = w; r.push_back(k); to.push_back({ searchUrl(w) }); }; bool address = text.find(L"://") != std::wstring::npos || (text.find(L' ') == std::wstring::npos && text.find(L'.') != std::wstring::npos);
+    if (!address) { if (!r.empty()) r.push_back({}); search(text); int n = 0; for (auto& w : more.empty() ? before : more) { if (lower(w) == low || (more.empty() && !startsWith(lower(w), low))) continue; if (n++ >= 5) break; search(w); } }
+    if (r.empty()) { endSuggest(); return; } POINT p = bar_.below(Part::Tab, cur_); float s = scaleOf(h_); RECT c; GetWindowRect(h_, &c); int wide = (int)(620 * s); if (p.x + wide > c.right - 8) p.x = (std::max)(c.left + 8, c.right - 8 - wide);
+    suggest(h_, { p.x, p.y - (LONG)(6 * s), p.x + wide, p.y - (LONG)(2 * s) }, r, [this, to, text](int id) { if (id > kSide && id - kSide <= (int)to.size()) { s_.memory.forget(to[id - kSide - 1].url); bar_.retype(text); showWords(text, {}); return; }   // the small cross: Peek stops suggesting this one
+        if (id < 1 || id > (int)to.size()) return; auto u = to[id - 1]; bar_.stopEdit(); if (u.tab) for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (w->tab(i)->id == u.tab) { bool blankNow = current()->url.empty() && w.get() == this; auto mine = current(); w->showTab(i); if (w.get() != this) w->raise(); if (blankNow) closeTab(indexOf(mine.get())); return; } navigate(current(), u.url); }, 620);
 }
 void Window::extensionMenu(int i, POINT at) {
     if (i < 0 || i >= (int)ext_.all().size()) return; auto e = ext_.all()[i];
@@ -997,7 +1021,7 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
     case WM_SIZE: endSuggest(); placeCard(h); if (tabs_.empty()) return 0; if (w == SIZE_MINIMIZED) { showView(current(), false); return 0; } pictureAt_ = 0; if (current()->ctl) { BOOL vis; current()->ctl->get_IsVisible(&vis); if (!vis) showView(current(), true); } layout(); refresh(); InvalidateRect(h, nullptr, FALSE); later(); return 0;
     case WM_MOVE: updateTabList(h_); endSuggest(); placeCard(h); if (!tabs_.empty() && current()->ctl) current()->ctl->NotifyParentWindowPositionChanged(); later(); break;
     case WM_DPICHANGED: { auto* r = (RECT*)l; SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE); bar_.relayout(); return 0; }
-    case WM_SETTINGCHANGE: if (refreshTheme()) { darkFrame(h); InvalidateRect(h, nullptr, FALSE); InvalidateRect(bar_.hwnd(), nullptr, FALSE); } break;
+    case WM_SETTINGCHANGE: if (refreshTheme()) { darkFrame(h); InvalidateRect(h, nullptr, FALSE); InvalidateRect(marks_.hwnd(), nullptr, FALSE); InvalidateRect(bar_.hwnd(), nullptr, FALSE); } break;
     case WM_CHAR: if (w > 32 && !tabs_.empty() && blank()) { bar_.edit(L""); PostMessageW(GetFocus(), WM_CHAR, w, l); return 0; } break;   // typed before the home screen was up
     case WM_SETFOCUS: if (!tabs_.empty() && (!blank() || current()->home == 2) && !bar_.editing() && current()->ctl) current()->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); return 0;
     case WM_MOUSEMOVE: { int k = stripHot(p); if (k != hot_) { hot_ = k; InvalidateRect(h, nullptr, FALSE); } TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); return 0; }
