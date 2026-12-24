@@ -14,6 +14,7 @@ peek agent hello "YOUR NAME"     give your own name; the user may have to allow 
 peek agent see                   windows, tabs with numbers, groups, profiles
 peek agent open example.com      a new tab in your own window, behind the user's. --here: in the user's window, without taking them off their page
 peek agent map --inputs          only the boxes to type in or tick. map --find WORD: only what has that word. map: everything
+peek agent who                   which agent you are here, and who else is connected
 peek agent bye                   when the user says you are done, or to disconnect
 peek agent help --new            what changed lately.  help WORD: only the lines about that command
 ```
@@ -102,4 +103,4 @@ EOF
 That one checks the account, sends (the user said yes, so `--ok`), waits for the new picture and saves it. `run FILE` reads the steps from a file.
 
 Exit codes: 0 done, 1 failed, 3 needs the user, 4 agent control is off, 5 say hello first, 6 the user touched the tab.
-Two agents in one program: add `--as NAME`.
+Two agents in one program: add `--as NAME`. A script that starts peek (Python, Node) counts as a program of its own and needs its own yes, so run peek from your shell.

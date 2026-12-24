@@ -205,12 +205,13 @@ TabPtr Window::addTab(const std::wstring& url, const std::wstring& title, bool f
     later(); return t;
 }
 // True only when no pixel of the page can be seen: minimised, on another desktop, off the screen, behind the lock screen, or under other windows.
-bool Window::covered() const {
-    auto cloaked = [](HWND h) { DWORD c = 0; DwmGetWindowAttribute(h, DWMWA_CLOAKED, &c, sizeof c); return c != 0; }; if (s_.locked || !IsWindowVisible(h_) || IsIconic(h_) || cloaked(h_)) return true;
-    RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); HRGN left = CreateRectRgn(0, 0, 0, 0); struct Add { HRGN to; RECT page; } add{ left, r };
+bool Window::covered() const { if (s_.locked || !IsWindowVisible(h_) || IsIconic(h_)) return true; RECT r = pageRect(); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); return outOfSight(h_, r); }
+bool Window::outOfSight(HWND h, RECT r) {
+    auto cloaked = [](HWND h) { DWORD c = 0; DwmGetWindowAttribute(h, DWMWA_CLOAKED, &c, sizeof c); return c != 0; }; if (!IsWindowVisible(h) || IsIconic(h) || cloaked(h)) return true;
+    HRGN left = CreateRectRgn(0, 0, 0, 0); struct Add { HRGN to; RECT page; } add{ left, r };
     EnumDisplayMonitors(nullptr, &r, [](HMONITOR, HDC, LPRECT m, LPARAM p) -> BOOL { auto& a = *(Add*)p; RECT k; if (IntersectRect(&k, m, &a.page)) { HRGN g = CreateRectRgnIndirect(&k); CombineRgn(a.to, a.to, g, RGN_OR); DeleteObject(g); } return TRUE; }, (LPARAM)&add);
     RECT box; bool none = GetRgnBox(left, &box) == NULLREGION;
-    for (HWND w = GetWindow(h_, GW_HWNDPREV); w && !none; w = GetWindow(w, GW_HWNDPREV)) {   // everything above it. See-through windows don't count
+    for (HWND w = GetWindow(h, GW_HWNDPREV); w && !none; w = GetWindow(w, GW_HWNDPREV)) {   // everything above it. See-through windows don't count
         if (!IsWindowVisible(w) || IsIconic(w) || (GetWindowLongPtrW(w, GWL_EXSTYLE) & (WS_EX_LAYERED | WS_EX_TRANSPARENT)) || cloaked(w)) continue; RECT k; if (FAILED(DwmGetWindowAttribute(w, DWMWA_EXTENDED_FRAME_BOUNDS, &k, sizeof k)) && !GetWindowRect(w, &k)) continue;
         int round = IsZoomed(w) ? 0 : (int)(16 * scaleOf(w)); HRGN g = CreateRoundRectRgn(k.left, k.top, k.right + 1, k.bottom + 1, round, round); none = CombineRgn(left, left, g, RGN_DIFF) == NULLREGION; DeleteObject(g); }
     DeleteObject(left); return none;

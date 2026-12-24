@@ -43,6 +43,7 @@ const wchar_t kNews[] = L"New in 0.21\n"
     L"  run --quiet     only the last answer.  --out FILE works on every step of a run\n"
     L"  downloads       only yours. --all: the user's too\n"
     L"  js              waits for promises, also from an async function\n"
+    L"  who             which agent you are here, and who else is connected\n"
     L"  help WORD       only the lines about that command\n";
 std::wstring helpText() { auto s = skillText(); size_t a = s.find(L"# Peek for agents"); return a == std::wstring::npos ? s : s.substr(a); }
 

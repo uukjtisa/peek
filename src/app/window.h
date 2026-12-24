@@ -55,6 +55,7 @@ public:
     int indexOf(const Tab* t) const;
     bool phone() const { return phone_; }
     bool fullScreen() const { return full_; }
+    static bool outOfSight(HWND h, RECT area);           // minimised, on another desktop, or `area` (on the screen) is all behind other windows
     bool unseen() const { return covered(); }             // nothing of its page can be seen now
     bool floating() const { return float_; }               // a page's small player: on top, no bar, never saved
 
