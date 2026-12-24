@@ -3,4 +3,6 @@
 #include <string>
 
 struct FileLook { std::string png; int seconds = 0; };
+struct SongLook { std::string title, artist, jpg; int seconds = 0; };   // UTF-8. jpg: its cover, small enough for a line in a list
 FileLook lookAtFile(const std::wstring& path, bool picture);
+SongLook lookAtSong(const std::wstring& path);                          // call it with COM started on this thread
