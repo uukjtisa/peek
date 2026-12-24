@@ -163,7 +163,7 @@ servers, and tabs that are playing or have something typed in them are never let
 | Peek itself | under 7 MB | everything not listed here |
 | Document tools | 1.7 MB | the code editor, math and diagrams |
 | RedDot | 0.9 MB | downloading videos and sound |
-| Games | 1.4 MB | the games |
+| Games | 0.2 MB | the games |
 | Chess engine | 1.2 MB | chess against the computer |
 
 Everything is fetched and checked before anything on your PC changes, so a lost connection never leaves half an install. Opening `peek.exe`
