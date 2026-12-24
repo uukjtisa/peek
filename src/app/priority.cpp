@@ -16,8 +16,8 @@ namespace {
 double some(double a, double b) { static std::mt19937 r((unsigned)GetTickCount64()); return a + (b - a) * (r() % 100000) / 100000.0; }
 std::wstring num(double v) { wchar_t b[40]; swprintf_s(b, L"%.1f", v); return b; }
 std::wstring yes(bool b) { return b ? L"true" : L"false"; }
-std::wstring text(const Prior& p) { return L"{\"kind\":" + std::to_wstring(p.kind) + L",\"life\":" + std::to_wstring(p.life) + L",\"often\":" + std::to_wstring(p.often) + L",\"scroll\":" + yes(p.scroll) + L",\"pan\":" + yes(p.pan) + L",\"clicks\":" + yes(p.clicks) + L",\"rec\":" + jsonQuote(p.rec) + L"}"; }
-Prior from(Json j) { Prior p; p.kind = std::clamp((int)j[L"kind"].number, 0, 2); p.life = std::clamp((int)j[L"life"].number, 0, 2); int o = (int)j[L"often"].number; p.often = o == 30 || o == 180 ? o : 60; p.scroll = j[L"scroll"].flag; p.pan = j[L"pan"].flag; p.clicks = j[L"clicks"].flag; p.rec = j[L"rec"].text; return p; }
+std::wstring text(const Prior& p) { return L"{\"kind\":" + std::to_wstring(p.kind) + L",\"life\":" + std::to_wstring(p.life) + L",\"often\":" + std::to_wstring(p.often) + L",\"vary\":" + std::to_wstring(p.vary) + L",\"quit\":" + std::to_wstring(p.quit) + L",\"scroll\":" + yes(p.scroll) + L",\"pan\":" + yes(p.pan) + L",\"clicks\":" + yes(p.clicks) + L",\"rec\":" + jsonQuote(p.rec) + L"}"; }
+Prior from(Json j) { Prior p; p.kind = std::clamp((int)j[L"kind"].number, 0, 2); p.life = std::clamp((int)j[L"life"].number, 0, 2); int o = (int)j[L"often"].number; p.often = o ? std::clamp(o, 5, 7200) : 60; p.vary = j[L"vary"].kind == Json::Number ? std::clamp((int)j[L"vary"].number, 0, 90) : 30; p.quit = std::clamp((int)j[L"quit"].number, 0, 1440); p.scroll = j[L"scroll"].flag; p.pan = j[L"pan"].flag; p.clicks = j[L"clicks"].flag; p.rec = j[L"rec"].text; return p; }
 std::wstring plain(const std::wstring& url) { return url.substr(0, url.find_first_of(L"?#")); }
 const wchar_t* kLives[] = { L"Until Peek closes", L"After a restart too", L"Always for this site" };
 }
@@ -62,11 +62,18 @@ bool Priority::keep(const TabRef& t) {
     auto p = of(*t); if (!p.kind || !t->ctl || !t->win) return false; RECT r = t->win->pageRect(); if (r.right - r.left < 200 || r.bottom - r.top < 200) r = { 0, 0, 1200, 800 }; t->ctl->put_Bounds(Window::aside(r)); t->ctl->put_IsVisible(TRUE); t->suspended = false; if (p.kind == 2) focus(t, true); return true;
 }
 void Priority::focus(const TabRef& t, bool on) { auto& l = life_[t->id]; if (l.focus == on || !t->view) return; l.focus = on; Engine::cdp(t->view.Get(), L"", L"Emulation.setFocusEmulationEnabled", on ? L"{\"enabled\":true}" : L"{\"enabled\":false}", {}); }
-bool Priority::away(const TabRef& t) const { if (!t->win || !t->win->shows(t)) return true; if (IsIconic(t->win->hwnd())) return true; HWND f = GetForegroundWindow(); return f != t->win->hwnd() && !IsChild(t->win->hwnd(), f); }
+// Where the mouse is, and when it last moved: a hand on a page counts as being there, also when another program has the keyboard.
+void Priority::look() { POINT m; if (GetCursorPos(&m) && (m.x != mouse_.x || m.y != mouse_.y)) { mouse_ = m; moved_ = GetTickCount64(); } }
+bool Priority::away(const TabRef& t) {
+    if (!t->win || !t->win->shows(t)) return true; HWND w = t->win->hwnd(); if (IsIconic(w)) return true; HWND f = GetForegroundWindow(); if (f && GetAncestor(f, GA_ROOTOWNER) == w) return false;   // also with one of its own menus or lists open
+    look(); if (GetTickCount64() - moved_ < 3000) if (HWND under = WindowFromPoint(mouse_); under && GetAncestor(under, GA_ROOTOWNER) == w) return false; return true;
+}
+void Priority::here(const TabRef& t) { auto l = life_.find(t->id); if (l == life_.end()) return; l->second.turn++; l->second.next = 0; l->second.left = 0; }
 void Priority::tick() {
     if (tabs_.empty() && sites_.empty() && raised_.empty()) { KillTimer(s_.hub, kPriorityTimer); return; } auto now = GetTickCount64();
     for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) { auto t = w->tab(i); auto p = of(*t); if (p.kind != 2 || !t->view || t->loading || t->waking) continue; focus(t, true); auto& l = life_[t->id];
-        if (!away(t)) { l.next = 0; continue; } if (!l.next) { l.next = now + (ULONGLONG)(p.often * 1000 * some(.5, 1.2)); continue; } if (now < l.next || l.busy) continue; l.next = now + (ULONGLONG)(p.often * 1000 * some(.6, 1.5)); alive(t, p); }
+        if (!away(t)) { l.next = l.left = 0; continue; } if (!l.left) l.left = now; if (p.quit && now - l.left > p.quit * 60000ull) continue; auto wait = [&] { return (ULONGLONG)(p.often * 1000 * some(1 - p.vary / 100., 1 + p.vary / 100.)); };
+        if (!l.next || l.next > now + p.often * 2000ull) { l.next = now + wait(); continue; } if (now < l.next || l.busy) continue; l.next = now + wait(); alive(t, p); }
     if (now - ranked_ > 20000) { ranked_ = now; rank(); }
 }
 // One small sign of life: a scroll and back, a wander of the pointer, or his own recording.
@@ -79,14 +86,17 @@ void Priority::alive(const TabRef& t, const Prior& p) {
 }
 // Each step: when (ms), what (0 move, 1 wheel, 2 click), where (parts of the page), how much. It ends the moment he comes back.
 void Priority::walk(const TabRef& t, std::vector<std::vector<double>> v, bool clicks, bool show) {
-    auto& l = life_[t->id]; l.busy++; auto all = std::make_shared<std::vector<std::vector<double>>>(std::move(v)); auto go = std::make_shared<std::function<void(size_t)>>(); const auto start = GetTickCount64(); int id = t->id;
-    if (show) { std::wstring o = L"["; for (auto& s : *all) { o += (o.size() > 1 ? L",[" : L"[") + num(s[0]) + L"," + num(s[1]) + L"," + num(s[2] * 100) + L"," + num(s[3] * 100) + L"]"; } t->view->ExecuteScript((L"(v=>{const d=document.createElement('div');d.style.cssText='position:fixed;z-index:2147483647;width:22px;height:22px;margin:-11px;border-radius:50%;background:#35d07f;opacity:.85;pointer-events:none;box-shadow:0 0 0 7px #35d07f44,0 0 18px #35d07f;transition:left .05s linear,top .05s linear';document.documentElement.append(d);const s=performance.now();let i=0;const f=()=>{const n=performance.now()-s;while(i<v.length&&v[i][0]<=n){d.style.left=v[i][2]+'%';d.style.top=v[i][3]+'%';if(v[i][1]==2)d.animate([{scale:1},{scale:.5},{scale:1}],260);i++}i<v.length?requestAnimationFrame(f):setTimeout(()=>d.remove(),700)};f()})(" + o + L"])").c_str(), nullptr); }
-    *go = [this, t, all, go, start, clicks, show, id](size_t i) {
-        auto end = [&] { if (auto k = life_.find(id); k != life_.end()) k->second.busy = 0; *go = nullptr; }; if (!t->win || !t->view || i >= all->size() || (!show && !away(t))) { auto hold = go; end(); return; }
+    auto& l = life_[t->id]; l.busy++; const int turn = l.turn; look(); const POINT from = mouse_; auto all = std::make_shared<std::vector<std::vector<double>>>(std::move(v)); auto go = std::make_shared<std::function<void(size_t)>>(); const auto start = GetTickCount64(); int id = t->id;
+    if (show) { std::wstring o = L"["; for (auto& s : *all) { o += (o.size() > 1 ? L",[" : L"[") + num(s[0]) + L"," + num(s[1]) + L"," + num(s[2] * 100) + L"," + num(s[3] * 100) + L"]"; } t->view->ExecuteScript((L"(v=>{const d=document.createElement('div');d.dataset.peekReplay='';d.style.cssText='position:fixed;z-index:2147483647;width:22px;height:22px;margin:-11px;border-radius:50%;background:#35d07f;opacity:.85;pointer-events:none;box-shadow:0 0 0 7px #35d07f44,0 0 18px #35d07f;transition:left .05s linear,top .05s linear';document.documentElement.append(d);const s=performance.now();let i=0;const f=()=>{const n=performance.now()-s;if(!d.isConnected)return;while(i<v.length&&v[i][0]<=n){d.style.left=v[i][2]+'%';d.style.top=v[i][3]+'%';if(v[i][1]==2)d.animate([{scale:1},{scale:.5},{scale:1}],260);i++}i<v.length?requestAnimationFrame(f):setTimeout(()=>d.remove(),700)};f()})(" + o + L"])").c_str(), nullptr); }
+    *go = [this, t, all, go, start, clicks, show, id, turn, from](size_t i) {
+        auto end = [&] { if (auto k = life_.find(id); k != life_.end()) k->second.busy = 0; *go = nullptr; }; look(); auto k = life_.find(id); const bool ours = k != life_.end() && k->second.turn == turn;
+        // Watching a replay: a press or a real move of the mouse means he takes over. Otherwise it ends the moment he opens the tab.
+        const bool took = show ? std::abs(mouse_.x - from.x) + std::abs(mouse_.y - from.y) > 40 || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) : !away(t);
+        if (!t->win || !t->view || i >= all->size() || !ours || took) { if (show && t->view && i < all->size()) t->view->ExecuteScript(L"document.querySelectorAll('[data-peek-replay]').forEach(d=>d.remove())", nullptr); auto hold = go; end(); return; }
         RECT r; t->ctl->get_Bounds(&r); double z = 1; t->ctl->get_ZoomFactor(&z); const double w = (r.right - r.left) / scaleOf(t->win->hwnd()), h = (r.bottom - r.top) / scaleOf(t->win->hwnd());
         while (i < all->size() && start + (ULONGLONG)(*all)[i][0] <= GetTickCount64() + 8) { auto& s = (*all)[i]; auto x = num(std::clamp(s[2], 0., 1.) * w), y = num(std::clamp(s[3], 0., 1.) * h); int what = (int)s[1]; auto send = [&](const wchar_t* type, const std::wstring& more) { Engine::cdp(t->view.Get(), L"", L"Input.dispatchMouseEvent", L"{\"type\":\"" + std::wstring(type) + L"\",\"x\":" + x + L",\"y\":" + y + more + L"}", {}); };
             if (what == 0) send(L"mouseMoved", L""); else if (what == 1) send(L"mouseWheel", L",\"deltaX\":0,\"deltaY\":" + num(s.size() > 4 ? s[4] : 0)); else if (what == 2 && clicks) { send(L"mousePressed", L",\"button\":\"left\",\"buttons\":1,\"clickCount\":1"); send(L"mouseReleased", L",\"button\":\"left\",\"clickCount\":1"); } i++; }
-        if (i >= all->size()) { auto hold = go; end(); return; } auto next = start + (ULONGLONG)(*all)[i][0], now = GetTickCount64(); t->win->after((UINT)(std::max)(10LL, (long long)(next - now)), [go, i] { if (*go) (*go)(i); }); };
+        if (i >= all->size()) { auto hold = go; end(); return; } auto next = start + (ULONGLONG)(*all)[i][0], now = GetTickCount64(); t->win->after((UINT)std::clamp((long long)(next - now), 10LL, 60LL),   /* looks up often, so it ends within a blink */ [go, i] { if (*go) (*go)(i); }); };
     (*go)(0);
 }
 // ---- his own movements ----
@@ -106,7 +116,7 @@ void Priority::heard(const TabRef& t, const std::wstring& what, const std::wstri
 }
 void Priority::play(const TabRef& t) {
     if (!t->win) return; auto p = of(*t); std::string s; Json j; if (p.rec.empty() || !readFile(folder() + L"\\" + p.rec + L".json", s) || !Json::parse(s, j)) return; t->win->raise(); t->win->select(t->win->indexOf(t.get()));
-    std::vector<std::vector<double>> v; for (auto& k : j.items) { std::vector<double> o; for (auto& n : k.items) o.push_back(n.number); if (o.size() >= 4) v.push_back(o); } if (!v.empty()) t->win->after(400, [this, t, v] { if (t->win && t->view) walk(t, v, false, true); });
+    std::vector<std::vector<double>> v; for (auto& k : j.items) { std::vector<double> o; for (auto& n : k.items) o.push_back(n.number); if (o.size() >= 4) v.push_back(o); } if (!v.empty()) t->win->after(900, [this, t, v] { if (t->win && t->view) walk(t, v, false, true); });
 }
 // ---- first in line: Windows gives their pages the processor before other programs ----
 void Priority::rank() {

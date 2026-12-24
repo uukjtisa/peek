@@ -7,7 +7,7 @@
 enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Star, Sound, AllTabs, Add, Extension, Agent, AgentStop, Pin, Lead, Face, More, Minimise, Maximise, Close };
 struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false, bolt = false, canStar = false, starred = false, beside = false, secret = false; bool apart = false;   /* split with a tab elsewhere in the row */ int join = 0;   /* a split: 1 its left half, 2 its right */ Picture icon; };
 struct BarGroup { int id = 0, color = 0, first = 0, count = 0; std::wstring name; bool folded = false; };   // `first` and `count`: its tabs, side by side
-struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; };   // a glyph replaces the picture
+struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; float ring = -1; };   // a glyph replaces the picture
 struct BarModel {
     std::vector<BarTab> tabs; std::vector<BarGroup> groups; int active = 0; std::vector<BarExtension> extensions;
     bool canBack = false, canForward = false, phone = false, pinned = false, maximised = false;

@@ -215,7 +215,8 @@ void Bar::paint() {
     for (int i = 0; i < (int)l_.extensions.size(); i++) {
         auto& s = l_.extensions[i]; auto& e = m_.extensions[i];
         if (hot_ == Part::Extension && hotI_ == i) { c.box(s.x, y, s.w, bar::kButtonH, t.hover, 4); c.ring(s.x, y, s.w, bar::kButtonH, t.strong, 4, 1); }
-        if (e.glyph) c.icon(e.glyph, s.x, y, s.w, bar::kButtonH, e.on ? t.accent : t.dim);
+        if (e.ring != -1) { const float cx = s.x + s.w / 2, cy = y + bar::kButtonH / 2.f; if (e.ring < 1) { c.arc(cx, cy, 10, 0, 1, t.strong, 1.5f); if (e.ring > 0) c.arc(cx, cy, 10, -.25f, (std::max)(.03f, e.ring), t.accent, 2); } c.icon(e.glyph, s.x, y, s.w, bar::kButtonH, t.accent, e.ring < 1 ? 10.f : 14.f); }
+        else if (e.glyph) c.icon(e.glyph, s.x, y, s.w, bar::kButtonH, e.on ? t.accent : t.dim);
         else if (e.icon) c.picture(e.icon, s.x + 8, y + 6, 16);
         else { c.box(s.x + 8, y + 6, 16, 16, letterColor(e.name), 3); c.text(e.name.substr(0, 1), s.x + 8, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
         if (!e.badge.empty()) { std::wstring b = e.badge.substr(0, 4); float w = (std::max)(12.f, Canvas::measure(b, { 9, true }) + 6); c.box(s.x + s.w - w, y + 15, w, 12, t.badge, 3); c.text(b, s.x + s.w - w, y + 15, w, 12, t.white, { 9, true, Align::Center }); }

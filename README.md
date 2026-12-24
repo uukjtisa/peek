@@ -236,8 +236,8 @@ two days, GitHub every six hours for a new version of Peek, and Have I Been Pwne
 
 Until you use Extras, nothing can reach Peek from outside. The extension for your other browsers talks to Peek on this PC only, with a
 key of its own. **Share on this Wi-Fi** is a separate switch. With it on, a device needs a 6-digit code that works once, for two
-minutes, and your yes on the PC. It then sees your scene, clock, search and shortcuts, never your history, tabs, bookmarks or
-accounts, and you can remove it at any time. Peek stays silent on networks that Windows calls public, unless you say one is your own.
+minutes, and your yes on the PC. You can turn the code off; the yes stays. It then sees a home screen with a scene, clock, search and
+shortcuts, never your history, tabs, bookmarks or accounts, and you can remove it at any time. Peek stays silent on networks that Windows calls public, unless you say one is your own.
 The connection isn't encrypted, so someone already inside your Wi-Fi could read along. Sign-ins from another browser come over only
 when you press the button there and say yes in Peek.
 

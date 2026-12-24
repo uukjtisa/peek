@@ -352,7 +352,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case kEngineGone:
         if (s->starting || !s->engine.ready() || (int)w != s->engineRun) return 0;
         s->engineRun++;
-        for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);
+        s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);
         s->refreshAll(); s->failed("engine", L"The page engine stopped", L"Peek restarted it and your tabs are loading again. If you were signing in, please try again.", L""); s->startEngine(); return 0;
     }
     return DefWindowProcW(h, m, w, l);

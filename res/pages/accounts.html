@@ -7,7 +7,7 @@ button{font:inherit;color:inherit;background:none;border:1px solid var(--line);b
 button.main{background:var(--accent);color:var(--on);border-color:transparent}button.main:hover:not(:disabled){background:var(--accent);opacity:.9}button.q{border-color:transparent;padding:4px 9px}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ic{font:16px/1 "Segoe Fluent Icons","Segoe MDL2 Assets";width:20px;text-align:center;flex:none}
 #app{display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
-#side{background:var(--side);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:3px}
+#side{background:var(--side);border-right:1px solid var(--line);padding:18px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:3px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:transparent transparent}#side:hover,#side:focus-within{scrollbar-color:var(--dim) transparent}#side>*{flex:none}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;font:600 17px "Segoe UI Variable Display","Segoe UI",sans-serif}.brand i{width:26px;height:26px;border-radius:8px;background:var(--accent);color:var(--on);display:grid;place-items:center;font:15px "Segoe Fluent Icons","Segoe MDL2 Assets"}
 .grp{font-size:12px;color:var(--dim);padding:16px 12px 5px}#side button{display:flex;align-items:center;gap:12px;width:100%;border:0;padding:9px 12px;text-align:left;position:relative}#side button span:nth-of-type(2){flex:1}#side .n{font-size:12px;color:var(--dim)}
 #side button[aria-current]{background:var(--card);font-weight:600;box-shadow:var(--shade)}#side button[aria-current]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--accent)}#side button[aria-current] .ic{color:var(--accent)}
@@ -83,4 +83,7 @@ chrome.webview.addEventListener('message',e=>{const d=e.data;if(d.accounts){cons
  else if(d.secret){shownPw[d.secret[0]]=d.secret[1];draw();setTimeout(()=>{delete shownPw[d.secret[0]];draw()},30000)}else if(d.imported){done=d.imported;open=open||'chrome';view='bring';draw()}else if(d.signed){const[s,m,mail]=d.signed;if(s==0){sign=null;say('In step with your phone')}else{if(sign)sign.byMail=mail;signIn(s,m)}}});
 setInterval(()=>{if(!document.hidden&&view=='bring'&&open&&!D.found&&!done)ask('look')},2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask('hello');else{shownPw={};draw()}});ask('hello');
 draw();
+
+// The sidebar stays where he scrolled it, also when the page draws itself again
+{let y=0;addEventListener('scroll',e=>{if(e.target.id=='side')y=e.target.scrollTop},true);new MutationObserver(()=>{const s=document.getElementById('side');if(s&&y&&s.scrollTop!=y)s.scrollTop=y}).observe(document.documentElement,{childList:true,subtree:true})}
 </script></html>

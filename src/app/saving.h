@@ -14,10 +14,13 @@ class Saving {
 public:
     explicit Saving(Shared& s) : s_(s) {}
     void add(ICoreWebView2DownloadOperation* op, const std::shared_ptr<Saved>& file, const std::shared_ptr<Tab>& tab, std::function<void()> over);
+    bool busy(const std::shared_ptr<Tab>& t) const; bool hold(const std::shared_ptr<Tab>& t);   // busy: a file from this tab is still coming. hold: the tab closes; its page lives on out of sight until then
+    void lost();                                                      // the engine ended, and the downloads with it
     void pop(Window* w); void press(Window* w); void tick();          // pop: one started, so the list opens by itself. press: the button in the bar
-    bool button() const { return !live_.empty(); } std::wstring badge() const, tip() const;
+    bool button() const { return !live_.empty(); } bool asks() const; float share() const; std::wstring tip() const;   // share: how much of everything is here, 0 to 1; -2 when a size is unknown
 private:
-    struct Live { Microsoft::WRL::ComPtr<ICoreWebView2DownloadOperation> op; std::shared_ptr<Saved> file; std::weak_ptr<Tab> tab; std::function<void()> over; long long got = 0, total = -1; double speed = 0; ULONGLONG at = 0, whole = 0, ended = 0; bool paused = false, counted = true; };
+    struct Live { Microsoft::WRL::ComPtr<ICoreWebView2DownloadOperation> op; std::shared_ptr<Saved> file; std::weak_ptr<Tab> tab; std::function<void()> over; long long got = 0, total = -1; double speed = 0; ULONGLONG at = 0, whole = 0, ended = 0, grew = 0, told = 0; int want = 0; Microsoft::WRL::ComPtr<ICoreWebView2Controller> ctl; Microsoft::WRL::ComPtr<ICoreWebView2> view; bool paused = false, counted = true; };
     Shared& s_; std::vector<std::shared_ptr<Live>> live_; Window* on_ = nullptr; std::wstring said_;
-    Live* of(const std::wstring& path) const; void changed(const std::shared_ptr<Live>& l); std::vector<SaveRow> rows(); void act(SaveAct a, const std::wstring& path); POINT corner(Window* w) const; void read(Live& l); bool held(const Live& l) const;
+    // grew: when bytes last came. told, want: a button was pressed, 1 pause, 2 cancel, 3 go on. ctl, view: the page of a closed tab
+    Live* of(const std::wstring& path) const; void finish(const std::shared_ptr<Live>& l, int state); void changed(const std::shared_ptr<Live>& l); std::vector<SaveRow> rows(); void act(SaveAct a, const std::wstring& path); POINT corner(Window* w) const; void read(Live& l); bool held(const Live& l) const;
 };
