@@ -1,3 +1,4 @@
+#include <set>
 #include "app/permissions.h"
 #include "app/shared.h"
 #include "app/window.h"
@@ -20,6 +21,10 @@ void Permissions::look() {
         list_ = j + L"]"; s_.tellSettings(); return S_OK; }).Get());
 }
 std::wstring Permissions::json() const { return L"{\"list\":" + list_ + L",\"notify\":" + (off(L"asknotify", true) ? L"false" : L"true") + L",\"place\":" + (off(L"askplace", false) ? L"false" : L"true") + L"}"; }
+int Permissions::bring(const std::vector<Rule>& all) {
+    ICoreWebView2* v = nullptr; for (auto& w : s_.windows) if ((v = w->anyView())) break; auto p = profileOf(v); if (!p) return 0; Json now; Json::parse(toUtf8(list_), now); std::set<std::pair<std::wstring, int>> have; for (auto& x : now.items) if (x.items.size() == 3) have.insert({ x.items[0].text, (int)x.items[1].number });
+    int n = 0; for (auto& r : all) { if (have.count({ r.origin, r.kind }) || n >= 1500) continue; if (SUCCEEDED(p->SetPermissionState((COREWEBVIEW2_PERMISSION_KIND)r.kind, r.origin.c_str(), (COREWEBVIEW2_PERMISSION_STATE)r.state, Callback<ICoreWebView2SetPermissionStateCompletedHandler>([](HRESULT) { return S_OK; }).Get()))) { n++; have.insert({ r.origin, r.kind }); } } if (n) look(); return n;
+}
 void Permissions::asked(const std::wstring& what, const std::wstring& id) {
     if (what == L"notify" || what == L"place") { const wchar_t* k = what == L"notify" ? L"asknotify" : L"askplace"; s_.store.number[k] = off(k, what == L"notify") ? 1 : 2; s_.store.saveNumbers(); return; }
     if (what != L"set") { look(); return; } Json j; if (!Json::parse(toUtf8(id), j) || j.items.size() != 3) return; int k = (int)j.items[1].number, st = (int)j.items[2].number; if (k < 1 || k > 15 || st < 0 || st > 2) return;

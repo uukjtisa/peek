@@ -153,6 +153,13 @@ std::wstring Shared::homeState(bool) const {
     std::string add; readFile(data + L"\\home-add.txt", add); j += L"],\"add\":["; first = true; for (auto& l : split(toWide(add), L'\n')) { auto f = split(l, L'\t'); if (f.size() < 2) continue; j += (first ? L"[" : L",[") + jsonQuote(f[1]) + L"," + jsonQuote(f[0]) + L"]"; first = false; }
     return j + L"]}";
 }
+// The view picked in the introduction, before a home screen was ever shown
+void Shared::homeLook(const std::wstring& id) {
+    auto f = split(id, L'|'); static const wchar_t* const skies[] = { L"aurora", L"hole", L"space", L"sea", L"forest", L"sakura", L"mistlake", L"none" }; static const wchar_t* const styles[] = { L"peek", L"dock", L"task", L"phone", L"focus", L"orbit", L"term" };
+    if (f.size() != 2 || std::find(std::begin(skies), std::end(skies), f[0]) == std::end(skies) || std::find(std::begin(styles), std::end(styles), f[1]) == std::end(styles)) return;
+    std::string t; Json j; auto file = data + L"\\home.json"; if (!readFile(file, t) || !Json::parse(t, j) || j.kind != Json::Object) { j = Json{}; j.kind = Json::Object; } auto& s = j.fields[L"S"]; s.kind = Json::Object;
+    auto put = [&](const wchar_t* k, const std::wstring& v) { auto& x = s.fields[k]; x = Json{}; x.kind = Json::String; x.text = v; }; put(L"sky", f[0]); put(L"style", f[1]); writeFile(file, toUtf8(jsonText(j))); tellHome();
+}
 void Shared::tellHome() { extras.changed(); auto j = L"{\"home\":" + homeState(false) + L"}"; for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && t->home == 2) t->view->PostWebMessageAsJson(j.c_str()); }
 void Shared::addToHome(const std::wstring& title, const std::wstring& url) {   // the home screen keeps its own list; this waits until one is open
     std::string s; auto f = data + L"\\home-add.txt"; readFile(f, s); std::wstring t = title; for (auto& c : t) if (c < 32) c = L' '; writeFile(f, s + toUtf8(url + L"\t" + t + L"\n")); tellHome();

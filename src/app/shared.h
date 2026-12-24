@@ -67,7 +67,7 @@ struct Shared {
     void showLog(const std::wstring& run, const Tab* to);
     std::map<std::string, ULONGLONG> failedAt;
     void serve(ICoreWebView2WebResourceRequestedEventArgs* a);   // peek:// pages
-    std::wstring homeState(bool first) const; void tellHome();       // what the home screen shows
+    std::wstring homeState(bool first) const; void tellHome(); void homeLook(const std::wstring& skyAndStyle);       // what the home screen shows
     std::wstring ownFolder() const; void ownOpen(ICoreWebView2* v) const; void ownPick(); void ownTake(const std::vector<std::wstring>& paths); void ownTakeBytes(const std::string& b); void ownAdded(const std::vector<OwnFile>& got, const std::wstring& why); void ownDrop(const std::wstring& file);   // see backgrounds.cpp
     void updateAsked(const std::wstring& what); void homeAsked(Tab* from, const std::wstring& what, const std::wstring& id); void addToHome(const std::wstring& title, const std::wstring& url);
     std::set<std::wstring> trusted; void tellGames(const std::shared_ptr<Tab>& t);   // trusted: sites let through despite their certificate, until Peek closes. tellGames: the page a game was opened from is there now
