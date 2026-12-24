@@ -22,9 +22,10 @@ void Window::extensionAsked(const TabPtr& t, const std::wstring& what, const std
     else if (what == L"site-off") std::erase(a.sites, v.text);
     else if (what == L"files") a.files = !a.files;
     else if (what == L"guest") a.guest = !a.guest;
+    else if (what == L"private") a.priv = !a.priv;
     else if (what == L"key") { if (!v.text.empty() && v.text != L"none" && !goodShortcut(v.text)) return; for (auto& o : ext_.all()) if (!v.text.empty() && o.id != e.id && ext_.shortcutOf(o) == v.text) { say(o.name + L" already uses " + v.text + L"."); s_.tellPages(t.get()); return; } a.key = v.text; }
     else return;
-    ext_.allow(i, a);
+    ext_.allow(i, a); if (what == L"private") { s_.room.allowed(name, a.priv); say(a.priv ? L"It works in private tabs now." : L"It stays out of private tabs now."); s_.tellPages(t.get()); return; }
     if (what == L"guest") { auto file = s_.root + L"\\guest-extensions.txt", folder = e.folder; std::string was; readFile(file, was); std::wstring o; for (auto& f : split(toWide(was), L'\n')) if (!f.empty() && lower(f) != lower(folder)) o += f + L"\n"; if (a.guest) o += folder + L"\n";   // other profiles have theirs in it
          writeFile(file, toUtf8(o)); say(a.guest ? L"The next guest window has it too." : L"Guest windows won't have it any more."); }
 }

@@ -1,0 +1,118 @@
+// The setup's window: pick what to install, watch it, and later change, repair, move or remove it.
+#include "app/setup.h"
+#include "app/launch.h"
+#include "app/version.h"
+#include "browser/engine.h"
+#include "common/log.h"
+#include "common/text.h"
+#include "ui/canvas.h"
+#include "ui/face.h"
+#include "ui/theme.h"
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <shlobj.h>
+#include <windowsx.h>
+
+namespace {
+constexpr float kW = 560, kPad = 28, kList = 262;
+enum { kInstall = 1, kRun, kCancel, kRetry, kOpen, kBring, kBack, kRemoveNow, kKeep, kWhere, kNeeded = 20, kFull, kOwn, kUpdate = 30, kChange, kRepair, kMove, kRemovePage, kTick = 100 };
+struct Item { int id; float x, y, w, h; bool inList = false; };
+std::wstring mb(long long n) { auto k = n / 1048576.0; return std::to_wstring((std::max)(1, (int)std::lround(k))) + L" MB"; }
+struct Wizard {
+    std::wstring root; Setup work; SetupCase as; HWND h = nullptr; enum Page { Pick, Manage, Work, Done, Remove } page = Pick; SetupWish wish; std::vector<SetupPart> all = setupParts(); Installed now = installedNow(); Picture logo; float scale = 0, high = 0, scroll = 0, full = 0, listAt = 0; std::vector<Item> items; int hot = 0, at = -1; bool byKey = false, engine = engineHere(), ten = windows10(), removing = false, fixing = false, inside = false; int result = 0; long long exe = 6 << 20;
+    explicit Wizard(const std::wstring& r, SetupCase c) : root(r), work(r), as(c) { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW(e, GetFileExInfoStandard, &d)) exe = d.nFileSizeLow; inside = !now.exe.empty(); }
+    bool has(const std::wstring& id) const { return std::find(wish.parts.begin(), wish.parts.end(), id) != wish.parts.end(); }
+    long long size(const SetupWish& w) const { long long n = 0; for (auto& p : all) if (std::find(w.parts.begin(), w.parts.end(), p.id) != w.parts.end()) n += p.size; return n; }
+    void preset(Preset p) { auto dir = wish.dir; if (p == Preset::Custom) { if (wish.preset != Preset::Custom) wish = wishFor(Preset::Full, all); wish.preset = p; } else wish = wishFor(p, all); wish.dir = dir; scroll = 0; }
+    struct Tick { std::wstring name, about, more; bool* on; std::wstring part; };
+    std::vector<Tick> ticks() { std::vector<Tick> o; for (auto& p : all) o.push_back({ p.name, p.about, mb(p.size), nullptr, p.id }); o.push_back({ L"Icon on the desktop", L"", L"", &wish.desktop }); o.push_back({ L"The word \u201cpeek\u201d in the terminal", L"Your agents use it", L"", &wish.word }); o.push_back({ L"Offer Peek for links and files", L"Windows asks you once", L"", &wish.open }); o.push_back({ L"Peek for AI agents", L"They can open and use pages for you, after you allow each one", L"", &wish.agents }); o.push_back({ L"Start with Windows", L"", L"", &wish.start }); return o; }
+
+    // ---- drawing, which also says where everything is ----
+    Canvas* c = nullptr; bool list = false;
+    bool lit(int id) const { return hot == id && !byKey; } void spot(int id, float x, float y, float w, float hh) { items.push_back({ id, x, y, w, hh, list }); if (byKey && at >= 0 && at == (int)items.size() - 1) c->ring(x - 2, y - 2, w + 4, hh + 4, theme().accent, 8, 2); }
+    void button(int id, const std::wstring& s, float right, float y, bool main, bool bad = false) { auto& t = theme(); float w = Canvas::measure(s, { 14, main }) + (main ? 48 : 28), x = right - w; if (main) c->box(x, y, w, 38, bad ? t.danger : t.accent, 7, lit(id) ? .88f : 1); else { c->box(x, y, w, 38, lit(id) ? t.hover : t.tab, 7); c->ring(x, y, w, 38, t.edge, 7, 1); } c->text(s, x, y, w, 38, main ? bad ? t.white : t.onAccent : t.text, { 14, main, Align::Center }); spot(id, x, y, w, 38); }
+    void head(float& y, const std::wstring& a, const std::wstring& b) { auto& t = theme(); if (logo) c->picture(logo, kPad, y, 46); c->text(a, kPad + 60, y - 2, kW - kPad * 2 - 60, 28, t.text, { 22, true }); c->text(b, kPad + 60, y + 26, kW - kPad * 2 - 60, 20, t.dim, { 14 }); y += 46 + 18; }
+    void note(float& y, wchar_t i, const std::wstring& s) { auto& t = theme(); c->box(kPad, y, kW - kPad * 2, 44, t.hover, 9); c->icon(i, kPad + 12, y, 18, 44, t.text, 16); float hh = 18; Canvas::measure(s, { 13, false, Align::Left, true }, kW - kPad * 2 - 54, &hh); c->text(s, kPad + 42, y + (44 - hh) / 2, kW - kPad * 2 - 54, hh + 4, t.text, { 13, false, Align::Left, true }); y += 56; }
+    void row(int id, float& y, wchar_t icon, const std::wstring& a, const std::wstring& b, const std::wstring& right, const wchar_t* tag = nullptr, int radio = -1) {
+        auto& t = theme(); float w = kW - kPad * 2, hh = b.empty() ? 48.f : 64.f; c->box(kPad, y, w, hh, t.tab, 10); c->ring(kPad, y, w, hh, radio == 1 ? t.accent : lit(id) ? t.strong : t.edge, 10, radio == 1 ? 2.f : 1.f); float cx = kPad + 24, cy = y + hh / 2;
+        if (radio >= 0) { c->ring(cx - 9, cy - 9, 18, 18, radio ? t.accent : t.dim, 9, 1.5f); if (radio) c->box(cx - 4.5f, cy - 4.5f, 9, 9, t.accent, 4.5f); } else c->icon(icon, cx - 10, y, 20, hh, t.accent, 16); float x = kPad + 48; c->text(a, x, b.empty() ? y : y + 11, w - 130, b.empty() ? hh : 22, t.text, { 14.5f, true });
+        if (tag) { float n = Canvas::measure(a, { 14.5f, true }), k = Canvas::measure(tag, { 11.5f, true }) + 18; c->box(x + n + 9, y + 12, k, 20, t.accent, 10, .18f); c->text(tag, x + n + 9, y + 12, k, 20, t.accent, { 11.5f, true, Align::Center }); } if (!b.empty()) c->text(b, x, y + 33, w - 130, 20, t.dim, { 13 }); if (!right.empty()) c->text(right, kPad + w - 80, y, 66, hh, t.dim, { 13, false, Align::Right }); spot(id, kPad, y, w, hh); y += hh + 8; }
+    void tick(int id, float y, float hh, bool on, const std::wstring& a, const std::wstring& b, const std::wstring& right) { auto& t = theme(); float w = kW - kPad * 2; if (lit(id)) c->box(kPad + 1, y, w - 2, hh, t.hover); float m = y + hh / 2 - 8; if (on) { c->box(kPad + 15, m, 16, 16, t.accent, 4); c->icon(0xE73E, kPad + 15, m, 16, 16, t.onAccent, 11); } else c->ring(kPad + 15, m, 16, 16, t.dim, 4, 1.2f); c->text(a, kPad + 43, b.empty() ? y : y + 5, w - 120, b.empty() ? hh : 20, t.text, { 14 }); if (!b.empty()) c->text(b, kPad + 43, y + 24, w - 60, 18, t.dim, { 12.5f }); if (!right.empty()) c->text(right, kPad + w - 80, y, 66, hh, t.dim, { 12.5f, false, Align::Right }); spot(id, kPad, y, w, hh); }
+    float draw() {
+        auto& t = theme(); c->clear(t.bar); items.clear(); float y = 18; const float right = kW - kPad;
+        if (page == Manage) {
+            auto where = now.exe.substr(0, now.exe.find_last_of(L'\\')); wchar_t home[MAX_PATH]; if (GetEnvironmentVariableW(L"USERPROFILE", home, MAX_PATH) && startsWith(lower(where), lower(home))) where = where.substr(wcslen(home) + 1); head(y, L"Peek is installed", L"Version " + now.version + L", in " + where);
+            if (as == SetupCase::Newer) row(kUpdate, y, 0xE777, L"Update to " PEEK_VERSION, L"Your tabs, logins and settings stay", L""); row(kChange, y, 0xE70F, L"Change what is installed", L"Add or take away parts", L""); row(kRepair, y, 0xE90F, L"Repair", L"Checks every file and fetches what is broken", L""); row(kMove, y, 0xE8DE, L"Move to another folder or drive", L"", L""); row(kRemovePage, y, 0xE74D, L"Remove", L"Asks what to do with your data. Keeping it is ticked", L""); y += 12; return y; }
+        if (page == Pick) {
+            head(y, inside ? L"Change Peek" : L"Set up Peek", inside ? L"Tick what you want to have." : L"Pick one. You can change it later."); if (ten) note(y, 0xE7BA, L"Peek is made for Windows 11. On Windows 10 it is not tested."); if (!engine) note(y, 0xE896, L"This PC doesn\u2019t have the page engine yet. Setup gets it from Microsoft, about 180 MB.");
+            if (!inside) { row(kNeeded, y, 0, L"Needed only", L"The browser and the ad shield", mb(exe), nullptr, wish.preset == Preset::Needed); row(kFull, y, 0, L"Full", L"Also document tools, RedDot and the games", mb(exe + size(wishFor(Preset::Full, all))), L"Recommended", wish.preset == Preset::Full); row(kOwn, y, 0, L"Custom", L"Pick every part yourself", L"", nullptr, wish.preset == Preset::Custom); }
+            if (wish.preset == Preset::Custom) {
+                auto all1 = ticks(); auto hOf = [](const Tick& k) { return k.about.empty() ? 36.f : 48.f; }; full = 30 + 30 + 30 + 46; for (auto& k : all1) full += hOf(k); float view = (std::min)(full, inside ? 420.f : kList); scroll = std::clamp(scroll, 0.f, full - view); listAt = y; c->box(kPad, y, kW - kPad * 2, view, t.tab, 10); c->clip(kPad, y, kW - kPad * 2, view); list = true; float q = y - scroll; auto title = [&](const wchar_t* s) { c->text(s, kPad + 15, q + 8, 300, 20, t.dim, { 12 }); q += 30; };
+                title(L"Parts"); for (size_t i = 0; i < all1.size(); i++) { if (i == all.size()) title(L"On this PC"); auto& k = all1[i]; tick(kTick + (int)i, q, hOf(k), k.on ? *k.on : has(k.part), k.name, k.about, k.more); q += hOf(k); }
+                title(L"Where"); c->text(wish.dir.empty() ? usualDir() : wish.dir, kPad + 15, q + 4, kW - kPad * 2 - 130, 32, t.dim, { 12.5f }); if (!inside) button(kWhere, L"Change", right - 14, q, false); c->unclip(); list = false; c->ring(kPad, y, kW - kPad * 2, view, t.edge, 10, 1); if (full > view) c->box(right - 6, y + 4 + (view - 8) * scroll / full, 3, (view - 8) * view / full, t.dim, 1.5f, .6f); y += view + 8; }
+            y += 8; if (inside) button(kBack, L"Back", kPad + Canvas::measure(L"Back", { 14 }) + 28, y, false); else { const std::wstring s = L"Just run it, don\u2019t install"; float w = Canvas::measure(s, { 14 }) + 16; if (lit(kRun)) c->box(kPad - 8, y, w, 38, t.hover, 6); c->text(s, kPad, y, w, 38, t.accent, { 14 }); spot(kRun, kPad - 8, y, w, 38); }
+            auto verb = inside ? L"Save" : L"Install"; float b = Canvas::measure(verb, { 14, true }) + 48; if (!inside) c->text(mb(exe + size(wish)) + L" in all", right - b - 170, y, 156, 38, t.dim, { 12.5f, false, Align::Right }); button(kInstall, verb, right, y, true); return y + 38 + 24; }
+        if (page == Work) {
+            auto v = work.view(); auto a = v.failed ? v.offline ? L"The internet is gone" : L"That didn\u2019t work" : removing ? L"Removing Peek" : fixing ? L"Repairing" : L"Setting up", b = v.failed ? v.offline ? L"Nothing is broken. It goes on where it stopped." : L"What was there before still works." : L"You can keep using your PC."; head(y, a, b);
+            c->box(kPad, y, kW - kPad * 2, 6, t.edge, 3); if (v.percent > 0) c->box(kPad, y, (kW - kPad * 2) * v.percent / 100.f, 6, v.failed ? t.strong : t.accent, 3); y += 24; for (auto& s : v.steps) { bool on = s.state == 1; if (s.state) c->icon(s.state == 2 ? 0xE73E : v.failed ? 0xE711 : 0xE72A, kPad, y, 18, 24, s.state == 2 || v.failed ? t.dim : t.accent, 14); c->text(s.name, kPad + 30, y, 400, 24, s.state ? t.text : t.dim, { 14, on }); y += 29; }
+            if (v.failed && !v.why.empty()) { float hh = 0; Canvas::measure(v.why, { 13, false, Align::Left, true }, kW - kPad * 2, &hh); c->text(v.why, kPad, y + 4, kW - kPad * 2, hh + 6, t.dim, { 13, false, Align::Left, true }); y += hh + 12; } y += 10; if (v.failed) { button(kRetry, L"Try again", right, y, true); button(kCancel, L"Close", right - Canvas::measure(L"Try again", { 14, true }) - 48 - 10, y, false); } else button(kCancel, L"Cancel", right, y, false); return y + 38 + 24; }
+        if (page == Done) {
+            if (removing) { head(y, L"Peek is gone", wish.keep ? L"Your data is kept. Installing again brings it back." : L"Your data is gone too."); button(kCancel, L"Close", right, y, true); return y + 38 + 24; }
+            head(y, fixing ? L"Everything is in order" : L"Peek is ready", L"Installed without a restart."); row(kOpen, y, 0xE8A7, L"Open Peek", L"", L""); if (!inside) row(kBring, y, 0xE8B5, L"Bring things from another browser", L"History, bookmarks, site settings and passwords", L""); return y + 14; }
+        head(y, L"Remove Peek?", L"The program, its icons and its file types go."); c->box(kPad, y, kW - kPad * 2, 56, t.tab, 10); tick(kKeep, y, 56, wish.keep, L"Keep my data", L"Tabs, logins, bookmarks and extensions. Installing again brings them back", L""); c->ring(kPad, y, kW - kPad * 2, 56, t.edge, 10, 1); y += 72; if (!wish.keep) { c->text(L"Everything Peek knows on this PC is deleted for good.", kPad, y - 8, 460, 22, t.danger, { 13, true }); y += 22; }
+        button(kRemoveNow, L"Remove", right, y, true, true); button(inside && as != SetupCase::Off ? kBack : kCancel, L"Cancel", right - Canvas::measure(L"Remove", { 14, true }) - 48 - 10, y, false); return y + 38 + 24;
+    }
+    void paint() { float s = scaleOf(h), want; { Canvas k(h); c = &k; if (scale != s) { scale = s; logo = appPicture((UINT)(46 * s)); } want = draw(); c = nullptr; } if (std::fabs(want - high) > .5f) { high = want; fit(); } }
+    void fit() { float s = scaleOf(h); RECT r{ 0, 0, (LONG)(kW * s), (LONG)std::ceil(high * s) }, o; AdjustWindowRectExForDpi(&r, WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE, 0, GetDpiForWindow(h)); GetWindowRect(h, &o); int w = r.right - r.left, t = r.bottom - r.top; MONITORINFO m{ sizeof m }; GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &m); int y = std::clamp((int)o.top, (int)m.rcWork.top, (std::max)((int)m.rcWork.top, (int)m.rcWork.bottom - t)); SetWindowPos(h, nullptr, o.left, y, w, t, SWP_NOZORDER | SWP_NOACTIVATE); InvalidateRect(h, nullptr, FALSE); }
+    void again() { InvalidateRect(h, nullptr, FALSE); } void show(Page p) { page = p; hot = 0; at = -1; again(); }
+
+    // ---- what the buttons do ----
+    std::wstring folder() { std::wstring o; ComPtr<IFileOpenDialog> d; ComPtr<IShellItem> got; if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&d)))) return o; DWORD k = 0; d->GetOptions(&k); d->SetOptions(k | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM); d->SetTitle(L"Where should Peek live?"); PWSTR p = nullptr; if (FAILED(d->Show(h)) || FAILED(d->GetResult(&got)) || FAILED(got->GetDisplayName(SIGDN_FILESYSPATH, &p))) return o; o = p; CoTaskMemFree(p); auto last = lower(o.substr(o.find_last_of(L'\\') + 1)); if (last != L"peek") o += (o.back() == L'\\' ? L"" : L"\\") + std::wstring(L"Peek"); if (auto bad = dirTrouble(o); !bad.empty()) { MessageBoxW(h, bad.c_str(), L"Peek setup", MB_ICONINFORMATION); return L""; } return o; }
+    void go() { removing = false; work.install(wish); show(Work); SetTimer(h, 1, 120, nullptr); }
+    void open(const std::wstring& page1) {   // a Peek of before that is still open closes first and comes back with its tabs
+        ShowWindow(h, SW_HIDE); auto exe1 = work.exe().empty() ? now.exe : work.exe(); auto all1 = loadProfiles(root); auto up = [&] { return std::any_of(all1.all.begin(), all1.all.end(), [&](auto& p) { return hubOf(root, p.id) != nullptr; }); }; if (up()) { tellEveryPeek(root, L"quit"); for (int i = 0; i < 100 && up(); i++) Sleep(100); Sleep(400); }
+        std::wstring cmd = L"\"" + exe1 + L"\"" + (lower(root) == lower(defaultRoot()) ? L"" : L" --data" + quoted(root)) + (page1.empty() ? L"" : L" " + page1); STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } PostQuitMessage(0); }
+    void press(int id) {
+        auto v = work.view(); if (id >= kTick) { auto t = ticks(); if (int i = id - kTick; i < (int)t.size()) { if (t[i].on) *t[i].on = !*t[i].on; else if (has(t[i].part)) std::erase(wish.parts, t[i].part); else wish.parts.push_back(t[i].part); } again(); return; }
+        switch (id) {
+        case kNeeded: preset(Preset::Needed); break; case kFull: preset(Preset::Full); break; case kOwn: preset(Preset::Custom); break; case kKeep: wish.keep = !wish.keep; break; case kWhere: if (auto d = folder(); !d.empty()) wish.dir = d; break;
+        case kRun: result = -1; PostQuitMessage(0); return; case kInstall: fixing = false; go(); return; case kUpdate: case kRepair: wish = wishNow(root); fixing = id == kRepair; go(); return; case kChange: wish = wishNow(root); show(Pick); return; case kMove: if (auto d = folder(); !d.empty()) { wish = wishNow(root); wish.dir = d; fixing = false; go(); } return;
+        case kRemovePage: wish.keep = true; show(Remove); return; case kBack: show(Manage); return; case kRetry: if (removing) { work.remove(wish.keep); again(); SetTimer(h, 1, 120, nullptr); } else go(); return; case kOpen: open(L""); return; case kBring: open(L"peek://import/"); return;
+        case kRemoveNow: removing = true; work.remove(wish.keep); show(Work); SetTimer(h, 1, 120, nullptr); return;
+        case kCancel: if (page == Work && v.running) { work.cancel(); return; } if (page == Work && !removing) { show(inside ? Manage : Pick); return; } result = page == Done ? 0 : 1; PostQuitMessage(0); return; } again();
+    }
+    int hit(POINT p) const { float s = scaleOf(h), x = p.x / s, y = p.y / s; for (int i = (int)items.size() - 1; i >= 0; i--) { auto& k = items[i]; if (k.inList && (y < listAt || y > listAt + (inside ? 420 : kList))) continue; if (x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h) return k.id; } return 0; }
+    LRESULT on(UINT m, WPARAM w, LPARAM l) {
+        switch (m) {
+        case WM_PAINT: paint(); return 0; case WM_ERASEBKGND: return 1; case WM_DPICHANGED: high = 0; again(); return 0; case WM_SETTINGCHANGE: if (refreshTheme()) { darkFrame(h); again(); } return 0;
+        case WM_CLOSE: if (page == Work && work.view().running) { work.cancel(); return 0; } result = page == Done ? 0 : 1; PostQuitMessage(0); return 0;
+        case WM_TIMER: { auto v = work.view(); if (!v.running) { KillTimer(h, 1); if (v.done) show(Done); else if (v.why == L"Stopped.") show(removing ? Remove : inside ? Manage : Pick); } again(); return 0; }
+        case WM_MOUSEMOVE: { int i = hit({ GET_X_LPARAM(l), GET_Y_LPARAM(l) }); TRACKMOUSEEVENT t{ sizeof t, TME_LEAVE, h, 0 }; TrackMouseEvent(&t); if (i != hot || byKey) { hot = i; byKey = false; again(); } return 0; } case WM_MOUSELEAVE: hot = 0; again(); return 0;
+        case WM_LBUTTONUP: if (int i = hit({ GET_X_LPARAM(l), GET_Y_LPARAM(l) })) press(i); return 0; case WM_MOUSEWHEEL: scroll -= GET_WHEEL_DELTA_WPARAM(w) * .5f; again(); return 0;
+        case WM_KEYDOWN: { int n = (int)items.size(); if (w == VK_ESCAPE) { SendMessageW(h, WM_CLOSE, 0, 0); return 0; } if ((w == VK_RETURN || w == VK_SPACE) && at >= 0 && at < n && byKey) { press(items[at].id); return 0; } if (w == VK_RETURN && page == Pick) { press(kInstall); return 0; }
+            int step = w == VK_TAB ? (GetKeyState(VK_SHIFT) < 0 ? -1 : 1) : w == VK_DOWN ? 1 : w == VK_UP ? -1 : 0; if (step && n) { at = byKey || at >= 0 ? (at + step + n) % n : step > 0 ? 0 : n - 1; byKey = true; if (auto& k = items[at]; k.inList) { float view = inside ? 420 : kList; if (k.y < listAt) scroll -= listAt - k.y; else if (k.y + k.h > listAt + view) scroll += k.y + k.h - listAt - view; } again(); } return 0; }
+        } return DefWindowProcW(h, m, w, l);
+    }
+    static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) { if (m == WM_NCCREATE) { auto* a = (Wizard*)((CREATESTRUCTW*)l)->lpCreateParams; a->h = h; SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)a); } auto* a = (Wizard*)GetWindowLongPtrW(h, GWLP_USERDATA); return a ? a->on(m, w, l) : DefWindowProcW(h, m, w, l); }
+    int run() {
+        refreshTheme(); WNDCLASSW k{}; k.lpszClassName = L"PeekSetup"; k.lpfnWndProc = proc; k.hInstance = GetModuleHandleW(nullptr); k.hIcon = LoadIconW(k.hInstance, MAKEINTRESOURCEW(1)); k.hCursor = LoadCursorW(nullptr, IDC_ARROW); RegisterClassW(&k); POINT p; GetCursorPos(&p); MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY), &mi); auto& a = mi.rcWork;
+        CreateWindowExW(0, k.lpszClassName, L"Peek setup", WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, a.left, a.top, 100, 100, nullptr, nullptr, k.hInstance, this); if (!h) return 1; darkFrame(h); float s = scaleOf(h); SetWindowPos(h, nullptr, (a.left + a.right - (int)(kW * s)) / 2, (std::max)((int)a.top, (int)(a.top + (a.bottom - a.top) / 2 - 330 * s)), 0, 0, SWP_NOSIZE | SWP_NOZORDER); high = 440; fit(); ShowWindow(h, SW_SHOWNORMAL); SetForegroundWindow(h);
+        MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); } DestroyWindow(h); return result;
+    }
+};
+// The program can't delete the file it runs from, so a copy in the temp folder does it, and that one is swept away afterwards.
+bool fromTemp(const std::vector<std::wstring>& args, int& code) {
+    wchar_t e[MAX_PATH], t[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); if (GetEnvironmentVariableW(L"PEEK_REMOVER", t, MAX_PATH)) return false; GetTempPathW(MAX_PATH, t); auto dir = std::wstring(t) + L"Peek remover " + std::to_wstring(GetTickCount64()), copy = dir + L"\\peek.exe"; CreateDirectoryW(dir.c_str(), nullptr); if (!CopyFileW(e, copy.c_str(), TRUE)) return false;
+    std::wstring cmd = L"\"" + copy + L"\""; bool silent = false; for (auto& a : args) { cmd += a.find(L' ') == std::wstring::npos ? L" " + a : quoted(a); silent |= a == L"--silent"; } SetEnvironmentVariableW(L"PEEK_REMOVER", dir.c_str()); STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, t, &si, &pi)) return false; AllowSetForegroundWindow(pi.dwProcessId); (void)silent; code = 0; CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return true;
+}
+void sweep() { wchar_t d[MAX_PATH], sys[MAX_PATH]; if (!GetEnvironmentVariableW(L"PEEK_REMOVER", d, MAX_PATH) || !wcsstr(d, L"\\Peek remover ")) return; GetSystemDirectoryW(sys, MAX_PATH); std::wstring cmd = L"\"" + std::wstring(sys) + L"\\cmd.exe\" /d /c ping -n 4 127.0.0.1 >nul & rd /s /q \"" + d + L"\""; STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, sys, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } }
+}
+int runSetup(const std::wstring& root, const std::vector<std::wstring>& args, SetupCase as, const std::wstring&) {
+    SetupWish w; std::wstring bad; std::vector<std::wstring> own; for (size_t i = 0; i < args.size(); i++) if (args[i] == L"--root" && i + 1 < args.size()) i++; else own.push_back(args[i]);   // --root: only the tests use it
+    const bool told = isSetup(own); if (told && !readSetup(own, setupParts(), w, bad)) { if (!w.silent && std::find(own.begin(), own.end(), L"--silent") == own.end()) MessageBoxW(nullptr, bad.c_str(), L"Peek setup", MB_ICONINFORMATION); return 2; }
+    int code = 0; if (told && w.remove && fromTemp(args, code)) return code; OleInitialize(nullptr);
+    if (told && w.silent) { Setup s(root); auto now = installedNow(); if (w.remove) s.remove(w.keep); else { if (w.repair) { auto dir = w.dir; w = wishNow(root); if (!dir.empty()) w.dir = dir; } s.install(w); } code = s.wait(); if (auto v = s.view(); code && !v.why.empty()) { auto u = toUtf8(v.why + L"\n"); DWORD n; HANDLE o = GetStdHandle(STD_ERROR_HANDLE); if (o && o != INVALID_HANDLE_VALUE) WriteFile(o, u.data(), (DWORD)u.size(), &n, nullptr); note("setup", v.why); } if (w.remove) sweep(); return code; }
+    Wizard z(root, as); if (told) { z.wish = w; if (!z.now.exe.empty()) z.as = setupCase(true, L"", PEEK_VERSION, z.now, true); } else z.wish = wishFor(Preset::Full, z.all); if (z.wish.dir.empty() && !z.inside) z.wish.dir = usualDir();
+    if (told && w.remove) { z.page = Wizard::Remove; z.as = SetupCase::Off; } else if (z.inside) z.page = Wizard::Manage; code = z.run(); if (told && w.remove) sweep(); return code;
+}

@@ -15,13 +15,13 @@
 bool downloadTo(const std::wstring& url, const std::wstring& to, long long most, std::string& print, const std::function<void(long long)>& came = {});   // updater.cpp
 static std::wstring packName(const std::wstring& name, const std::string& sha) { return name + L"-" + toWide(sha.substr(0, 8)) + L".pack"; }
 static std::wstring besideExe() { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); return std::wstring(e).substr(0, std::wstring(e).find_last_of(L'\\')) + L"\\Parts"; }
-static const std::map<std::wstring, std::pair<const wchar_t*, const wchar_t*>> kSay = { { L"documents", { L"Document tools", L"The text and code editor, Markdown, books, maths and diagrams" } }, { L"reddot", { L"RedDot", L"Downloads videos and music from the pages you open" } }, { L"games", { L"Games", L"Chess with Stockfish, an arena shooter, a city to wreck and a ragdoll lab" } } };
+static const std::map<std::wstring, std::pair<const wchar_t*, const wchar_t*>> kSay = { { L"documents", { L"Document tools", L"The text and code editor, Markdown, books, maths and diagrams" } }, { L"reddot", { L"RedDot", L"Downloads videos and music from the pages you open" } }, { L"games", { L"Games", L"Chess, a fast arena, Peek-a-boo, a ragdoll lab and the dinosaur" } } };
 
 const PartFile* Parts::find(const std::wstring& n) { for (auto& p : kParts) if (n == p.name) return &p; return nullptr; }
 std::wstring Parts::folder() const { return s_.root + L"\\Parts"; }
 std::wstring Parts::fileOf(const PartFile& p) const { return folder() + L"\\" + packName(p.name, p.sha256); }
 // Unless he said otherwise: the document tools always, RedDot until it is refused in this profile, the games when asked for.
-bool Parts::wanted(const std::wstring& n) const { auto k = choice_.find(n); if (k != choice_.end()) return k->second == 1; if (n == L"reddot") { auto r = s_.store.number.find(L"reddot"); return r == s_.store.number.end() || r->second != 2; } return n == L"documents"; }
+bool Parts::wanted(const std::wstring& n) const { auto k = choice_.find(n); if (k != choice_.end()) return k->second == 1; if (n == L"reddot") { auto r = s_.store.number.find(L"reddot"); return r == s_.store.number.end() || r->second != 2; } if (n == L"chess_engine") { auto* g = find(L"games"); return wanted(L"games") || (g && GetFileAttributesW(fileOf(*g).c_str()) != INVALID_FILE_ATTRIBUTES); } return n == L"documents"; }
 std::vector<std::wstring> Parts::wantedNow() const { std::vector<std::wstring> o; for (auto& p : kParts) if (wanted(p.name) || GetFileAttributesW(fileOf(p).c_str()) != INVALID_FILE_ATTRIBUTES) o.push_back(p.name); return o; }
 void Parts::begin() {
     std::string s; readFile(s_.root + L"\\parts.txt", s); for (auto& l : split(toWide(s), L'\n')) if (auto f = split(l, L'\t'); f.size() == 2 && find(f[0])) choice_[f[0]] = _wtoi(f[1].c_str());
@@ -38,6 +38,10 @@ bool Parts::have(const std::wstring& n) {
         if (i) { CreateDirectoryW(folder().c_str(), nullptr); writeFile(fileOf(*p), b); } Pack k; if (!k.open(std::move(b))) return false; open_[n] = std::move(k); return true; }
     return false;
 }
+bool Parts::here(const std::wstring& n) const {
+    if (open_.count(n)) return true; auto* p = find(n); if (!p) return false; for (auto& f : { fileOf(*p), besideExe() + L"\\" + packName(n, p->sha256), besideExe() + L"\\" + n + L".pack" }) { WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &d) && ((long long)d.nFileSizeHigh << 32 | d.nFileSizeLow) == p->size) return true; } return false;
+}
+void Parts::rest() { for (auto i = open_.begin(); i != open_.end();) { auto* p = find(i->first); if (i->first == L"games" || (p && *p->game)) i = open_.erase(i); else ++i; } }
 std::string Parts::read(const std::wstring& n, const std::string& file) { return have(n) ? open_[n].read(file) : ""; }
 int Parts::done(const std::wstring& n) const { auto k = coming_.find(n); return k == coming_.end() ? -1 : k->second.percent; }
 void Parts::tell() { s_.tellParts(); }
@@ -62,7 +66,7 @@ void Parts::clean() {
 }
 long long Parts::size() const { long long n = 0; std::error_code e; for (auto& f : std::filesystem::directory_iterator(folder(), e)) { std::error_code x; n += (long long)f.file_size(x); } return n; }
 std::wstring Parts::json() {
-    std::wstring o = L"["; for (auto& p : kParts) { auto& [title, about] = kSay.at(p.name); auto w = why_.find(p.name); o += (o.size() > 1 ? L",{" : L"{") + std::wstring(L"\"id\":") + jsonQuote(p.name) + L",\"name\":" + jsonQuote(title) + L",\"about\":" + jsonQuote(about) + L",\"size\":" + std::to_wstring(p.size) + L",\"here\":" + (have(p.name) ? L"true" : L"false") + L",\"want\":" + (wanted(p.name) ? L"true" : L"false") + L",\"done\":" + std::to_wstring(done(p.name)) + L",\"why\":" + jsonQuote(w == why_.end() ? L"" : w->second) + L"}"; } return o + L"]";
+    std::wstring o = L"["; for (auto& p : kParts) { auto said = kSay.find(p.name); std::wstring title = said == kSay.end() ? p.title : said->second.first, about = said == kSay.end() ? p.about : said->second.second; if (title.empty()) title = p.name; auto w = why_.find(p.name); o += (o.size() > 1 ? L",{" : L"{") + std::wstring(L"\"id\":") + jsonQuote(p.name) + L",\"name\":" + jsonQuote(title) + L",\"about\":" + jsonQuote(about) + L",\"game\":" + jsonQuote(p.game) + L",\"size\":" + std::to_wstring(p.size) + L",\"here\":" + (here(p.name) ? L"true" : L"false") + L",\"want\":" + (wanted(p.name) ? L"true" : L"false") + L",\"done\":" + std::to_wstring(done(p.name)) + L",\"why\":" + jsonQuote(w == why_.end() ? L"" : w->second) + L"}"; } return o + L"]";
 }
 bool Parts::fetchFor(const Release& r, const std::wstring& dir, const std::vector<std::wstring>& wanted) {
     bool all = true; CreateDirectoryW(dir.c_str(), nullptr);

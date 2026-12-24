@@ -32,7 +32,7 @@ LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_LBUTTONDOWN: GetCursorPos(&from_); GetWindowRect(h, &was_); held_ = true; moves_ = false; SetCapture(h); return 0;
     case WM_CAPTURECHANGED: held_ = false; return 0;
     case WM_LBUTTONUP: { if (!held_) return 0; bool went = moves_; held_ = moves_ = false; ReleaseCapture(); if (went) { RECT r; GetWindowRect(h, &r); now_.x = r.left; now_.y = r.top; place(); if (now_.moved) now_.moved(now_.x, now_.y); return 0; }
-        if (stopAt(p)) { if (now_.stop) now_.stop(); return 0; } } [[fallthrough]];
+        if (stopAt(p)) { if (now_.stop) now_.stop(); return 0; } RECT r; GetWindowRect(h, &r); if (now_.call) now_.call({ r.left, r.bottom }); return 0; }
     case WM_RBUTTONUP: { RECT r; GetWindowRect(h, &r); if (now_.menu) now_.menu({ r.left, r.bottom + 4 }); return 0; }
     case WM_DESTROY: pill_ = nullptr; over_ = held_ = moves_ = onStop_ = false; border_ = -1; return 0;
     } return DefWindowProcW(h, m, w, l);

@@ -1,5 +1,6 @@
 #include "ui/tab_list.h"
 #include "ui/flyout.h"
+#include "common/text.h"
 #include "ui/theme.h"
 #include <dwmapi.h>
 #include <windowsx.h>
@@ -64,8 +65,9 @@ void paint(HWND h) {
         } else {
             auto& k = m.tabs[r.line.tab]; bool fits = list.bar->fits(r.line.tab), now = r.line.tab == m.active; if (r.line.group >= 0) c.box(kEdge + 6, y - 1, 2, kRowH + 1, groupColor(m.groups[r.line.group].color));
             if (!fits) c.box(a, y, b, kRowH, t.accent, 5, hot || up ? .24f : .14f); if (hot || up || sel) { if (fits) c.box(a, y, b, kRowH, t.hover, 5); c.ring(a, y, b, kRowH, up || sel ? t.accent : t.strong, 5, 1); }
-            std::wstring s = k.title.empty() ? k.address : k.title; float o = k.asleep ? .6f : 1; if (k.icon) c.picture(k.icon, a + 9, y + 8, 16, o); else { c.box(a + 9, y + 8, 16, 16, letterColor(k.address), 3, o); c.text(std::wstring(1, s.empty() ? L'?' : (wchar_t)towupper(s[0])), a + 9, y + 8, 16, 16, t.white, { 10, true, Align::Center }); }
-            c.text(s, a + 34, y, b - (hot ? 90 : 46), kRowH, t.text, { 13, now }, o);
+            const int look = k.secret ? privateLook() : 2; const bool night = k.secret && look == 0; if (night) c.box(a, y, b, kRowH, hot || up || sel ? t.privHover : t.priv, 5); if (k.secret && look < 2) c.dash(a, y, b, kRowH, look ? t.strong : t.privLine, 5, look ? 1.5f : 1); const float ma = k.secret ? 23.f : 0; if (k.secret) c.mask(a + 8.5f, y + 7.5f, 17, night ? t.privText : t.text); a += ma;
+            std::wstring s = k.title.empty() ? k.address : k.title; float o = k.asleep ? .6f : 1; if (k.secret && (k.url.empty() || startsWith(k.url, L"peek://private"))) a -= ma; else if (k.icon) c.picture(k.icon, a + 9, y + 8, 16, o); else { c.box(a + 9, y + 8, 16, 16, letterColor(k.address), 3, o); c.text(std::wstring(1, s.empty() ? L'?' : (wchar_t)towupper(s[0])), a + 9, y + 8, 16, 16, t.white, { 10, true, Align::Center }); }
+            c.text(s, a + 34, y, b - ma - (hot ? 90 : 46), kRowH, night ? t.privText : t.text, { 13, now }, o);
         }
         if (hot && !list.held) c.icon(0xE76F, w - 62, y, 20, kRowH, t.dim, 12);
         bool head = r.line.head; if (head || hot) { if (hot && list.part) c.box(w - 36, y + 5, 22, 22, t.line, 4); c.icon(head ? (m.groups[r.line.group].folded ? 0xE76C : 0xE70D) : 0xE8BB, w - 36, y, 22, kRowH, t.text, 9); }

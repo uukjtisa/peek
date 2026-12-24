@@ -2,6 +2,7 @@
 #include "app/command_line.h"
 #include "app/launch.h"
 #include "app/move.h"
+#include "app/setup.h"
 #include "app/start_window.h"
 #include "app/version.h"
 #include "app/shared.h"
@@ -33,14 +34,18 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     int n = 0; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); std::vector<std::wstring> args(v + 1, v + n); LocalFree(v);
     wchar_t cwd[4096]; if (!GetCurrentDirectoryW(4096, cwd)) cwd[0] = 0;
     if (!args.empty() && args[0] == L"agent") return runAgentClient({ args.begin() + 1, args.end() }, defaultRoot(), cwd); if (args.size() > 2 && args[0] == L"--data" && args[2] == L"agent") return runAgentClient({ args.begin() + 3, args.end() }, parseCommandLine({ L"--data", args[1] }, cwd).data, cwd);
+    {   // Peek is its own setup: asked for by a word, or opened by itself from where it was downloaded
+        std::wstring at = defaultRoot(); for (size_t i = 0; i + 1 < args.size(); i++) if (args[i] == L"--root" || (args[0] == L"--wire" && args[i] == L"--data")) at = parseCommandLine({ L"--data", args[i + 1] }, cwd).data;
+        if (args.size() > 1 && args[0] == L"--wire") return wirePeek(at, split(args[1], L',')); if (isSetup(args)) return runSetup(at, args, SetupCase::Off, cwd);
+        if (args.empty() || args[0] == L"--root") { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); if (auto k = setupCase(true, e, PEEK_VERSION, installedNow(), usedHere(at)); k != SetupCase::Off) { if (int r = runSetup(at, args, k, cwd); r != -1) return r; } if (!args.empty()) args = { L"--data", at }; } }
     CommandLine c = parseCommandLine(args, cwd);
     if (!c.error.empty()) { print(c.missing ? c.error + L"\n" : c.error + L"\n\n" + kUsage); return c.missing ? 3 : 2; }
     if (c.help) { print(kUsage); return 0; } if (c.version) { print(L"Peek " PEEK_VERSION L"\n"); return 0; }
     std::wstring root = c.data.empty() ? defaultRoot() : c.data; SHCreateDirectoryExW(nullptr, root.c_str(), nullptr);
     if (!c.move.empty()) return moveData(root, c.move == L"back" ? L"" : c.move, c.after);
     if (auto at = dataHome(root); at.lost) { MessageBoxW(nullptr, (L"Peek's folder is in " + at.real + L", and that drive isn't there now.\n\nConnect it, then open Peek again.").c_str(), L"Peek", MB_ICONWARNING | MB_SETFOREGROUND); return 1; }
-    if (c.after && !c.forgetGuest) if (HANDLE was = OpenProcess(SYNCHRONIZE, FALSE, c.after)) { WaitForSingleObject(was, 10000); CloseHandle(was); }   // a restart for an update
-    if (c.forgetGuest) return forgetGuest(root, c.after);
+    if (c.after && !c.forgetGuest && c.forgetRoom.empty()) if (HANDLE was = OpenProcess(SYNCHRONIZE, FALSE, c.after)) { WaitForSingleObject(was, 10000); CloseHandle(was); }   // a restart for an update
+    if (c.forgetGuest) return forgetGuest(root, c.after); if (!c.forgetRoom.empty()) return forgetFolder(root, c.forgetRoom, c.after);
     if (c.seed) { OleInitialize(nullptr); int r = makeSeed(root); TerminateProcess(GetCurrentProcess(), r); }
 
     // Whose Peek? A profile's shortcut says it. Otherwise the one in use, or the start window asks.

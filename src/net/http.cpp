@@ -6,7 +6,7 @@
 namespace { struct Handle { HINTERNET h; ~Handle() { if (h) WinHttpCloseHandle(h); } operator HINTERNET() const { return h; } }; }
 WebAnswer webCall(const std::string& method, const std::wstring& url, const std::vector<std::pair<std::wstring, std::wstring>>& headers, const std::string& body, size_t most) {
     WebAnswer a; URL_COMPONENTSW u{ sizeof u }; wchar_t host[256], path[4096]; u.lpszHostName = host; u.dwHostNameLength = 256; u.lpszUrlPath = path; u.dwUrlPathLength = 4096; if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) return a;
-    bool tls = u.nScheme == INTERNET_SCHEME_HTTPS; if (!tls && wcscmp(host, L"127.0.0.1")) return a;   // unencrypted only to this PC, for the tests
+    bool tls = u.nScheme == INTERNET_SCHEME_HTTPS; if ((!tls || pretendOffline) && wcscmp(host, L"127.0.0.1")) return a;   // unencrypted only to this PC, for the tests
     Handle s{ WinHttpOpen(L"Peek/" PEEK_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0) }; if (!s) return a; WinHttpSetTimeouts(s, 8000, 8000, 15000, 30000);
     Handle c{ WinHttpConnect(s, host, u.nPort, 0) }; Handle r{ c ? WinHttpOpenRequest(c, std::wstring(method.begin(), method.end()).c_str(), path, nullptr, nullptr, nullptr, tls ? WINHTTP_FLAG_SECURE : 0) : nullptr }; if (!r) return a;
     DWORD off = WINHTTP_DISABLE_REDIRECTS | WINHTTP_DISABLE_COOKIES; WinHttpSetOption(r, WINHTTP_OPTION_DISABLE_FEATURE, &off, sizeof off);   // a request with a password in it goes where it was sent, and nowhere else

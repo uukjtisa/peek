@@ -14,8 +14,12 @@ const wchar_t* const kUsage =
     L"  peek --profile ID ...     open it in that profile (its shortcut has the ID)\n"
     L"  peek --guest ...          open it in a guest window, which keeps nothing\n"
     L"  peek agent ...            for AI agents: peek agent help\n"
+    L"  peek --setup              change, repair, move or remove Peek\n"
+    L"  peek --install [--preset needed|full] [--with NAMES] [--without NAMES] [--dir FOLDER] [--silent]\n"
+    L"  peek --repair, --uninstall [--data keep|remove] [--silent]\n"
     L"  peek --version\n\n"
-    L"Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found\n";
+    L"Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found\n"
+    L"Setup: 0 done, 1 failed, 2 bad option\n";
 
 // A path that names a file which isn't there. Without this, "mock.html" would be taken for a web address.
 static bool missingFile(const std::wstring& a, const std::wstring& cwd) {
@@ -53,6 +57,7 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args, const std::w
         else if (a == L"--start") c.start = true; else if (a == L"--behind") c.behind = true; else if (a == L"--seed") c.seed = true; else if (a == L"--forget-guest") c.forgetGuest = true;   // Peek's own helpers
         else if (a == L"--profile" && i + 1 < args.size()) c.profile = args[++i];
         else if (a == L"--move" && i + 1 < args.size()) c.move = args[++i];
+        else if (a == L"--forget-room" && i + 1 < args.size()) c.forgetRoom = args[++i];
         else if (a == L"--after" && i + 1 < args.size()) c.after = wcstoul(args[++i].c_str(), nullptr, 10);
         else if (a == L"--help" || a == L"-h") c.help = true;
         else if (a == L"--version") c.version = true;

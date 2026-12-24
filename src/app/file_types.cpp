@@ -33,3 +33,5 @@ std::vector<std::wstring> oldIconTypes() {
         auto at = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + e; if (get(at + L"\\UserChoice", L"ProgId") == L"PeekHTML") o.push_back(e); }
     return o;
 }
+bool fileTypesOf(const std::wstring& exe) { return !exe.empty() && lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) == lower(L"\"" + exe + L"\" \"%1\""); }
+void dropFileTypes() { for (auto& k : kKinds) RegDeleteTreeW(HKEY_CURRENT_USER, (kClasses + k.id).c_str()); RegDeleteTreeW(HKEY_CURRENT_USER, L"Software\\Peek"); RegDeleteKeyValueW(HKEY_CURRENT_USER, L"Software\\RegisteredApplications", L"Peek"); SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr); }

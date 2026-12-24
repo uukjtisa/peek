@@ -1,3 +1,4 @@
+#include "app/press.h"
 #include "app/updater.h"
 #include <functional>
 #include <algorithm>
@@ -6,6 +7,7 @@
 #include "app/version.h"
 #include "app/window.h"
 #include "common/log.h"
+#include "net/http.h"
 #include "common/text.h"
 #include "ui/flyout.h"
 #include "ui/flyout_tags.h"
@@ -22,6 +24,7 @@ struct Handle { HINTERNET h; ~Handle() { if (h) WinHttpCloseHandle(h); } operato
 bool get(const std::wstring& url, const std::wstring& to, long long most, std::string& out, int* status = nullptr, const std::function<void(long long)>& came = {}) {
     URL_COMPONENTSW u{ sizeof u }; wchar_t host[256], path[4096]; u.lpszHostName = host; u.dwHostNameLength = 256; u.lpszUrlPath = path; u.dwUrlPathLength = 4096; if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) return false;
     wchar_t test[8]; bool tls = u.nScheme == INTERNET_SCHEME_HTTPS; if (!tls && !GetEnvironmentVariableW(L"PEEK_TEST_UPDATE_URL", test, 8) && !GetEnvironmentVariableW(L"PEEK_TEST_PARTS_URL", test, 8) && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return false;
+    if (pretendOffline) return false;
     Handle s{ WinHttpOpen(L"Peek/" PEEK_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0) }; if (!s) return false; WinHttpSetTimeouts(s, 8000, 8000, 15000, 30000);
     Handle c{ WinHttpConnect(s, host, u.nPort, 0) }; Handle r{ c ? WinHttpOpenRequest(c, L"GET", path, nullptr, nullptr, nullptr, tls ? WINHTTP_FLAG_SECURE : 0) : nullptr }; if (!r) return false;
     if (!WinHttpSendRequest(r, L"Accept: application/vnd.github+json, application/octet-stream", (DWORD)-1, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(r, nullptr)) return false;
@@ -46,6 +49,7 @@ constexpr const wchar_t* kNews = L"https://github.com/uukjtisa/peek/releases/lat
 constexpr const wchar_t* kNewsApi = L"https://api.github.com/repos/uukjtisa/peek/releases/latest";
 }
 
+std::wstring versionInFile(const std::wstring& file) { return versionOf(file); }
 bool downloadTo(const std::wstring& url, const std::wstring& to, long long most, std::string& print, const std::function<void(long long)>& came) { return get(url, to, most, print, nullptr, came); }
 std::wstring Updater::folder() const { return s_.data + L"\\Update"; }
 bool Updater::automatic() const { return s_.store.number[L"noupdate"] != 1; }
@@ -117,5 +121,6 @@ bool Updater::swapIn(bool& again) const {
     if (compareVersions(versionOf(exe), next_.version) >= 0) { DeleteFileW(file_.c_str()); note("update", L"the program is already " + versionOf(exe) + L", so " + next_.version + L" was dropped"); return false; }
     if (!MoveFileW(exe.c_str(), old.c_str())) { logLine(Level::Warn, "update", L"the program's folder can't be written"); return false; }
     if (!CopyFileW(file_.c_str(), exe.c_str(), TRUE)) { MoveFileW(old.c_str(), exe.c_str()); logLine(Level::Warn, "update", L"the new version couldn't be put in place"); return false; }
+    pressFile(exe, false);
     DeleteFileW(file_.c_str()); return true;
 }

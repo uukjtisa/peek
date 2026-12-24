@@ -139,3 +139,9 @@ int forgetGuest(const std::wstring& root, DWORD after) {   // its own process, s
     auto next = [&] { HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, (L"Local\\" + hubClass(f)).c_str()); if (m) CloseHandle(m); return m != nullptr; };   // a new guest is already using it, and has a helper of its own
     for (int i = 0; i < 120 && there(f) && !next(); i++) { std::error_code e; fs::remove_all(f, e); if (there(f)) Sleep(500); } return 0;
 }
+void forgetLater(const std::wstring& root, const std::wstring& folder) { run(L"--host --forget-room" + quoted(folder) + L" --after " + std::to_wstring(GetCurrentProcessId()) + L" --data" + quoted(root), DETACHED_PROCESS, root); }
+int forgetFolder(const std::wstring& root, const std::wstring& folder, DWORD after) {
+    if (!startsWith(lower(folder), lower(root + L"\\")) || folder.find(L"..") != std::wstring::npos || !startsWith(fs::path(folder).filename().wstring(), L"Private-")) return 2;   // nothing else is ever erased this way
+    if (HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, after)) { while (there(folder) && WaitForSingleObject(p, 5000) == WAIT_TIMEOUT) { } CloseHandle(p); }   // gone in time: nothing left to do
+    for (int i = 0; i < 240 && there(folder); i++) { std::error_code e; fs::remove_all(folder, e); if (there(folder)) Sleep(500); } return 0;
+}

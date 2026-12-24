@@ -26,6 +26,8 @@ public:
     void clear(const D2D1_COLOR_F& c);
     void box(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r = 0, float opacity = 1);
     void ring(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r = 4, float thick = 2);
+    void dash(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r = 4, float thick = 1);   // a ring of short strokes: a private tab
+    void mask(float x, float y, float size, const D2D1_COLOR_F& c, float opacity = 1);                    // the mask that stands for private
     void line(float x0, float y0, float x1, float y1, const D2D1_COLOR_F& c);
     void text(const std::wstring& s, float x, float y, float w, float h, const D2D1_COLOR_F& c, TextStyle st = {}, float opacity = 1);
     void icon(wchar_t glyph, float x, float y, float w, float h, const D2D1_COLOR_F& c, float size = 14);

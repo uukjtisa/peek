@@ -39,13 +39,28 @@ void Shield::engineReady(bool first) {
         s_.ext.message(kBlocker, L"(async()=>{for(let i=0;i<60;i++){const r=await chrome.runtime.sendMessage({what:'getFilteringModeDetails'}).catch(()=>0);if(r&&r.none)return r;await new Promise(r=>setTimeout(r,250))}})()", [this, first](const Json& r) { if (r.kind != Json::Object) { logLine(Level::Warn, "shield", L"the engine didn't answer; asking again next time"); return; } for (auto& h : r[L"none"].items) if (h.text != L"all-urls" && !st_.sites.count(h.text)) setLevel(st_, h.text, Guard::Off); st_.moved = true; save(); push([this, first] { if (first && s_.last) s_.last->blockerReady(); }); tick(); }); return; }
     push([this, first] { if (first && s_.last) s_.last->blockerReady(); }); tick();
 }
+// Peek's own rules are for this session only there: nothing on the disk, and writing them into a brand-new engine folder stopped its extension process (2026-12-25, half of all starts).
+std::wstring Shield::orders(int part) const {   // everything the blocking engine has to know, as one script that runs inside it. part 1: only what takes no time, his sites and Peek's own rules. 2: the lists, which it has to work through
+    auto modes = engineModes(st_), sets = engineRulesets(st_), rules = engineRules(st_, radar()), lists = std::wstring(L"["); for (auto& l : st_.lists) lists += (lists.size() > 1 ? L"," : L"") + jsonQuote(l);
+    std::wstring wait = L"const s=m=>chrome.runtime.sendMessage(m),N=chrome.declarativeNetRequest;for(let i=0;i<60;i++){if(await Promise.race([s({what:'getDefaultFilteringMode'}).catch(()=>undefined),new Promise(r=>setTimeout(r,1500))])!==undefined)break;await new Promise(r=>setTimeout(r,100))}";
+    std::wstring big = L"const have=(await s({what:'getImportedLists'}).catch(()=>[])||[]).map(l=>l.id||l.url||l),want=" + lists + L"];for(const u of want)if(!have.includes(u))await s({what:'importFilterList',url:u}).catch(()=>0);"
+        L"await s({what:'applyRulesets',enabledRulesets:" + sets + L",toRemove:have.filter(u=>typeof u=='string'&&!want.includes(u))});await s({what:'setStrictBlockMode',state:" + (st_.scam ? L"true" : L"false") + L"});await s({what:'setPopupBlockMode',state:true});";
+    std::wstring quick = L"await s({what:'setFilteringModeDetails',modes:" + modes + L"});const old=(await N.getSessionRules()).map(r=>r.id).filter(i=>i>=" + std::to_wstring(kFirstRule) + L"&&i<=" + std::to_wstring(kLastRule) + L");await N.updateSessionRules({removeRuleIds:old,addRules:" + rules + L"});";
+    return L"(async()=>{" + wait + (part == 1 ? L"" : big) + (part == 2 ? L"" : quick) + L"return (await N.getEnabledRulesets()).length})()";
+}
+// The engine of private tabs: always the full orders, since it starts from nothing. What he hid on pages himself comes along afterwards.
+std::vector<std::wstring> Shield::listsOn() const { Json j; std::vector<std::wstring> o; if (Json::parse(toUtf8(engineRulesets(st_)), j)) for (auto& x : j.items) o.push_back(x.text); return o; }
+void Shield::arm(Extensions& x, std::function<void()> then, int tries) {   // right after it was loaded the engine may not answer yet. Pages may load after the quick part: its usual lists block from the first moment
+    x.message(kBlocker, orders(1), [this, &x, then, tries](const Json& r) {
+        if (r.kind != Json::Number && tries > 0 && s_.last && s_.room.on()) { s_.last->after(150, [this, then, tries] { if (s_.room.on()) arm(s_.room.ext, then, tries - 1); }); return; }
+        if (r.kind != Json::Number) logLine(Level::Warn, "shield", L"the engine of private tabs didn't take its orders"); if (then) then(); if (r.kind != Json::Number) return;
+        x.message(kBlocker, orders(2), [this](const Json& k) { if (k.kind == Json::Number) note("shield", L"private tabs have their orders, " + std::to_wstring((int)k.number) + L" lists on"); else logLine(Level::Warn, "shield", L"private tabs go without some lists"); });
+        s_.ext.message(kBlocker, L"chrome.runtime.sendMessage({what:'getAllCustomFilters'}).then(r=>JSON.stringify(r||[]))", [this](const Json& h) { if (h.text.size() < 5 || !s_.room.on()) return; s_.room.ext.message(kBlocker, L"(async()=>{for(const [h,s] of " + h.text + L")await chrome.runtime.sendMessage({what:'addCustomFilters',hostname:h,selectors:s});return 1})()", {}); }); });
+}
 void Shield::push(std::function<void()> then) {
     if (!s_.ext.blocking()) { if (then) then(); return; } auto modes = engineModes(st_), sets = engineRulesets(st_), rules = engineRules(st_, radar()), lists = std::wstring(L"["); for (auto& l : st_.lists) lists += (lists.size() > 1 ? L"," : L"") + jsonQuote(l);
     int i = s_.ext.find(kBlocker); auto all = toUtf8(s_.ext.all()[i].version + modes + sets + rules + lists + (st_.scam ? L"1" : L"0")); auto print = hex(sha256(all)); std::string was; if (readFile(file(s_, L"shield-sent.txt"), was) && was == print) { if (then) then(); return; } int run = ++run_;
-    std::wstring js = L"(async()=>{const s=m=>chrome.runtime.sendMessage(m),N=chrome.declarativeNetRequest;for(let i=0;i<60;i++){if(await s({what:'getDefaultFilteringMode'}).catch(()=>0)!==undefined)break;await new Promise(r=>setTimeout(r,250))}"
-        L"const have=(await s({what:'getImportedLists'}).catch(()=>[])||[]).map(l=>l.id||l.url||l),want=" + lists + L"];for(const u of want)if(!have.includes(u))await s({what:'importFilterList',url:u}).catch(()=>0);"
-        L"await s({what:'applyRulesets',enabledRulesets:" + sets + L",toRemove:have.filter(u=>typeof u=='string'&&!want.includes(u))});await s({what:'setStrictBlockMode',state:" + (st_.scam ? L"true" : L"false") + L"});await s({what:'setPopupBlockMode',state:true});await s({what:'setFilteringModeDetails',modes:" + modes + L"});"
-        L"const old=(await N.getDynamicRules()).map(r=>r.id).filter(i=>i>=" + std::to_wstring(kFirstRule) + L"&&i<=" + std::to_wstring(kLastRule) + L");await N.updateDynamicRules({removeRuleIds:old,addRules:" + rules + L"});return (await N.getEnabledRulesets()).length})()";
+    if (s_.room.on()) arm(s_.room.ext, {}); auto js = orders();
     s_.ext.message(kBlocker, js, [this, then, print, run](const Json& r) { bool ok = r.kind == Json::Number; if (ok && run == run_) writeFile(file(s_, L"shield-sent.txt"), print); if (ok) note("shield", L"the engine has its orders, " + std::to_wstring((int)r.number) + L" lists on"); else logLine(Level::Warn, "shield", L"the engine didn't take its orders"); tell(); if (then) then(); });
 }
 void Shield::change(const TabRef& reload) { save(); dressAll(); s_.refreshAll(); tell(); std::weak_ptr<Tab> w = reload; push([w] { if (auto t = w.lock(); t && t->view && t->win) t->view->Reload(); }); }
@@ -61,7 +76,7 @@ void Shield::panel(Window* w) {
     showShieldPanel(w->hwnd(), w->shieldCorner(), v); if (!host.empty()) tally(t);
 }
 void Shield::tally(const TabRef& t) {
-    s_.ext.message(kBlocker, L"(async()=>{const u=" + jsonQuote(t->url) + L",d=await chrome.storage.session.get('peekTabs'),T=d.peekTabs||{};for(const k in T)if(T[k].u===u)return T[k];const h=new URL(u);for(const t of await chrome.tabs.query({}))if(t.url===u&&T[t.id])return T[t.id];return {n:0,by:{}}})()", [this](const Json& r) {
+    s_.extFor(*t).message(kBlocker, L"(async()=>{const u=" + jsonQuote(t->url) + L",d=await chrome.storage.session.get('peekTabs'),T=d.peekTabs||{};for(const k in T)if(T[k].u===u)return T[k];const h=new URL(u);for(const t of await chrome.tabs.query({}))if(t.url===u&&T[t.id])return T[t.id];return {n:0,by:{}}})()", [this](const Json& r) {
         std::map<std::wstring, int> by; for (auto& [h, n] : r[L"by"].fields) by[companyOf(radar(), h)] += (int)n.number; std::vector<std::pair<std::wstring, int>> top(by.begin(), by.end()); std::sort(top.begin(), top.end(), [](auto& a, auto& b) { return a.second > b.second; }); updateShieldPanel((int)r[L"n"].number, top); });
 }
 std::wstring Shield::json() const {
@@ -155,7 +170,7 @@ void Shield::judge(const TabRef& t) {
     ShieldAsk a; a.title = title; a.text = text; bool bad = !l.kind.empty() && l.kind != L"cover"; if (bad) { a.options = { { L"Block " + l.ad + L" on every site", true }, { L"Watch for the same trick on other sites", !honest }, { L"Hide what I clicked too", false } }; if (honest) a.options.erase(a.options.begin() + 1); } a.yes = bad ? L"Remember it" : L"Hide it"; a.no = bad ? L"It was fine" : L"Keep it"; std::weak_ptr<Tab> w = t;
     a.done = [this, w, l, c, site, bad, honest](bool yes, std::vector<bool> on) mutable {
         auto t = w.lock(); if (!t) return; stopPicking(t); if (!yes) return; bool hide = !bad || (on.size() && on.back()), save = false;
-        if (hide) { s_.ext.message(kBlocker, L"chrome.runtime.sendMessage({what:'addCustomFilters',hostname:" + jsonQuote(site) + L",selectors:[" + jsonQuote(c.selector) + L"]}).then(()=>1)", nullptr); if (t->view) t->view->ExecuteScript((L"for(const e of document.querySelectorAll(" + jsonQuote(c.selector) + L"))e.style.setProperty('display','none','important')").c_str(), nullptr); }
+        if (hide) { s_.extFor(*t).message(kBlocker, L"chrome.runtime.sendMessage({what:'addCustomFilters',hostname:" + jsonQuote(site) + L",selectors:[" + jsonQuote(c.selector) + L"]}).then(()=>1)", nullptr); if (t->view) t->view->ExecuteScript((L"for(const e of document.querySelectorAll(" + jsonQuote(c.selector) + L"))e.style.setProperty('display','none','important')").c_str(), nullptr); }
         if (!l.kind.empty()) { l.everywhere = bad && !honest && on.size() > 1 && on[1]; if (bad && !on[0]) l.ad.clear(); if (!t->secret) { learn(st_, l); save = true; } } if (save) change({}); if (t->win) t->win->say(hide && !bad ? L"Hidden on " + site + L". The shield's page can bring it back." : L"Peek will remember that.");
         if (bad) loaded(t); };
     showShieldAsk(t->win->hwnd(), a); t->caught.reset();

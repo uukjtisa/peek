@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-struct PartFile { const wchar_t* name; long long size; const char* sha256; };   // the list in the exe is made while building
+struct PartFile { const wchar_t* name; long long size; const char* sha256; const wchar_t* title = L"", *about = L"", *game = L""; };   // the list in the exe is made while building
 std::string printOf(const std::string& bytes);                                  // sha-256, as letters
 std::string writePack(const std::vector<std::pair<std::string, std::string>>& files);
 class Pack {

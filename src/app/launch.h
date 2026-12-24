@@ -30,4 +30,5 @@ std::wstring profileArgs(const std::wstring& root, const std::wstring& id);
 void prepareSeed(const std::wstring& root); int makeSeed(const std::wstring& root); bool plantSeed(const std::wstring& root, const std::wstring& folder);
 void fillProfile(const std::wstring& root, const std::wstring& from, const std::wstring& to, bool settings);   // the shield and RedDot always; `settings`: also settings, look and extensions. Never logins, tabs or history
 bool dropProfile(const std::wstring& root, const std::wstring& id);   // deletes its folder for good
+void forgetLater(const std::wstring& root, const std::wstring& folder); int forgetFolder(const std::wstring& root, const std::wstring& folder, DWORD after);   // private tabs' folder, erased by a helper once this Peek is gone, however it went
 bool startGuest(const std::wstring& root); int forgetGuest(const std::wstring& root, DWORD after);

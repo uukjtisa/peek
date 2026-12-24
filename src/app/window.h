@@ -19,12 +19,13 @@ struct Tab {
     std::shared_ptr<Caught> caught; std::wstring picking, clicked; ULONGLONG clickedAt = 0; int stopped = 0;   // the shield: a click being watched, the last link clicked, tricks stopped on this page
     std::wstring asks, before, pageScript; std::weak_ptr<Tab> popped; std::wstring thumb; std::weak_ptr<Tab> instead;   // thumb: its picture in the split list. instead: on that list, the page it stands in for
       // the shield: the name its watcher answers to, what the page kept before the last click, its script here, and what that click opened
+    bool room = false;                     // a private tab in the engine of its own (app/private_room). Without it a private tab lives in the engine's memory-only mode
     bool secret = false;                   // a private tab: its own logins, and nothing of it is written down
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::weak_ptr<Tab> mate; int away = -1, awayGroup = 0; std::weak_ptr<Tab> after;   // split with a tab from the other side of the pins: the place, group and neighbour it goes back to
     bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
     double zoom = 1; std::wstring zoomSite;   // the size it is set to; Ctrl+0 of the engine goes back to that, so Peek does that key itself
-    bool returns = false, hushed = false; std::wstring hush, playPath; double playAt = 0;   // returns: Peek itself loads it again (let go, after a restart, reopened), so nothing in it may start playing by itself. playAt: where a song or video of this tab was
+    bool returns = false, hushed = false; std::wstring hush, playPath, songFrom, songNow; double playAt = 0;   // returns: Peek itself loads it again (let go, after a restart, reopened), so nothing in it may start playing by itself. playAt: where a song or video of this tab was
     int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, plays = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
@@ -91,7 +92,7 @@ public:
     void bringHome(); void leadMenu(); void profileMenu(); void openAs(const TabPtr& t, POINT at); void wear();   // wear: the taskbar icon of its profile
 
     TabPtr addTab(const std::wstring& url, const std::wstring& title, bool front, int at = -1);
-    bool show(const std::wstring& url, bool reload);       // true if a tab here already has it
+    bool show(const std::wstring& url, bool reload, bool secret = false);       // true if a tab here already has it
     void open(const std::wstring& url);
     void setPhone(bool on);
     void raise();
@@ -106,9 +107,9 @@ public:
     void eachUrl(const std::function<void(const std::wstring&)>& f) const { for (auto& t : tabs_) f(t->url); }
     SavedWindow saved() const;
     void tellPages(const std::wstring& json, const Tab* only) const;   // Peek's own pages in this window
-    bool extensionMuted(const std::wstring& url, bool on); // the engine raises no event for this, and reports it wrongly
+    bool extensionMuted(const std::wstring& url, bool on, bool secret); // the engine raises no event for this, and reports it wrongly
     void storeDone(std::unique_ptr<Fetched> f);
-    void blockerReady(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
+    void blockerReady(); void askPrivate(int ext); RECT lockButton(const TabPtr& t) const; POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
     // Split view and the tabs on the left: see split.cpp
     TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
@@ -118,7 +119,7 @@ public:
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:
     friend struct AgentJob; friend class Pilot; friend class Priority;
-    Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
+    friend class PrivateRoom; friend class PrivateTabs; friend class Viewer; friend class Call; friend class Tools; Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
     std::vector<std::weak_ptr<Tab>> on_; HWND hands_[2]{}; ULONGLONG handsUntil_ = 0, splitAt_ = 0; bool splitHeld_ = false; int splitFrom_ = 0, heldSide_ = 0; std::weak_ptr<Tab> heldWith_; std::vector<BarGroup> groupsNow_; SideTabs side_;
     void showNow(); void splitPick(); void splitMenu(POINT screen); void pairUp(const TabPtr& t); friend class TabDrag; void carry(const TabPtr& t, int to);   // carry: like reorder, but the other half of its split comes too
     void chooseFor(const TabPtr& side); static bool picker(const TabPtr& t); void pickAsked(const TabPtr& p, const std::wstring& what, const std::wstring& id); void nextShot(std::weak_ptr<Tab> page, std::shared_ptr<std::vector<std::weak_ptr<Tab>>> left); RECT splitBar() const; void paintSplit(Canvas& c); bool splitMouse(UINT m, POINT p); void setPart(float k); void paneButtons(); static LRESULT CALLBACK paneProc(HWND, UINT, WPARAM, LPARAM); float rail() const; void sideSetUp(); void extensionAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); int inBar() const { return upright() ? 0 : cur_; }
