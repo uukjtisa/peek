@@ -36,6 +36,7 @@ go ADDRESS            back, forward, reload          dialog ok | cancel
 draw "10,20 40,60; 5,5 9,30" [--on X]                the mouse held along a path, one stroke per ;  from X's corner. Also  draw FILE
 js "document.title"   shot [X] --full --all          pdf --out page.pdf
 save X --out FILE     a picture on the page, at its own size
+paste X FILE [FILE ...] --ok     files into a box that takes pasted ones, such as a chat. Wait until they are in before you send
 wait --new "img" --min 400     until something new shows since your last click, type, key or js; --min: at least so wide
 wait --js "EXPR"  wait --url PART           until that is true. Default 90 s for --new and --js, or --timeout
 expect "TEXT"  expect --js "EXPR"  expect --url PART  --gone     fails when it isn't so, which stops a run

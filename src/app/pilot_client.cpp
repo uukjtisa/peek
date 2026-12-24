@@ -37,6 +37,7 @@ std::string allInput() { std::string s; HANDLE h = GetStdHandle(STD_INPUT_HANDLE
 const wchar_t kNews[] = L"New in 0.21\n"
     L"  wait --new \"img\" --min 400     until something new shows since your last click, type, key or js. Also  wait --js \"EXPR\"  and  wait --url PART\n"
     L"  save X --out FILE              a picture on the page at its own size. save --last --new --min 400: the newest big one\n"
+    L"  paste X FILE [FILE ...] --ok   files into a box that takes pasted ones, such as a chat\n"
     L"  expect \"TEXT\" | --js | --url  stops a run when it isn't there\n"
     L"  map --inputs    map --find WORD      only what you need. Long rows of links are folded; --all shows them\n"
     L"  run --quiet     only the last answer.  --out FILE works on every step of a run\n"
