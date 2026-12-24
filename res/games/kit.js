@@ -5,7 +5,7 @@ const $ = (s, e = document) => e.querySelector(s), clamp = (x, a, b) => Math.min
 const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage['game:' + k] || 'null'); localStorage['game:' + k] = JSON.stringify(v); } catch { return null; } };
 const opt = Object.assign({ sound: .8, blood: false, shake: 1, sens: 1 }, store('opt') || {}), keep = () => store('opt', opt);
 // A helper that works beside the game, made of one or more of its files
-const worker = async (...files) => { const t = await Promise.all(files.map(async f => { const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); })); return new Worker(URL.createObjectURL(new Blob([t.join('\n')], { type: 'text/javascript' }))); };
+const worker = async (...files) => { const t = await Promise.all(files.map(async f => { const r = await fetch(f); if (!r.ok) throw Error(f + ' ' + r.status); return r.text(); })); const w = new Worker(URL.createObjectURL(new Blob([t.join('\n')], { type: 'text/javascript' }))); w.onerror = e => console.error('helper', files.join(), e.message, e.lineno); return w; };
 // ---- sound ----
 // Each sound is made a few times over, each a little different, then played with another pitch, place and distance every time.
 let ac = null, out = null, wet = null, dry = null, hall = null, place = 'hall', maker = null; const bank = {}, asked = {}, late = {}, loops = {}, rooms = {}, SR = 44100;
