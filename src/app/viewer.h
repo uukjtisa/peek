@@ -21,6 +21,6 @@ public:
 private:
     Shared& s_; std::wstring from_; bool plays_ = false;
     void asked(const TabRef& t, const Json& m); void reply(const TabRef& t, const std::wstring& json); void save(const TabRef& t, const Json& m, bool as);
-    std::wstring wordsFile(const std::wstring& path, unsigned long long size) const; std::wstring words(const std::wstring& path, unsigned long long size) const; std::wstring beforeDir(const std::wstring& path) const; void keepBefore(const std::wstring& path); std::wstring draftFile(const std::wstring& path) const; std::wstring prefs() const; void pref(const std::wstring& k, const std::wstring& v);
+    std::wstring trackFile(const std::wstring& track) const; void findLyrics(const TabRef& t, const std::wstring& title, const std::wstring& artist, const std::wstring& album, const std::wstring& name, const std::wstring& by, int length); std::wstring wordsFile(const std::wstring& path, unsigned long long size) const; std::wstring words(const std::wstring& path, unsigned long long size) const; std::wstring beforeDir(const std::wstring& path) const; void keepBefore(const std::wstring& path); std::wstring draftFile(const std::wstring& path) const; std::wstring prefs() const; void pref(const std::wstring& k, const std::wstring& v);
     std::wstring config(const ViewDoc& d, const struct Look& k) const;
 };

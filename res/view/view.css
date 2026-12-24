@@ -34,3 +34,6 @@ input,select{font:inherit;color:inherit}input[type=text],input[type=number],sele
 @media(max-width:760px){.toc,.map{display:none}.seg button span:last-child{display:none}.find{right:10px}.md{padding:18px 16px 70px}}@media(max-width:520px){.seg{margin:0 2px}.seg button{padding:4px 9px}.top{padding:6px 8px}.save{padding:6px 10px}.status{gap:4px 6px}}
 @media print{body,html,#v,.body,.md{height:auto;overflow:visible;display:block}.top,.status,.toc,.toast,.pop,.draft,.find,.md pre button{display:none!important}.md{padding:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* searching the list of songs */
+.look{display:flex;align-items:center;gap:10px;margin:2px 4px 7px;padding:0 5px 0 12px;height:38px;border-radius:10px;background:var(--high)}.look:focus-within{box-shadow:0 0 0 2px var(--accent)}.look input[type=text]{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;font-size:14px}.look .ic{font-size:13px;color:var(--fg2)}.look .ib{width:28px;height:28px}.list .hey{animation:hey 1.5s ease-out}@keyframes hey{0%,45%{box-shadow:inset 0 0 0 2px var(--accent)}}

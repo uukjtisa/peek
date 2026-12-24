@@ -59,6 +59,7 @@ public:
     int indexOf(const Tab* t) const;
     bool phone() const { return phone_; }
     bool fullScreen() const { return full_; }
+    void setFull(bool on);
     static const wchar_t* hushScript(); static void unhush(const TabPtr& t); static const wchar_t* drawnScript(); void waits(const TabPtr& t, const std::wstring& url, bool fresh, bool sentOn); void coverUp(const TabPtr& t); void uncover(const TabPtr& t); void drawn(const TabPtr& t, bool check); void placeWaits(); bool behind(const TabPtr& t) const;
     void oops(const TabPtr& t, int why, int code); void oopsSaid(const TabPtr& t, const std::wstring& what, const std::wstring& id); WaitPane wait_[2];
     static bool outOfSight(HWND h, RECT area);           // minimised, on another desktop, or `area` (on the screen) is all behind other windows
@@ -144,7 +145,7 @@ private:
     struct Tie { TabPtr left, right; float part; }; std::vector<Tie> ties(const std::vector<TabPtr>& of) const; void retie(const std::vector<Tie>& all);   // splits, kept through a move to another window
     int clearOf(const TabPtr& t, int to) const;   // a place in the row that isn't between the two halves of a split
     int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile();
-    void setPin(bool on); void setHidden(bool on); void setFull(bool on); void reveal(bool on); void pollEdge();
+    void setPin(bool on); void setHidden(bool on); void reveal(bool on); void pollEdge();
     void setDefault(); void addFolder(); std::vector<int> barExtensions() const; void newWindow();
     void paint(); float top() const; bool blank() const { return tabs_.empty() || current()->url.empty(); }
     void askThen(const std::wstring& t, const std::wstring& b, const std::wstring& v, std::function<void()> f);
