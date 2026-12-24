@@ -86,8 +86,9 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
     auto put = [&](Span& s, float w) { s = { x, w }; x += w; };
     if (shape.lead) put(l.lead, kButton);
     put(l.back, kButton); put(l.forward, tight ? 0 : kButton); put(l.reload, kButton); x += 4;
+    if (shape.agent > 0 && shape.agentLeft) { put(l.agent, shape.agent); put(l.stop, shape.stop); x += 6; }
     // Extension buttons give way before the tabs do; the menu still reaches them.
-    const float before = (tight ? 0 : kButton) + (shape.face ? kButton : 0), agent = shape.agent > 0 ? shape.agent + shape.stop + 10 : 0;   // the pin and the face, left of the menu
+    const float before = (tight ? 0 : kButton) + (shape.face ? kButton : 0), agent = shape.agent > 0 && !shape.agentLeft ? shape.agent + shape.stop + 10 : 0;   // the pin and the face, left of the menu
     float fixedRight = agent + before + kButton + kCaption * 3, fixedMid = kButton + gap;
     int shown = std::max(std::min(ext, 2), tight ? 0 : std::min(ext, (int)((width - x - fixedMid - fixedRight - kActiveMin - kButton) / kButton)));
     float room = width - x - fixedMid - fixedRight - shown * kButton;

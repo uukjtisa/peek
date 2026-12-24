@@ -26,7 +26,7 @@ struct Layout {
 struct Held { float active = 0, tab = 0; };   // widths to keep while the mouse is closing tabs; 0 = none
 // A tab group: its first tab, how many, how wide its name is. Folded, only the name shows.
 struct Chip { int first = 0, count = 0; float w = 0; bool folded = false; };
-struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; int shown = 0; bool lead = false, face = false; float agent = 0, stop = 0; };   // `active`: what the open tab's text needs
+struct Shape { float active = kActive; std::vector<Chip> chips; int start = 0; bool list = false, edit = false; std::vector<int> loud; int shown = 0; bool lead = false, face = false; float agent = 0, stop = 0; bool agentLeft = false; };   // `active`: what the open tab's text needs
 // How many extension buttons fit: the list and the shield always, others while the tabs keep a fair share.
 int extensionRoom(float width);
 // `from`: the first tab to show; -1 keeps the open tab in view and otherwise stays near `shape.start`. `shape.list`: the list is open, so its button stays. `shape.edit`: an address is being typed. `loud`: tabs that play sound. `shown`: how many tabs show now; one more needs kSpare of extra room, so a hand resizing at the edge doesn't make tabs come and go.

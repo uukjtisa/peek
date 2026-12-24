@@ -13,8 +13,9 @@ Agent control must be on: the user turns it on in Peek under Agents. You can't d
 peek agent hello "YOUR NAME"     give your own name; the user may have to allow you
 peek agent see                   windows, tabs with numbers, groups, profiles
 peek agent open example.com      a new tab in your own window, behind the user's. --here: in the user's window, without taking them off their page
-peek agent map                   what is on the page, with a number for each thing you can use
+peek agent map --inputs          only the boxes to type in or tick. map --find WORD: only what has that word. map: everything
 peek agent bye                   when the user says you are done, or to disconnect
+peek agent help --new            what changed lately.  help WORD: only the lines about that command
 ```
 
 ## Rules you keep
@@ -34,7 +35,12 @@ drag X Y [Z ...]      upload "input[type=file]" FILE wait "Results" --gone --tim
 go ADDRESS            back, forward, reload          dialog ok | cancel
 draw "10,20 40,60; 5,5 9,30" [--on X]                the mouse held along a path, one stroke per ;  from X's corner. Also  draw FILE
 js "document.title"   shot [X] --full --all          pdf --out page.pdf
+save X --out FILE     a picture on the page, at its own size
+wait --new "img" --min 400     until something new shows since your last click, type, key or js; --min: at least so wide
+wait --js "EXPR"  wait --url PART           until that is true. Default 90 s for --new and --js, or --timeout
+expect "TEXT"  expect --js "EXPR"  expect --url PART  --gone     fails when it isn't so, which stops a run
 ```
+`js` gives back text (objects as JSON) and waits for promises. `save` also takes `--last --new --min N` instead of X.
 `--tab N` works with every page command, and `--timeout SECONDS` with every command. Don't wrap `peek` in `timeout`: Peek may not know you any more. `--frame PART` goes into a frame by part of its address.
 Long text and pictures are saved to a file and you get its path; `--out FILE` picks where.
 
@@ -77,21 +83,22 @@ split N [--left]     N beside your tab in one window     split     which two, an
 split even|size 30|swap|off           split ask     the user picks the other tab
 bookmarks [WORDS]   bookmark ADDRESS [NAME] [--folder F] [--remove]
 history [WORDS] [--max N]             only when the user opened it to agents
-recent      downloads      clear recent|downloads|signin
+recent      downloads (yours; --all: the user's too)      clear recent|downloads|signin
 cursor on|off      background on|off      ask "Question?"      say "Message"
 ```
 With Full control on: `login [USER]` makes Peek type a saved login into the page, without showing it to you. `logins` lists them. `password SITE` shows one only if the user allowed reading; prefer `login`.
 
 ## Many steps in one go
+Put a whole job in one `run`. It stops at the first step that fails. `--quiet` prints only the last answer; `--out FILE` works on every step.
 ```
-peek agent run - <<'EOF'
-open example.com/login
-type "Email" "me@x.y"
-click "Next"
-map
+peek agent run --quiet - <<'EOF'
+expect --js "document.body.innerText.includes('me@x.y')"
+type "Ask" "a red fox, watercolour" --enter --ok
+wait --new "img" --min 400
+save --last --new --min 400 --out fox.png
 EOF
 ```
-It stops at the first step that fails. `run FILE` reads the steps from a file.
+That one checks the account, sends (the user said yes, so `--ok`), waits for the new picture and saves it. `run FILE` reads the steps from a file.
 
 Exit codes: 0 done, 1 failed, 3 needs the user, 4 agent control is off, 5 say hello first, 6 the user touched the tab.
 Two agents in one program: add `--as NAME`.

@@ -5,6 +5,7 @@
 #include "browser/address.h"
 #include "common/log.h"
 #include "ui/agent_mark.h"
+#include "ui/agent_pill.h"
 #include "ui/flyout.h"
 #include "ui/flyout_tags.h"
 #include <algorithm>
@@ -40,7 +41,7 @@ void Pilot::prune() {   // a session whose program has ended is gone
 }
 void Pilot::save() { saveAgentRules(s_.root, r_); tellEveryPeek(s_.root, L"agents", s_.hub); listen(); refreshBars(); tell(); }
 void Pilot::changed() { r_ = loadAgentRules(s_.root); for (auto i = all_.begin(); i != all_.end();) if (!r_.find(i->first)) i = all_.erase(i); else ++i; listen(); refreshBars(); tell(); }
-void Pilot::refreshBars() { if (all_.empty()) { hideAgentMarks(); used_.clear(); for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); lit_.count(t->id) && t != w->current() && t->ctl) w->showView(t, false); lit_.clear(); used_.clear(); } for (auto& w : s_.windows) if (!w->floating()) { w->refresh(); w->bar().relayout(); } }
+void Pilot::refreshBars() { if (all_.empty()) { hideAgentMarks(); used_.clear(); for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); lit_.count(t->id) && t != w->current() && t->ctl) w->showView(t, false); lit_.clear(); used_.clear(); } for (auto& w : s_.windows) if (!w->floating()) { w->refresh(); w->bar().relayout(); } pill(); }
 void Pilot::end(const std::wstring& key, bool byUser) {
     auto name = r_.find(key) ? r_.find(key)->name : L""; r_.in.erase(std::remove_if(r_.in.begin(), r_.in.end(), [&](auto& a) { return a.key == key; }), r_.in.end()); all_.erase(key); if (byUser && std::find(r_.stopped.begin(), r_.stopped.end(), key) == r_.stopped.end()) r_.stopped.push_back(key); if (r_.stopped.size() > 50) r_.stopped.erase(r_.stopped.begin());
     if (r_.in.empty() && r_.full) { r_.full = r_.read = false; if (s_.last) s_.last->say(L"Full control is off again."); }   // his words: until he turns it off, or tells the agent to disconnect
@@ -77,9 +78,10 @@ void Pilot::watchHands() {
     LASTINPUTINFO l{ sizeof l }; GetLastInputInfo(&l); POINT p; GetCursorPos(&p); bool fresh = l.dwTime != lastInput_, still = p.x == lastPos_.x && p.y == lastPos_.y; lastInput_ = l.dwTime; lastPos_ = p; if (!fresh || !still) return;
     HWND front = GetForegroundWindow(); for (auto& w : s_.windows) if (w->hwnd() == front && w->count()) if (auto t = w->current(); GetTickCount64() - t->touchedAt < 3000 && !w->bar().editing()) t->touchedAt = GetTickCount64();
 }
+std::wstring Pilot::userOf(const Tab* t) const { if (busyWith(t)) for (auto& [k, a] : all_) if (a.tab == t->id) return k; return L""; }
 bool Pilot::busyWith(const Tab* t) const { auto k = used_.find(t->id); return k != used_.end() && GetTickCount64() - k->second < 20000; }
 void Pilot::tick() {
-    if (all_.empty()) { KillTimer(s_.hub, kPilotTimer); listenForPresses(false); hideAgentMarks(); return; } watchHands(); settleAgentMarks(); static int beat = 0; auto now = GetTickCount64(); bool idle = used_.empty(); if (!idle && ++beat % 8) return; if (idle || beat % 160 == 0) prune(); if (all_.empty()) return; listenForPresses(!idle); if (idle) SetTimer(s_.hub, kPilotTimer, 5000, nullptr);   // nothing to watch: hardly ever, until the next command
+    if (all_.empty()) { KillTimer(s_.hub, kPilotTimer); listenForPresses(false); hideAgentMarks(); hideAgentPill(); return; } watchHands(); settleAgentMarks(); static int beat = 0; auto now = GetTickCount64(); bool idle = used_.empty(); if (!idle && ++beat % 8) return; if (idle || beat % 160 == 0) prune(); if (all_.empty()) { hideAgentPill(); return; } pill(); listenForPresses(!idle); if (idle) SetTimer(s_.hub, kPilotTimer, 5000, nullptr);   // nothing to watch: hardly ever, until the next command
     // Tabs lit for an agent off the side of their window go dark again once it is done with them.
     for (auto i = used_.begin(); i != used_.end();) { if (now - i->second < 20000) { ++i; continue; } if (lit_.erase(i->first)) for (auto& w : s_.windows) for (int k = 0; k < w->count(); k++) if (auto t = w->tab(k); t->id == i->first && t != w->current() && t->ctl) w->showView(t, false); i = used_.erase(i); }
     std::wstring look; for (auto& w : s_.windows) { BarModel m; dress(w.get(), m); look += m.agent + std::to_wstring(m.agentState) + L"|"; bool here = w.get() == where_ && now - whenThere_ < 8000 && !IsIconic(w->hwnd()) && w->count() && w->current()->id == whereTab_; if (here) markAgentEdge(w->hwnd(), m.agentState); else hideAgentMarks(w->hwnd()); } static std::wstring was; if (look != was) { was = look; refreshBars(); }
@@ -90,19 +92,47 @@ void Pilot::gone(const Window* w) { if (where_ == w) where_ = nullptr; hideAgent
 
 // ---- the bar ----
 void Pilot::dress(const Window* w, BarModel& m) const {
-    if (w->floating() || (r_.in.empty() && !r_.full)) return; if (r_.in.empty()) { m.agent = L"Full control is on"; m.agentState = 3; return; } auto now = GetTickCount64(); const AgentSession* on = nullptr; for (auto& [k, a] : all_) if (!on || a.active > on->active) on = &a; std::wstring name = on ? on->name : r_.in.front().name; bool busy = on && now - on->active < 8000; bool touched = w->count() && now - w->current()->touchedAt < 3000 && r_.mine == 0;
+    if (w->floating() || (r_.in.empty() && !r_.full) || (r_.pill == 2 && !all_.empty())) return; m.agentLeft = r_.left; if (!r_.wide) { auto n = r_.in.size() > 1 ? std::to_wstring(r_.in.size()) + L" agents" : r_.in.empty() ? L"Full control" : r_.in.front().name; m.agentShort = n.size() > 14 ? n.substr(0, 13) + L"\u2026" : n; } if (r_.in.empty()) { m.agent = L"Full control is on"; m.agentState = 3; return; } auto now = GetTickCount64(); const AgentSession* on = nullptr; for (auto& [k, a] : all_) if (!on || a.active > on->active) on = &a; std::wstring name = on ? on->name : r_.in.front().name; bool busy = on && now - on->active < 8000; bool touched = w->count() && now - w->current()->touchedAt < 3000 && r_.mine == 0;
     m.agent = paused_ ? name + L", paused" : touched ? name + L", waiting for you" : busy && where_ == w && w->count() && w->current()->id != whereTab_ ? name + L", in another tab" : busy && where_ == w ? name + L" is working" : busy && where_ ? name + L", in another window" : r_.in.size() > 1 ? std::to_wstring(r_.in.size()) + L" agents" : name + L" is connected"; m.agentState = r_.full ? 3 : paused_ || touched ? 2 : 1;
 }
-void Pilot::menu(Window* w) {
-    if (menuJustClosed(kAgentMenu)) return; std::vector<Row> r; for (auto& a : r_.in) { Row k; k.id = -1; auto i = all_.find(a.key); k.text = a.name + L", " + a.program; k.right = i == all_.end() ? L"" : std::to_wstring(i->second.actions) + L" actions"; r.push_back(k); }
-    if (r_.full) { Row k; k.id = 5; k.icon = 0xE7BA; k.text = L"Turn Full control off"; r.push_back(k); } if (auto t = w->count() ? w->current() : nullptr; t && !all_.empty()) { bool back = std::any_of(all_.begin(), all_.end(), [](auto& a) { return a.second.behind; }); r.push_back({}); r.push_back({ 6, 0xE8A7, L"Work in the background", L"", back }); }
-    r.push_back({ 1, 0xE7C9, L"Show its cursor", L"", r_.cursor }); r.push_back({ 2, (wchar_t)(paused_ ? 0xE768 : 0xE769), paused_ ? L"Go on" : L"Pause", L"" }); r.push_back({ 3, 0xE9F9, L"What it did", L"" }); r.push_back({}); r.push_back({ 4, 0xE71A, r_.in.size() > 1 ? L"Stop them all" : L"Stop", L"" });
-    showMenu(w->hwnd(), kAgentMenu, w->bar().below(Part::Agent, 0, true), true, 300, r, [this, w](int id) { if (id == 1) { r_.cursor = !r_.cursor; if (!r_.cursor) hideAgentMarks(); save(); menu(w); } else if (id == 2) { paused_ = !paused_; refreshBars(); } else if (id == 3) s_.openUrl(L"peek://agents/", false); else if (id == 4) stop(); else if (id == 6) { bool back = std::any_of(all_.begin(), all_.end(), [](auto& a) { return a.second.behind; }); for (auto& [k, a] : all_) { a.behind = !back; if (!back) a.tab = 0; } menu(w); } else if (id == 5) { r_.full = r_.read = false; save(); } });
+void Pilot::menu(Window* w) { if (!menuJustClosed(kAgentMenu)) menuAt(w, w->hwnd(), w->bar().below(Part::Agent, 0, !r_.left), !r_.left); }
+void Pilot::side(bool left) { if (r_.left == left) return; r_.left = left; save(); }
+// Brings the window and the tab an agent is in to the front, wherever that is.
+void Pilot::goTo(const std::wstring& key) {
+    auto a = all_.find(key); if (a == all_.end()) return; s_.quiet = false;
+    for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (w->tab(i)->id == a->second.tab) { if (IsIconic(w->hwnd())) ShowWindow(w->hwnd(), SW_RESTORE); w->select(i); w->raise(); return; }
+    if (s_.last) s_.last->say(a->second.name + L" has no page open now.");
+}
+void Pilot::menuAt(Window* w, HWND owner, POINT at, bool fromRight) {
+    std::vector<Row> r; std::vector<std::wstring> keys; int n = 0; for (auto& win : s_.windows) n += !win->floating();
+    for (auto& a : r_.in) {
+        auto i = all_.find(a.key); Row k; k.id = -1; k.text = a.name + L", " + a.program; k.right = i == all_.end() ? L"" : std::to_wstring(i->second.actions) + L" actions"; r.push_back(k); if (i == all_.end()) continue;
+        std::wstring there; int no = 0; for (auto& win : s_.windows) { if (win->floating()) continue; no++; for (int q = 0; q < win->count(); q++) if (auto t = win->tab(q); t->id == i->second.tab) { there = t->title.empty() ? shortAddress(t->url) : t->title; if (there.empty()) there = L"New tab"; if (there.size() > 16) there = there.substr(0, 15) + L"\u2026"; if (n > 1) there += L", window " + std::to_wstring(no); } }
+        Row go; go.id = 100 + (int)keys.size(); go.icon = 0xE72A; go.text = L"Go to where it works"; go.right = there; go.off = there.empty(); r.push_back(go); keys.push_back(a.key);
+    }
+    if (!r.empty()) r.push_back({}); if (r_.full) { Row k; k.id = 5; k.icon = 0xE7BA; k.text = L"Turn Full control off"; r.push_back(k); } auto behind = [this] { return std::any_of(all_.begin(), all_.end(), [](auto& a) { return a.second.behind; }); }; if (!all_.empty()) r.push_back({ 6, 0xE8A7, L"Work in the background", L"", behind() });
+    r.push_back({ 1, 0xE7C9, L"Show its cursor", L"", r_.cursor }); r.push_back({ 2, (wchar_t)(paused_ ? 0xE768 : 0xE769), paused_ ? L"Go on" : L"Pause", L"" }); r.push_back({ 3, 0xE9F9, L"What it did", L"" }); r.push_back({});
+    r.push_back({ 10, 0xE73F, L"Small", L"", !r_.wide }); r.push_back({ 11, 0xE945, L"In the bar, above all when Peek is hidden", L"", r_.pill == 0 }); r.push_back({ 12, 0xE90E, L"Always in the bar", L"", r_.pill == 1 }); r.push_back({ 13, 0xE8A7, L"Always above all windows", L"", r_.pill == 2 }); if (r_.pill != 2) r.push_back({ 14, 0xE8E4, L"On the left of the bar", L"", r_.left }); for (auto& k : r) if (k.on && k.id > 0) k.right = L"\u2713"; r.push_back({});
+    r.push_back({ 4, 0xE71A, r_.in.size() > 1 ? L"Stop them all" : L"Stop", L"" });
+    const bool ours = owner != w->hwnd(); showMenu(owner, kAgentMenu, at, fromRight, 330, r, [this, w, owner, at, fromRight, keys, behind, ours](int id) {
+        bool again = id == 1 || id == 6 || id == 10 || id == 14 || (id >= 11 && id <= 13);   // ticking one keeps the menu open
+        if (id == 1) { r_.cursor = !r_.cursor; if (!r_.cursor) hideAgentMarks(); save(); } else if (id == 2) { paused_ = !paused_; refreshBars(); } else if (id == 3) { s_.openUrl(L"peek://agents/", false); if (s_.last) s_.last->raise(); } else if (id == 4) stop(); else if (id == 5) { r_.full = r_.read = false; save(); }
+        else if (id == 6) { bool back = behind(); for (auto& [k, a] : all_) { a.behind = !back; if (!back) a.tab = 0; } } else if (id == 10) { r_.wide = !r_.wide; save(); } else if (id >= 11 && id <= 13) { r_.pill = id - 11; save(); } else if (id == 14) { r_.left = !r_.left; save(); } else if (id >= 100 && id - 100 < (int)keys.size()) goTo(keys[id - 100]);
+        if (!again || std::none_of(s_.windows.begin(), s_.windows.end(), [&](auto& k) { return k.get() == w; })) return; if (!ours) menuAt(w, owner, w->bar().below(Part::Agent, 0, !r_.left), !r_.left); else if (agentPill() == owner) menuAt(w, owner, at, fromRight); else if (!IsIconic(w->hwnd())) menuAt(w, w->hwnd(), w->bar().below(Part::Agent, 0, !r_.left), !r_.left); });
+}
+// The pill above all windows: always, or while an agent works and no window of Peek can be seen.
+void Pilot::pill() {
+    const AgentSession* on = nullptr; for (auto& [k, a] : all_) if (!on || a.active > on->active) on = &a; auto now = GetTickCount64(); bool want = on && !s_.quitting && r_.pill != 1;
+    if (want && r_.pill == 0) { want = paused_ || now - on->active < 15000; for (auto& w : s_.windows) if (want && !w->floating() && !w->unseen()) want = false; } if (!want) { hideAgentPill(); return; }
+    AgentPill p; auto n = on->name; if (n.size() > 14) n = n.substr(0, 13) + L"\u2026"; std::wstring many = all_.size() > 1 ? std::to_wstring(all_.size()) + L" agents" : L""; bool busy = now - on->active < 8000; auto does = paused_ ? on->name + L", paused" : busy && !on->doing.empty() ? on->name + L", " + on->doing.substr(0, 40) : on->name + L" is connected";
+    p.brief = !r_.wide; p.name = r_.wide ? does : many.empty() ? n : many; p.full = does; p.state = r_.full ? 3 : paused_ ? 2 : 1; p.x = r_.px; p.y = r_.py; p.stop = [this] { stop(); }; p.moved = [this](int x, int y) { r_.px = x; r_.py = y; saveAgentRules(s_.root, r_); };
+    p.menu = [this](POINT at) { if (!menuJustClosed(kAgentMenu) && s_.last) menuAt(s_.last, agentPill(), at, false); }; showAgentPill(std::move(p));
+    liftAgentPill([this](HWND h) { DWORD pid = 0; GetWindowThreadProcessId(h, &pid); wchar_t c[40]{}; GetClassNameW(h, c, 40); std::wstring k = c; if (pid == GetCurrentProcessId()) return std::none_of(s_.windows.begin(), s_.windows.end(), [&](auto& w) { return w->hwnd() == h; }); return k == L"#32768" || k == L"tooltips_class32" || k == L"Shell_TrayWnd" || k == L"Xaml_WindowedPopupClass"; });
 }
 
 // ---- peek://agents ----
 std::wstring Pilot::json() const {
-    auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring j = std::wstring(L"{\"agents\":{\"on\":") + yes(r_.on) + L",\"guest\":" + yes(s_.guest()) + L",\"ask\":" + yes(r_.ask) + L",\"mine\":" + std::to_wstring(r_.mine) + L",\"cursor\":" + yes(r_.cursor) + L",\"send\":" + std::to_wstring((int)r_.send) + L",\"remove\":" + std::to_wstring((int)r_.remove) + L",\"full\":" + yes(r_.full) + L",\"read\":" + yes(r_.read) + L",\"paused\":" + yes(paused_) + L",\"sites\":[";
+    auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring j = std::wstring(L"{\"agents\":{\"on\":") + yes(r_.on) + L",\"guest\":" + yes(s_.guest()) + L",\"ask\":" + yes(r_.ask) + L",\"pill\":" + std::to_wstring(r_.pill) + L",\"wide\":" + yes(r_.wide) + L",\"mine\":" + std::to_wstring(r_.mine) + L",\"cursor\":" + yes(r_.cursor) + L",\"send\":" + std::to_wstring((int)r_.send) + L",\"remove\":" + std::to_wstring((int)r_.remove) + L",\"full\":" + yes(r_.full) + L",\"read\":" + yes(r_.read) + L",\"paused\":" + yes(paused_) + L",\"sites\":[";
     for (auto& x : r_.sites) j += (&x == &r_.sites[0] ? L"" : L",") + jsonQuote(x); j += L"],\"in\":["; for (auto& a : r_.in) { auto i = all_.find(a.key); j += (&a == &r_.in[0] ? L"" : L",") + std::wstring(L"{\"key\":") + jsonQuote(a.key) + L",\"name\":" + jsonQuote(a.name) + L",\"program\":" + jsonQuote(a.program) + L",\"since\":" + std::to_wstring(a.since) + L",\"doing\":" + jsonQuote(i == all_.end() ? L"" : i->second.doing) + L"}"; }
     j += L"],\"skills\":{"; for (auto n : { L"claude", L"codex" }) { auto k = skillOf(s_.root, n); static const wchar_t* const names[] = { L"none", L"current", L"old", L"changed", L"other" }; j += (n[1] == L'l' ? L"\"" : L",\"") + std::wstring(n) + L"\":[\"" + names[(int)k.is] + L"\"," + jsonQuote(k.version) + L"," + yes(k.byItself) + L"]"; } j += L"},\"kept\":["; std::string t; Json k; bool first = true; if (readFile(s_.data + L"\\agent-edits.json", t) && Json::parse(t, k)) for (auto& [site, v] : k.fields) { j += (first ? L"[" : L",[") + jsonQuote(site) + L"," + std::to_wstring(v.items.size()) + L"]"; first = false; }
     j += L"],\"log\":["; if (readFile(s_.root + L"\\agents.log", t)) { auto l = split(toWide(t), L'\n'); int n = 0; for (auto i = l.rbegin(); i != l.rend() && n < 200; ++i) { auto f = split(*i, L'\t'); if (f.size() < 4) continue; j += (n++ ? L",[" : L"[") + f[0] + L"," + jsonQuote(f[1]) + L"," + jsonQuote(f[2]) + L"," + jsonQuote(f[3]) + L"]"; } } return j + L"]}}";
@@ -111,7 +141,7 @@ void Pilot::tell() { std::wstring j; for (auto& w : s_.windows) for (int i = 0; 
 void Pilot::asked(Tab*, const std::wstring& what, const std::wstring& id) {
     auto say = [&](const std::wstring& t) { if (s_.last) s_.last->say(t); }; if (what == L"hello") { tell(); return; } if (s_.guest()) { say(L"Open one of your profiles to change this."); return; } int n = _wtoi(id.c_str());
     if (what == L"on") { r_.on = !r_.on; if (!r_.on) { r_.in.clear(); all_.clear(); r_.full = r_.read = false; } save(); did(L"You", r_.on ? L"Turned agent control on" : L"Turned agent control off", L""); return; }
-    else if (what == L"ask") r_.ask = n != 0; else if (what == L"mine") r_.mine = std::clamp(n, 0, 2); else if (what == L"cursor") { r_.cursor = !r_.cursor; if (!r_.cursor) hideAgentMarks(); } else if (what == L"send") r_.send = (Lock)std::clamp(n, 0, 2); else if (what == L"remove") r_.remove = (Lock)std::clamp(n, 0, 2);
+    else if (what == L"ask") r_.ask = n != 0; else if (what == L"pill") r_.pill = std::clamp(n, 0, 2); else if (what == L"wide") r_.wide = n != 0; else if (what == L"mine") r_.mine = std::clamp(n, 0, 2); else if (what == L"cursor") { r_.cursor = !r_.cursor; if (!r_.cursor) hideAgentMarks(); } else if (what == L"send") r_.send = (Lock)std::clamp(n, 0, 2); else if (what == L"remove") r_.remove = (Lock)std::clamp(n, 0, 2);
     else if (what == L"full" || what == L"read") {
         bool& k = what == L"full" ? r_.full : r_.read; if (k) { if (what == L"full") r_.read = false; k = false; save(); return; } if (what == L"read" && !r_.full) return;
         s_.keeper.ifOwner(what == L"full" ? L"Give agents full control of Peek" : L"Let agents read your saved passwords", [this, what] { (what == L"full" ? r_.full : r_.read) = true; did(L"You", what == L"full" ? L"Turned Full control on" : L"Let agents read saved passwords", L""); save(); }, true); return; }

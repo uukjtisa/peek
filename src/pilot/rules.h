@@ -10,6 +10,7 @@ enum class Lock { Soft, Hard, Off };   // Soft: the agent is told and follows th
 struct AgentRules {
     bool on = false, ask = true, cursor = true;                            // ask: a new session needs the user's yes
     int mine = 0;                                                          // the user in the same tab: 0 the agent waits, 1 both go on, 2 the user's clicks are ignored
+    int pill = 0; bool wide = false, left = false; int px = -1, py = -1;   // the pill: 0 in the bar, and above everything while Peek can't be seen; 1 in the bar; 2 always above everything. wide: its whole text
     Lock send = Lock::Soft, remove = Lock::Soft;
     bool full = false, read = false;                                       // full: private tabs and sites, and logins, without asking. read: also the text of saved passwords
     std::vector<std::wstring> sites;                                       // private ones, by host; what is below a host too

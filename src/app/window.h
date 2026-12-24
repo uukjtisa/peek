@@ -55,6 +55,7 @@ public:
     int indexOf(const Tab* t) const;
     bool phone() const { return phone_; }
     bool fullScreen() const { return full_; }
+    bool unseen() const { return covered(); }             // nothing of its page can be seen now
     bool floating() const { return float_; }               // a page's small player: on top, no bar, never saved
 
     // Moving tabs between windows. The page keeps running throughout.

@@ -28,7 +28,7 @@ std::wstring skillText() {
     HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(27), RT_RCDATA); if (!r) return L""; auto s = toWide(plain(std::string((const char*)LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r)))); size_t at = s.find(L"{version}"); if (at != std::wstring::npos) s.replace(at, 9, PEEK_VERSION); return s;
 }
 SkillInfo skillOf(const std::wstring& root, const std::wstring& program) {
-    SkillInfo o; std::string now; auto dir = folderFor(program); if (dir.empty() || !readFile(dir + L"\\SKILL.md", now)) return o; auto& k = record(root)[program]; auto s = sum(now); o.version = k[L"version"].text; o.byItself = k[L"auto"].flag;
+    SkillInfo o; std::string now; auto dir = folderFor(program); if (dir.empty() || !readFile(dir + L"\\SKILL.md", now)) return o; auto all = record(root); auto& k = all[program]; auto s = sum(now); o.version = k[L"version"].text; o.byItself = k[L"auto"].flag;
     if (now.find("Peek wrote this file") == std::string::npos) { o.is = SkillIs::Other; return o; } if (s == sum(toUtf8(skillText()))) { o.is = SkillIs::Current; o.version = PEEK_VERSION; return o; }
     bool ours = toWide(s) == k[L"sum"].text || std::any_of(std::begin(kShipped), std::end(kShipped), [&](auto x) { return s == x; }); o.is = ours ? SkillIs::Old : SkillIs::Changed; return o;
 }

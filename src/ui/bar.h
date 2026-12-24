@@ -12,6 +12,7 @@ struct BarModel {
     std::vector<BarTab> tabs; std::vector<BarGroup> groups; int active = 0; std::vector<BarExtension> extensions;
     bool canBack = false, canForward = false, phone = false, pinned = false, maximised = false;
     int lead = 0;   // 1: the main window, 2: a side window, 0: the only one
+    std::wstring agentShort; bool agentLeft = false;   // the small pill: only a name and a square. agentLeft: beside Reload
     std::wstring agent; int agentState = 0;   // who is at work, and how: 1 working, 2 waiting, 3 full control
     Picture mark, face; std::wstring who; bool line = false; D2D1_COLOR_F color{};   // whose window this is
 };
@@ -27,6 +28,7 @@ public:
     std::function<void(int)> closeTab;                // middle click
     std::function<void(int)> extensionMenu;           // right click
     std::function<void(int, POINT)> tabMenu;          // right click on a tab; screen point
+    std::function<void(bool)> agentSide;              // the pill was dragged to the other half of the bar
     std::function<void(int, POINT)> groupMenu;        // right click on a group's name; the group's id
     std::function<void(int, float)> groupMove;        // its name is being dragged; id, and where its left edge is in the row
     std::function<void(const std::wstring&)> go;      // Enter in the address
@@ -63,7 +65,7 @@ public:
     void remember();                                  // tabs slide from where they are now to where the next change puts them
 private:
     HWND hwnd_ = nullptr, edit_ = nullptr, tip_ = nullptr; HFONT font_ = nullptr; HBRUSH tabBrush_ = nullptr;
-    BarModel m_; bar::Layout l_; Part hot_ = Part::None, down_ = Part::None; int hotI_ = 0, downI_ = 0, flash_ = -1; float turn_ = 0; bool tracking_ = false;
+    BarModel m_; bar::Layout l_; Part hot_ = Part::None, down_ = Part::None; bool agentHeld_ = false, agentMoved_ = false; POINT agentAt_{}; int hotI_ = 0, downI_ = 0, flash_ = -1; float turn_ = 0; bool tracking_ = false;
     bool list_ = false; int dragged_ = -1; float dragLeft_ = 0; struct Spot { const void* id; float x, w; }; std::vector<Spot> shown_; int near_ = 0; int shownNow_ = 0;   // where each piece is drawn while it slides: tabs, group names, and the two buttons after them
     std::vector<Spot> spots() const; Spot drawn(const void* id, float x, float w) const; void slide(); float shownLeft(int i) const; float chipLeft(int g) const; float chipWidth(const BarGroup& g) const; bar::Shape shape() const;
     int heldGroup_ = 0; float inGroup_ = 0; POINT groupAt_{}; bool groupMoves_ = false; std::vector<float> rowWidths() const; std::vector<bar::Chip> chipsNow() const;

@@ -41,6 +41,7 @@ bool Window::create(const RECT* at, bool floating) {
     bar_.closeTab = [this](int i) { closeTab(upright() ? cur_ : i); };
     bar_.extensionMenu = [this](int i) { auto b = barExtensions(); if (i < (int)b.size() && b[i] >= 0) extensionMenu(b[i], bar_.below(Part::Extension, i, true)); };
     bar_.tabMenu = [this](int i, POINT at) { if (upright()) i = cur_; if (i < count()) tabActions(i, at); };
+    bar_.agentSide = [this](bool left) { s_.pilot.side(left); };
     bar_.groupMenu = [this](int id, POINT at) { groupActions(id, at); }; bar_.groupMove = [this](int id, float left) { moveGroup(id, left); };
     bar_.key = [this](UINT k) { return key(k); };
     bar_.typing = [this](const std::wstring& t) { typing(t); }; bar_.listKey = [](UINT k) { return suggestKey(k); };
@@ -525,7 +526,7 @@ void Window::wire(const TabPtr& t) {
     ComPtr<ICoreWebView2_4> v4; if (SUCCEEDED(t->view.As(&v4))) v4->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>([shared, weak](ICoreWebView2* w, ICoreWebView2DownloadStartingEventArgs* a) {
         ComPtr<ICoreWebView2DownloadOperation> op; a->get_DownloadOperation(&op); shared->downloads++; note("download", L"starts"); auto done = std::make_shared<bool>(false);
         TabPtr helper;   // a tab that is only here for this file goes when the file is done; closing it sooner would stop the download
-        auto file = std::make_shared<Saved>(); file->at = time(nullptr); if (auto k = weak.lock()) file->secret = k->secret; auto& list = shared->store.downloads; list.insert(list.begin(), file);
+        auto file = std::make_shared<Saved>(); file->at = time(nullptr); if (auto k = weak.lock()) { file->secret = k->secret; file->by = shared->pilot.userOf(k.get()); } auto& list = shared->store.downloads; list.insert(list.begin(), file);
         CoText path; a->get_ResultFilePath(&path); file->path = path.str(); auto own = std::find_if(list.begin() + 1, list.end(), [&](auto& d) { return lower(d->path) == lower(file->path) && (d->state != 1 || GetFileAttributesW(d->path.c_str()) == INVALID_FILE_ATTRIBUTES); }); if (own != list.end()) list.erase(own);
         if (!file->secret) { CoText page, uri; w->get_Source(&page); op->get_Uri(&uri); auto k = weak.lock(); if (k && k->again && !shared->againUrl.empty()) { file->from = shared->againFrom; shared->againUrl.clear(); k->again = false; helper = k; }
           file->cameFrom(L"page", startsWith(page.str(), L"http") || !k ? page.str() : k->cameFrom); if (k) file->cameFrom(L"link", k->cameFrom); file->cameFrom(L"file", uri.str()); }
