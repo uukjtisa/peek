@@ -45,6 +45,7 @@ function grind(A, C, x, y, part) { say('saw', x, .3, 1); if (C.parts) { if (part
 const near4 = (x, y, r, f) => { for (const b of B.slice()) { if (!b.bb) bound(b); if (x > b.bb[0] - r && x < b.bb[2] + r && y > b.bb[1] - r && y < b.bb[3] + r) f(b); } };
 // a thing breaks along its longer side into smaller ones of the same stuff
 function smash(b) {
+  THING[b.t]?.broke?.(b);   // what is inside gets out
   const [x, y] = mid(b), m = MAT[b.mat], a = angle(b), v = [b.pts[0].x - b.pts[0].px, b.pts[0].y - b.pts[0].py]; say(b.mat == 'glass' ? 'glass' : b.mat == 'ice' ? 'shard' : 'crack', x, 1, 1, 0); if (b.mat == 'stone') say('rubble', x, .6, 1); if (b.spill) pour(b.spill, x, y, b.amount || 30, 120); const w = b.w || b.R * 2 || 30, h = b.h || b.R * 2 || 30, long = w >= h, n = Math.max(w, h) > 34 ? 3 : 0, mass = weight(b), hot = b.temp, fire = b.fire, wet = b.wet; gone(b);
   for (let i = 0; i < n; i++) { const f = (i + .5) / n - .5, u = long ? f * w : 0, t = long ? 0 : f * h, c = Math.cos(a), s = Math.sin(a), k = block('chip', x + u * c - t * s, y + u * s + t * c, long ? w / n * .94 : w, long ? h : h / n * .94, mass / n, { a: a + rnd(-.2, .2), mat: b.mat, life: Math.max(w, h) > 70 ? 0 : 16, hp: .8, temp: hot, fire, wet }); if (m.shard) { k.edge = -1; k.life = 9; } push1(k, v[0] + rnd(-2, 2), v[1] + rnd(-3, .5)); }
   for (let i = 0; i < 14; i++) bit(x + rnd(-w, w) * .4, y + rnd(-h, h) * .4, { v: 260, r: rnd(1.5, 4.5), c: pick(m.col), k: 2 });
