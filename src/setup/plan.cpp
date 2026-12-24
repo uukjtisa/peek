@@ -4,7 +4,7 @@
 #include <algorithm>
 
 SetupWish wishFor(Preset p, const std::vector<SetupPart>& all) {
-    SetupWish w; w.preset = p; if (p == Preset::Needed) { w.desktop = w.word = w.open = false; return w; } for (auto& k : all) if (!k.game) w.parts.push_back(k.id); return w;
+    SetupWish w; w.preset = p; if (p == Preset::Needed) { w.desktop = w.word = w.open = false; return w; } for (auto& k : all) if (!k.game || k.id == L"chess_engine") w.parts.push_back(k.id); return w;   // chess against the computer was always part of the games
 }
 bool isSetup(const std::vector<std::wstring>& a) { return !a.empty() && (a[0] == L"--install" || a[0] == L"--uninstall" || a[0] == L"--repair" || a[0] == L"--setup"); }
 bool readSetup(const std::vector<std::wstring>& a, const std::vector<SetupPart>& all, SetupWish& w, std::wstring& bad) {
