@@ -19,6 +19,7 @@
 #include "app/parts.h"
 #include "app/priority.h"
 #include "app/saving.h"
+#include "browser/zoom.h"
 #include "app/tab_drag.h"
 #include "app/updater.h"
 #include <memory>
@@ -38,7 +39,7 @@ struct Shared {
     bool opensDark() const;   // a new tab begins with a scene's intro, out of black
     ULONGLONG showUntil = 0;   // an intro plays: heavy work, such as making the next tab ready, waits for its end
     int intros = 0;   // new tabs shown since the start, see Window::playIntro
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Importer importer{ *this }; Saving saving{ *this }; Extras extras{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Importer importer{ *this }; Saving saving{ *this }; Zooms zooms; Extras extras{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
     bool quiet = false;   // an agent is moving things: no window comes to the front
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
     std::vector<Closed> closed; std::vector<std::wstring> pendingExt;

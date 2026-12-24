@@ -51,7 +51,7 @@ void Shared::showLog(const std::wstring& run, const Tab* to) {
     for (auto& w : windows) w->tellPages(j + L"],\"log\":" + jsonQuote(toWide(logRead(n))) + L"}", to);
 }
 bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const std::vector<std::wstring>& urls, bool phone, const std::wstring& extension, bool under) {
-    windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
+    windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
     wchar_t env[32]; if (GetEnvironmentVariableW(L"PEEK_TEST_SLEEP_MS", env, 32)) { sleepMs = _wtoi(env); dropMs = sleepMs * 2; }
     if (GetEnvironmentVariableW(L"PEEK_TEST_DROP_MS", env, 32)) dropMs = _wtoi(env);
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);

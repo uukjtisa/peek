@@ -11,6 +11,7 @@
 #include "app/command_line.h"
 #include "profile/profiles.h"
 #include "browser/address.h"
+#include "browser/zoom.h"
 #include "browser/crx.h"
 #include "browser/site_access.h"
 #include "common/readings.h"
@@ -118,6 +119,11 @@ static void sessions() {
     auto t = readSession(s); CHECK(t.size() == 3); CHECK(t[0].url == L"https://b.com/" && t[0].title == L"B\u00e9" && t[0].pinned); CHECK(t[1].url == L"https://a.com/" && !t[1].pinned); CHECK(t[2].title == L"C"); CHECK(readSession(s + cmd(16, num(10) + std::string(12, 'x'))).size() == 2); CHECK(readSession(s + cmd(17, num(1) + std::string(12, 'x'))).size() == 1);
     CHECK(readSession("").empty() && readSession("SNSS").empty() && readSession("nonsense, not a session").empty()); for (size_t i = 0; i < s.size(); i++) readSession(s.substr(0, i)); auto bad = s; for (size_t i = 8; i < bad.size(); i++) { auto k = bad; k[i] = '\xff'; readSession(k); } CHECK(readSession(page(5, 0, "chrome://settings/", L"S")).empty());
 }
+static void zooms() {
+    CHECK(zoomKey(L"https://www.GitHub.com/a?b#c") == L"github.com"); CHECK(zoomKey(L"http://127.0.0.1:8787/x") == L"127.0.0.1:8787"); CHECK(zoomKey(L"https://me:pw@ex.com/") == L"ex.com"); CHECK(zoomKey(L"file:///D:/a/Mock.html#x") == L"file:///d:/a/mock.html"); CHECK(zoomKey(L"peek://settings/#storage") == L"peek://settings"); CHECK(zoomKey(L"peek://home/").empty() && zoomKey(L"").empty() && zoomKey(L"about:blank").empty() && zoomKey(L"data:text/html,x").empty());
+    CHECK(zoomStep(1, 1) == 1.1 && zoomStep(1, -1) == .9 && zoomStep(1.03, 1) == 1.1 && zoomStep(1.03, -1) == 1 && zoomStep(5, 1) == 5 && zoomStep(.25, -1) == .25); CHECK(zoomText(1.1) == L"110%" && zoomText(.67) == L"67%" && zoomText(1) == L"100%");
+    Zooms z; CHECK(z.of(L"https://a.com/") == 1); CHECK(z.set(L"https://a.com/x", 1.25) && !z.set(L"https://www.a.com/y", 1.25)); CHECK(z.of(L"https://a.com/other") == 1.25 && z.of(L"https://b.com/") == 1); CHECK(!z.set(L"about:blank", 2) && !z.set(L"https://a.com/", 99)); Zooms q; q.read(z.text()); CHECK(q.sites == z.sites && z.text() == L"125\ta.com\n"); CHECK(z.set(L"https://a.com/", 1) && z.sites.empty()); q.read(L"junk\n\n900\tx\n100\ty\n"); CHECK(q.sites.empty());
+}
 static void packs() {
     auto b = writePack({ { "a.html", "hello" }, { "b.gz", std::string("\n\n\0x", 4) }, { "empty", "" } }); Pack p; CHECK(p.open(b)); CHECK(p.read("a.html") == "hello" && p.read("b.gz").size() == 4 && p.has("empty") && !p.has("c") && p.names().size() == 3);
     for (size_t i = 0; i < b.size(); i++) { Pack k; CHECK(!k.open(b.substr(0, i))); } Pack k; CHECK(!k.open(b + "x")); CHECK(!k.open("PEEKPART1\na\t99999999999\n\nx")); CHECK(printOf("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -125,7 +131,7 @@ static void packs() {
     auto part = [&](const std::string& n, const std::string& u, const std::string& f) { return "{\"name\":\"" + n + "\",\"size\":4000,\"digest\":\"sha256:" + f + "\",\"url\":\"" + u + "\"}"; };
     Release r; CHECK(readRelease(news(""), r) && r.parts.empty()); CHECK(readRelease(news(",\"parts\":[" + part("games", home + "download/v9.0.0/games.pack", d) + "," + part("../x", home + "x", d) + "," + part("evil", "https://evil.example/x", d) + "," + part("short", home + "x", "aa") + "]"), r) && r.parts.size() == 1 && r.parts[0].name == L"games" && r.parts[0].size == 4000);
 }
-int main() { asks(); sessions(); packs();
+int main() { asks(); sessions(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
     // a save must land while something else keeps opening the file without sharing

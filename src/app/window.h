@@ -23,6 +23,7 @@ struct Tab {
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::weak_ptr<Tab> mate; int away = -1, awayGroup = 0; std::weak_ptr<Tab> after;   // split with a tab from the other side of the pins: the place, group and neighbour it goes back to
     bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
+    double zoom = 1; std::wstring zoomSite;   // the size it is set to; Ctrl+0 of the engine goes back to that, so Peek does that key itself
     bool returns = false, hushed = false; std::wstring hush, playPath; double playAt = 0;   // returns: Peek itself loads it again (let go, after a restart, reopened), so nothing in it may start playing by itself. playAt: where a song or video of this tab was
     int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, plays = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
     std::wstring cameFrom;                 // the page that opened it
@@ -112,7 +113,7 @@ public:
     TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
     bool holdOver(const TabPtr& t, POINT screen, bool drop); void holdEnd(); void setUpright(bool on); TabPtr addSecret(const std::wstring& url, int at = -1, bool front = true); static std::wstring logged(const Tab& t, const std::wstring& url); void secretGone(); bool upright() const;
     void focusPage(); void closeTab(int i); void marksChanged(); void reopenAt(int i); void starMenu();
-    void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal); POINT saveCorner() const; void openExtras(); void openAmbient();
+    void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal); POINT saveCorner() const; void openExtras(); void openAmbient(); void zoomed(const TabPtr& t); void zoomTo(const TabPtr& t, double z); void zoomFor(const TabPtr& t); void showZoom(const TabPtr& t, double z, bool stay);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:
     friend struct AgentJob; friend class Pilot; friend class Priority;

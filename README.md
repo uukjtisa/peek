@@ -60,6 +60,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   as you like and open, copy or delete them, by day or by site, and undo it. The bookmarks bar is off until you want it.
 - **Moving in is one page.** `peek://import` brings history, downloads, bookmarks, open tabs, extensions and passwords over from
   Chrome, Edge, Brave, Vivaldi or Opera, and can keep up while you still use both. It reads those browsers and never changes them.
+- **Zoom that you can see.** Ctrl with the wheel, + or - shows the percentage under the bar, with Reset beside it. Each site keeps its own size.
 - **Your home screen elsewhere.** `peek://extras` puts it on the new tabs of your other browsers, and on your phone over your own
   Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.

@@ -9,6 +9,7 @@
 #include "ui/group_card.h"
 #include "ui/face.h"
 #include "ui/snip.h"
+#include "ui/zoom_pill.h"
 #include "ui/tab_list.h"
 #include "ui/theme.h"
 #include <commdlg.h>
@@ -264,7 +265,7 @@ void Window::select(int i, bool focus) {
     TabPtr old = cur_ < (int)tabs_.size() ? tabs_[cur_] : nullptr; cur_ = i; auto t = tabs_[i];
     if (Group* g = store_.group(t->group); g && g->folded) g->folded = false;   // the open tab is never hidden
     if (old && old != t && mateOf(old) != t && on_.empty()) { old->seen = GetTickCount64(); showView(old, false); }
-    endSuggest(); bar_.stopEdit(); t->seen = GetTickCount64(); t->turn = ++Tab::turns;
+    endSuggest(); if (old != t) closeZoomPill(h_); bar_.stopEdit(); t->seen = GetTickCount64(); t->turn = ++Tab::turns;
     showNow();
     if (t->url.empty()) watchHome(t);
     layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); if (focus) focusPage(); later(); watchScene(); SetTimer(h_, kBadge, 400, nullptr);
@@ -460,7 +461,7 @@ void Window::wire(const TabPtr& t) {
         if (!k->secret && W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
         k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); W.closeChild(k); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logged(*k, u.str()));
         W.s_.pilot.leaving(k->id); bool was = k->url.empty(); k->loading = true; W.waits(k, u.str(), was, re); if (!re) W.unhush(k); k->url = u.str(); if (was) W.showView(k, W.shows(k)); W.refresh(); return S_OK; }).Get(), nullptr);
-    v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs* a) { if (auto k = weak.lock(); k && k->win) { BOOL bad = FALSE; a->get_IsErrorPage(&bad); k->failed = bad; if (k->cover) k->win->after(2500, [k, went = k->went] { if (k->win && k->went == went && !k->checking) k->win->uncover(k); }); } if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } if (auto k = weak.lock(); k && k->win && !k->url.empty() && k == k->win->current()) k->win->awake(); return S_OK; }).Get(), nullptr);
+    v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs* a) { if (auto k = weak.lock(); k && k->win) { BOOL bad = FALSE; a->get_IsErrorPage(&bad); k->failed = bad; k->win->zoomFor(k); if (k->cover) k->win->after(2500, [k, went = k->went] { if (k->win && k->went == went && !k->checking) k->win->uncover(k); }); } if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } if (auto k = weak.lock(); k && k->win && !k->url.empty() && k == k->win->current()) k->win->awake(); return S_OK; }).Get(), nullptr);
     v->add_FrameNavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([shared, weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) { auto& store_ = shared->store; if (auto k = weak.lock(); !k || k->secret) return S_OK; CoText u; a->get_Uri(&u); if (store_.sawOrigin(u.str())) store_.saveOrigins(); return S_OK; }).Get(), nullptr);
     // Engine bug, seen in 159.0.4402.72: a site asking to turn a password into a passkey by itself ("conditional" create)
     // stops the whole engine, right after a password. Say no the way the standard
@@ -570,6 +571,7 @@ void Window::wire(const TabPtr& t) {
             auto q = weak.lock(); if (!q || !st) return S_OK; std::vector<BYTE> b; BYTE buf[4096]; ULONG n; while (SUCCEEDED(st->Read(buf, sizeof buf, &n)) && n && b.size() < 4u << 20) b.insert(b.end(), buf, buf + n);
             if (!q->secret) all->icons.keep(page, b); q->icon = loadPicture(b); if (q->win) q->win->refresh(); return S_OK; }).Get());
         return S_OK; }).Get(), nullptr);
+    t->ctl->add_ZoomFactorChanged(Callback<ICoreWebView2ZoomFactorChangedEventHandler>([weak](ICoreWebView2Controller*, IUnknown*) { if (auto k = weak.lock(); k && k->win) k->win->zoomed(k); return S_OK; }).Get(), nullptr);
     t->ctl->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>([weak](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* a) {
         COREWEBVIEW2_KEY_EVENT_KIND kind; a->get_KeyEventKind(&kind); if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) return S_OK;
         COREWEBVIEW2_PHYSICAL_KEY_STATUS st; a->get_PhysicalKeyStatus(&st); UINT k; a->get_VirtualKey(&k); if (k != VK_TAB && st.WasKeyDown) return S_OK;
@@ -790,6 +792,7 @@ bool Window::key(UINT k) {
     if (k == VK_TAB) { moveOn(s ? -1 : 1); return true; } if (k == VK_NEXT) { moveOn(1); return true; } if (k == VK_PRIOR) { moveOn(-1); return true; }
     if (s && k == 'T') { reopen(); return true; } if (s && k == 'L' && s_.google.on()) { searchPart(); return true; }
     if (s) return false;
+    if ((k == '0' || k == VK_NUMPAD0) && !current()->doc && current()->zoom != 1) { zoomTo(current(), 1); return true; }
     if (k == 'E' && (current()->doc || Viewer::editable(current()->url))) { s_.viewer.edit(current()); return true; }
     if (s && k == 'N') { addSecret(L""); return true; }
     if (s && k == 'S') { splitPick(); return true; }
@@ -830,15 +833,16 @@ void Window::press(Part p, int i) {
 // ---- menus ----
 void Window::moreMenu() {
     if (menuJustClosed(kMoreMenu)) return;
-    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 24, 0xE727, L"New private tab", L"Ctrl+Shift+N" }, { 25, 0xE81C, L"History", L"Ctrl+H" }, { 26, 0xE728, L"Bookmarks", L"Ctrl+Shift+B" }, { 20, 0xE77B, L"Profiles", s_.guest() ? L"Guest" : s_.mine()->name }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 21, 0xE7F4, L"Add this page to the desktop", L"" }, { 12, 0xE894, L"Close all tabs", L"" }, { 15, 0xF168, L"Tab groups", store_.groups.empty() ? L"" : std::to_wstring(store_.groups.size()) }, {}, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 22, 0xE721, L"Search part of the page", L"Ctrl+Shift+L" }, { 23, 0xE8C1, L"Translate this page", L"" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 16, 0xE9D9, L"Monitoring", L"" }, { 14, 0xE9F9, L"Log", L"" }, { 6, 0xE77B, L"Accounts", L"Ctrl+Shift+Del" }, { 18, 0xE713, L"Settings", L"Ctrl+," }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" }, { 17, 0xE946, L"About Peek", s_.updater.ready() ? L"Update ready" : L"" } };
+    std::vector<Row> r = { { 8, 0xE78B, L"New window", L"Ctrl+N" }, { 24, 0xE727, L"New private tab", L"Ctrl+Shift+N" }, { 25, 0xE81C, L"History", L"Ctrl+H" }, { 26, 0xE728, L"Bookmarks", L"Ctrl+Shift+B" }, { 20, 0xE77B, L"Profiles", s_.guest() ? L"Guest" : s_.mine()->name }, { 9, 0xE8E5, L"Open a file\u2026", L"Ctrl+O" }, { 10, 0xE896, L"Downloads", L"Ctrl+J" }, { 21, 0xE7F4, L"Add this page to the desktop", L"" }, { 12, 0xE894, L"Close all tabs", L"" }, { 15, 0xF168, L"Tab groups", store_.groups.empty() ? L"" : std::to_wstring(store_.groups.size()) }, {}, { 27, 0xE71E, L"Zoom", L"" }, { 1, 0xE8EA, L"Phone size", L"F8", phone_ }, { 2, 0xE718, L"Stay on top", L"F7", pinned_ }, { 3, 0xE740, L"Hide the bar", L"F9", hidden_ }, { 13, 0xEC4A, L"Save memory", store_.number[L"saver"] == 1 ? L"On" : L"Off", store_.number[L"saver"] == 1 }, { 4, 0xEC7A, L"Developer tools", L"F12" }, {}, { 22, 0xE721, L"Search part of the page", L"Ctrl+Shift+L" }, { 23, 0xE8C1, L"Translate this page", L"" }, {}, { 5, 0xEA86, L"Extensions", L"" }, { 16, 0xE9D9, L"Monitoring", L"" }, { 14, 0xE9F9, L"Log", L"" }, { 6, 0xE77B, L"Accounts", L"Ctrl+Shift+Del" }, { 18, 0xE713, L"Settings", L"Ctrl+," }, { 7, 0xE7C3, L"Open files with Peek\u2026", L"" }, { 17, 0xE946, L"About Peek", s_.updater.ready() ? L"Update ready" : L"" } };
     if (!s_.google.on()) { size_t i = 0; while (r[i].id != 22) i++; r.erase(r.begin() + i, r.begin() + i + 3); }
-    for (auto& k : r) { if (k.id == 21) k.off = current()->url.empty(); if (k.id == 22) k.off = !current()->view; if (k.id == 23) { k.off = !s_.google.canTranslate(current()->url); k.right = s_.google.language(); } }
+    double zoom = 1; if (current()->ctl) current()->ctl->get_ZoomFactor(&zoom);
+    for (auto& k : r) { if (k.id == 27) { k.right = zoomText(zoom); k.off = !current()->ctl || current()->doc; } if (k.id == 21) k.off = current()->url.empty(); if (k.id == 22) k.off = !current()->view; if (k.id == 23) { k.off = !s_.google.canTranslate(current()->url); k.right = s_.google.language(); } }
     if (bar_.tight() && bar_.model().canForward) r.insert(r.begin(), { { 19, 0xE72A, L"Forward", L"Alt+Right" }, {} });   // a narrow window has no room for its button
     if (!storeId(current()->url).empty()) r.insert(r.begin(), { { 11, 0xE896, L"Add this extension to Peek", L"" }, {} });
     showMenu(h_, kMoreMenu, bar_.below(Part::More, 0, true), true, 290, r, [this](int id) {
         switch (id) { case 1: setPhone(!phone_); moreMenu(); break; case 2: setPin(!pinned_); moreMenu(); break;   // switches leave the menu open
             case 13: { auto& on = store_.number[L"saver"]; on = on != 1; store_.saveNumbers(); moreMenu(); break; }
-            case 24: addSecret(L""); break; case 25: s_.openUrl(L"peek://history/", false); break; case 26: s_.openUrl(L"peek://bookmarks/", false); break;
+            case 27: { double z = 1; if (current()->ctl) current()->ctl->get_ZoomFactor(&z); showZoom(current(), z, true); break; } case 24: addSecret(L""); break; case 25: s_.openUrl(L"peek://history/", false); break; case 26: s_.openUrl(L"peek://bookmarks/", false); break;
             case 3: setHidden(!hidden_); break; case 4: if (current()->view) current()->view->OpenDevToolsWindow(); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: s_.openUrl(L"peek://accounts/", false); break; case 18: s_.openUrl(L"peek://settings/", false); break; case 19: press(Part::Forward, 0); break; case 20: profileMenu(); break; case 22: after(150, [this] { searchPart(); }); break; case 23: navigate(current(), s_.google.translatePage(current()->url)); break; case 21: say(s_.pageShortcut(current()->title, current()->url) ? L"Added to the desktop." : L"The shortcut couldn't be made."); break; case 7: setDefault(); break; case 14: s_.openUrl(L"peek://log/", false); break; case 15: groupsMenu(); break; case 17: s_.openUrl(L"peek://about/", false); break; case 16: s_.openUrl(L"peek://monitoring/", false); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
 }
 // ---- tab groups ----
