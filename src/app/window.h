@@ -1,5 +1,6 @@
 // One Peek window: its bar, its tabs and the page area. What windows share is in shared.h.
 #pragma once
+#include "ui/wait_pane.h"
 #include "app/shield.h"
 #include "app/shared.h"
 #include "ui/bar.h"
@@ -22,6 +23,8 @@ struct Tab {
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
     std::weak_ptr<Tab> mate; int away = -1, awayGroup = 0; std::weak_ptr<Tab> after;   // split with a tab from the other side of the pins: the place, group and neighbour it goes back to
     bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
+    bool returns = false, hushed = false; std::wstring hush, playPath; double playAt = 0;   // returns: Peek itself loads it again (let go, after a restart, reopened), so nothing in it may start playing by itself. playAt: where a song or video of this tab was
+    int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, plays = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
@@ -55,6 +58,8 @@ public:
     int indexOf(const Tab* t) const;
     bool phone() const { return phone_; }
     bool fullScreen() const { return full_; }
+    static const wchar_t* hushScript(); static void unhush(const TabPtr& t); static const wchar_t* drawnScript(); void waits(const TabPtr& t, const std::wstring& url, bool fresh, bool sentOn); void coverUp(const TabPtr& t); void uncover(const TabPtr& t); void drawn(const TabPtr& t, bool check); void placeWaits(); bool behind(const TabPtr& t) const;
+    void oops(const TabPtr& t, int why, int code); void oopsSaid(const TabPtr& t, const std::wstring& what, const std::wstring& id); WaitPane wait_[2];
     static bool outOfSight(HWND h, RECT area);           // minimised, on another desktop, or `area` (on the screen) is all behind other windows
     bool unseen() const { return covered(); }             // nothing of its page can be seen now
     bool floating() const { return float_; }               // a page's small player: on top, no bar, never saved
@@ -94,7 +99,7 @@ public:
     void countTabs(int& all, int& awake, int& frozen, int& ghosts) const { for (auto& t : tabs_) { all++; if (t->suspended) frozen++; else if (t->ctl) awake++; else if (!t->ghost.empty()) ghosts++; } }
     void editAddress();
     void engineReady();
-    void dropViews() { dropSpare(); for (auto& t : tabs_) dropView(t); }
+    void dropViews() { dropSpare(); for (auto& t : tabs_) { dropView(t); t->returns = true; } }
     ICoreWebView2* anyView() const { for (auto& t : tabs_) if (t->view && !t->secret) return t->view.Get(); return nullptr; }
     void eachUrl(const std::function<void(const std::wstring&)>& f) const { for (auto& t : tabs_) f(t->url); }
     SavedWindow saved() const;
@@ -110,7 +115,7 @@ public:
     void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:
-    friend struct AgentJob; friend class Pilot;
+    friend struct AgentJob; friend class Pilot; friend class Priority;
     Shared& s_; Engine& engine_; Extensions& ext_; Store& store_;
     std::vector<std::weak_ptr<Tab>> on_; HWND hands_[2]{}; ULONGLONG handsUntil_ = 0, splitAt_ = 0; bool splitHeld_ = false; int splitFrom_ = 0, heldSide_ = 0; std::weak_ptr<Tab> heldWith_; std::vector<BarGroup> groupsNow_; SideTabs side_;
     void showNow(); void splitPick(); void splitMenu(POINT screen); void pairUp(const TabPtr& t); friend class TabDrag; void carry(const TabPtr& t, int to);   // carry: like reorder, but the other half of its split comes too

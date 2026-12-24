@@ -54,6 +54,10 @@ borders: Natural Earth, public domain.
 Source: https://github.com/uBlockOrigin/uBOL-home. On your PC, Peek gives it the name Peek Shield and adds a counter
 (`js/peek-shield.js`); the rest is unchanged. Its author doesn't make or endorse Peek.
 
+**Stockfish 19** and Stockfish.js, GPL-3.0, by the Stockfish developers, Nathan Rugg and Chess.com, with a net by Chris Bao. The chess
+engine in the games part, unchanged (`stockfish-19-lite-single`). Source: https://github.com/nmrugg/stockfish.js and
+https://github.com/official-stockfish/Stockfish
+
 **Tracker Radar** by DuckDuckGo, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Peek downloads it
 for the shield's Aggressive level. Source: https://github.com/duckduckgo/tracker-blocklists
 

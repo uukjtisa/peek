@@ -72,20 +72,21 @@ Picture loadPicture(const std::wstring& file, UINT size) {
     return decode(d.Get(), size);
 }
 
-Canvas::Canvas(HWND h) : hwnd_(h) {
+Canvas::Canvas(HWND h, bool part) : hwnd_(h) {
     BeginPaint(h, &ps_);
     RECT r; GetClientRect(h, &r); pw_ = r.right; ph_ = r.bottom;
     float s = scaleOf(h); w_ = pw_ / s; h_ = ph_ / s;
-    if (!pw_ || !ph_ || !rt()) return;
+    if (part) { auto& p = ps_.rcPaint; ox_ = p.left; oy_ = p.top; pw_ = p.right - p.left; ph_ = p.bottom - p.top; r = { 0, 0, pw_, ph_ }; }
+    if (pw_ <= 0 || ph_ <= 0 || !rt()) return;
     mem_ = CreateCompatibleDC(ps_.hdc); bmp_ = CreateCompatibleBitmap(ps_.hdc, pw_, ph_); old_ = SelectObject(mem_, bmp_);
     if (FAILED(rt()->BindDC(mem_, &r))) return;
-    rt()->SetDpi(96 * s, 96 * s); rt()->BeginDraw(); rt()->SetTransform(D2D1::Matrix3x2F::Identity());
+    rt()->SetDpi(96 * s, 96 * s); rt()->BeginDraw(); rt()->SetTransform(D2D1::Matrix3x2F::Translation(-ox_ / s, -oy_ / s));
     rt()->CreateSolidColorBrush(theme().text, &brush_); on_ = brush_ != nullptr;
 }
 Canvas::~Canvas() {
     brush_.Reset();
     if (on_ && rt()->EndDraw() == D2DERR_RECREATE_TARGET) target.Reset();
-    if (mem_) { BitBlt(ps_.hdc, 0, 0, pw_, ph_, mem_, 0, 0, SRCCOPY); SelectObject(mem_, old_); DeleteObject(bmp_); DeleteDC(mem_); }
+    if (mem_) { BitBlt(ps_.hdc, ox_, oy_, pw_, ph_, mem_, 0, 0, SRCCOPY); SelectObject(mem_, old_); DeleteObject(bmp_); DeleteDC(mem_); }
     EndPaint(hwnd_, &ps_);
 }
 ID2D1SolidColorBrush* Canvas::ink(const D2D1_COLOR_F& c, float o) { brush_->SetColor(c); brush_->SetOpacity(o); return brush_.Get(); }
@@ -113,6 +114,16 @@ void Canvas::picture(const Picture& p, float x, float y, float size, float o) {
 void Canvas::image(const Picture& p, float x, float y) {
     ComPtr<ID2D1Bitmap> b; UINT w = 0, h = 0; if (!on_ || !p || FAILED(p->GetSize(&w, &h)) || FAILED(rt()->CreateBitmapFromWicBitmap(p.Get(), nullptr, &b))) return;
     float s = scaleOf(hwnd_); rt()->DrawBitmap(b.Get(), D2D1::RectF(x, y, x + w / s, y + h / s));
+}
+void Canvas::arc(float cx, float cy, float r, float from, float share, const D2D1_COLOR_F& c, float thick) {
+    if (!on_) return; if (share >= 1) { rt()->DrawEllipse(D2D1::Ellipse({ cx, cy }, r, r), ink(c), thick); return; }
+    ComPtr<ID2D1PathGeometry> g; ComPtr<ID2D1GeometrySink> s; if (FAILED(d2d()->CreatePathGeometry(&g)) || FAILED(g->Open(&s))) return; float a = from * 6.2832f, b = (from + share) * 6.2832f;
+    s->BeginFigure({ cx + r * cosf(a), cy + r * sinf(a) }, D2D1_FIGURE_BEGIN_HOLLOW); s->AddArc(D2D1::ArcSegment({ cx + r * cosf(b), cy + r * sinf(b) }, { r, r }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, share > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
+    s->EndFigure(D2D1_FIGURE_END_OPEN); s->Close(); static ComPtr<ID2D1StrokeStyle> round = [] { ComPtr<ID2D1StrokeStyle> k; d2d()->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, &k); return k; }(); rt()->DrawGeometry(g.Get(), ink(c), thick, round.Get());
+}
+void Canvas::glow(float cx, float cy, float r, const D2D1_COLOR_F& c, float o) {
+    if (!on_) return; D2D1_GRADIENT_STOP k[] = { { 0, { c.r, c.g, c.b, o } }, { .5f, { c.r, c.g, c.b, o * .36f } }, { 1, { c.r, c.g, c.b, 0 } } }; ComPtr<ID2D1GradientStopCollection> all; ComPtr<ID2D1RadialGradientBrush> b;
+    if (SUCCEEDED(rt()->CreateGradientStopCollection(k, 3, &all)) && SUCCEEDED(rt()->CreateRadialGradientBrush(D2D1::RadialGradientBrushProperties({ cx, cy }, {}, r, r), all.Get(), &b))) rt()->FillEllipse(D2D1::Ellipse({ cx, cy }, r, r), b.Get());
 }
 void Canvas::spinner(float x, float y, float size, float turn) {
     if (!on_) return;

@@ -1,5 +1,6 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
+#include <set>
 #include "app/google.h"
 #include "app/icons.h"
 #include "app/launch.h"
@@ -13,6 +14,8 @@
 #include "app/pilot.h"
 #include "app/shield.h"
 #include "app/monitor.h"
+#include "app/parts.h"
+#include "app/priority.h"
 #include "app/tab_drag.h"
 #include "app/updater.h"
 #include <memory>
@@ -32,7 +35,7 @@ struct Shared {
     bool opensDark() const;   // a new tab begins with a scene's intro, out of black
     ULONGLONG showUntil = 0;   // an intro plays: heavy work, such as making the next tab ready, waits for its end
     int intros = 0;   // new tabs shown since the start, see Window::playIntro
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
     bool quiet = false;   // an agent is moving things: no window comes to the front
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
     std::vector<Closed> closed; std::vector<std::wstring> pendingExt;
@@ -63,6 +66,8 @@ struct Shared {
     std::wstring homeState(bool first) const; void tellHome();       // what the home screen shows
     std::wstring ownFolder() const; void ownOpen(ICoreWebView2* v) const; void ownPick(); void ownTake(const std::vector<std::wstring>& paths); void ownTakeBytes(const std::string& b); void ownAdded(const std::vector<OwnFile>& got, const std::wstring& why); void ownDrop(const std::wstring& file);   // see backgrounds.cpp
     void updateAsked(const std::wstring& what); void homeAsked(Tab* from, const std::wstring& what, const std::wstring& id); void addToHome(const std::wstring& title, const std::wstring& url);
+    std::set<std::wstring> trusted; void tellGames(const std::shared_ptr<Tab>& t);   // trusted: sites let through despite their certificate, until Peek closes. tellGames: the page a game was opened from is there now
+    void tellParts(); void redDot();   // redDot: puts it in, or its new version, once its part is here
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring
     std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from

@@ -17,7 +17,6 @@
 13 RCDATA "pages/log.html"
 14 RCDATA "pages/monitoring.html"
 15 RCDATA "pages/home.html"
-16 RCDATA "builtin/reddot.zip"
 17 RCDATA "pages/about.html"
 18 RCDATA "fonts/Fraunces.ttf"
 19 RCDATA "pages/accounts.html"
@@ -62,10 +61,6 @@
 47 RCDATA "view/book.js"
 48 RCDATA "view/deck.js"
 49 RCDATA "view/style.js"
-50 RCDATA "view/lib/code.js.gz"
-51 RCDATA "view/lib/md.js.gz"
-52 RCDATA "view/lib/math.js.gz"
-53 RCDATA "view/lib/mermaid.js.gz"
 80 RCDATA "fonts/Anton.woff2"
 81 RCDATA "fonts/Instrument.woff2"
 82 RCDATA "fonts/Syne.woff2"
@@ -73,6 +68,10 @@
 84 RCDATA "fonts/Archivo.woff2"
 85 RCDATA "marks/history.png"
 86 RCDATA "marks/bookmarks.png"
+87 RCDATA "pages/oops.html"
+88 RCDATA "pages/games.html"
+89 RCDATA "marks/games.png"
+90 RCDATA "view/words.js"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

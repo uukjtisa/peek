@@ -131,6 +131,7 @@ void Monitor::network(const std::wstring& what, const std::wstring& id) {
 
 void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
     if (what == L"stats") return measure(); if (what == L"beat") { s_.tellMonitor(beats()); return; }
+    if (startsWith(what, L"prio-")) { s_.priority.asked(page, what.substr(5), id); return; }
     if (what == L"disk") return disk();
     if (startsWith(what, L"net-")) return network(what.substr(4), id);
     if (what == L"cache") return clearCache();
@@ -138,7 +139,7 @@ void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id)
     if (what == L"graphs") { auto& slide = s_.store.number[L"graphslide"]; slide = slide != 1; s_.store.saveNumbers(); return; }
     if (what == L"saver") { auto& on = s_.store.number[L"saver"]; on = on != 1; s_.store.saveNumbers(); return measure(); }
     if (what == L"folder") { ShellExecuteW(nullptr, L"explore", s_.data.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
-    if (what == L"page") { if (id == L"extensions" || id == L"downloads" || id == L"log" || id == L"monitoring" || id == L"accounts" || id == L"about" || id == L"shield" || id == L"settings" || id == L"agents" || id == L"history" || id == L"bookmarks") s_.openUrl(L"peek://" + id + L"/", false); return; }
+    if (what == L"page") { if (id == L"extensions" || id == L"downloads" || id == L"log" || id == L"monitoring" || id == L"accounts" || id == L"about" || id == L"shield" || id == L"settings" || id == L"agents" || id == L"games" || id == L"extras" || id == L"history" || id == L"bookmarks") s_.openUrl(L"peek://" + id + L"/", false); return; }
     std::vector<int> ids; for (auto& f : split(id, L',')) if (int n = _wtoi(f.c_str())) ids.push_back(n);
     if (what == L"close") return close(ids);
     if (what != L"free" && what != L"freeze") return;   // both for the tabs listed; what must stay awake is checked again here

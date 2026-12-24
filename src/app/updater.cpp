@@ -1,4 +1,5 @@
 #include "app/updater.h"
+#include <functional>
 #include <algorithm>
 #include <vector>
 #include "app/shared.h"
@@ -18,16 +19,16 @@
 namespace {
 struct Handle { HINTERNET h; ~Handle() { if (h) WinHttpCloseHandle(h); } operator HINTERNET() const { return h; } };
 // One GET over https. `to` empty: the answer is returned. Otherwise it goes to that file, and its fingerprint is returned.
-bool get(const std::wstring& url, const std::wstring& to, long long most, std::string& out, int* status = nullptr) {
+bool get(const std::wstring& url, const std::wstring& to, long long most, std::string& out, int* status = nullptr, const std::function<void(long long)>& came = {}) {
     URL_COMPONENTSW u{ sizeof u }; wchar_t host[256], path[4096]; u.lpszHostName = host; u.dwHostNameLength = 256; u.lpszUrlPath = path; u.dwUrlPathLength = 4096; if (!WinHttpCrackUrl(url.c_str(), 0, 0, &u)) return false;
-    wchar_t test[8]; bool tls = u.nScheme == INTERNET_SCHEME_HTTPS; if (!tls && !GetEnvironmentVariableW(L"PEEK_TEST_UPDATE_URL", test, 8) && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return false;
+    wchar_t test[8]; bool tls = u.nScheme == INTERNET_SCHEME_HTTPS; if (!tls && !GetEnvironmentVariableW(L"PEEK_TEST_UPDATE_URL", test, 8) && !GetEnvironmentVariableW(L"PEEK_TEST_PARTS_URL", test, 8) && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return false;
     Handle s{ WinHttpOpen(L"Peek/" PEEK_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0) }; if (!s) return false; WinHttpSetTimeouts(s, 8000, 8000, 15000, 30000);
     Handle c{ WinHttpConnect(s, host, u.nPort, 0) }; Handle r{ c ? WinHttpOpenRequest(c, L"GET", path, nullptr, nullptr, nullptr, tls ? WINHTTP_FLAG_SECURE : 0) : nullptr }; if (!r) return false;
     if (!WinHttpSendRequest(r, L"Accept: application/vnd.github+json, application/octet-stream", (DWORD)-1, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(r, nullptr)) return false;
     DWORD code = 0, n = sizeof code; WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &code, &n, nullptr); if (status) *status = (int)code; if (code != 200) return false;
     HANDLE f = INVALID_HANDLE_VALUE; if (!to.empty() && (f = CreateFileW(to.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr)) == INVALID_HANDLE_VALUE) return false;
     BCRYPT_HASH_HANDLE h = nullptr; BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &h, nullptr, 0, nullptr, 0, 0); std::string b(65536, 0); long long total = 0; bool ok = h != nullptr;
-    while (ok) { if (!WinHttpReadData(r, b.data(), (DWORD)b.size(), &n)) { ok = false; break; } if (!n) break; total += n; if (total > most) { ok = false; break; } if (f == INVALID_HANDLE_VALUE) out.append(b, 0, n); else { DWORD w = 0; BCryptHashData(h, (PUCHAR)b.data(), n, 0); ok = WriteFile(f, b.data(), n, &w, nullptr) && w == n; } }
+    while (ok) { if (!WinHttpReadData(r, b.data(), (DWORD)b.size(), &n)) { ok = false; break; } if (!n) break; total += n; if (total > most) { ok = false; break; } if (came) came(total); if (f == INVALID_HANDLE_VALUE) out.append(b, 0, n); else { DWORD w = 0; BCryptHashData(h, (PUCHAR)b.data(), n, 0); ok = WriteFile(f, b.data(), n, &w, nullptr) && w == n; } }
     if (f != INVALID_HANDLE_VALUE) { FlushFileBuffers(f); CloseHandle(f); UCHAR d[32]; if (h) BCryptFinishHash(h, d, 32, 0); static const char x[] = "0123456789abcdef"; out.clear(); for (UCHAR k : d) { out += x[k >> 4]; out += x[k & 15]; } if (!ok) DeleteFileW(to.c_str()); }
     if (h) BCryptDestroyHash(h); return ok;
 }
@@ -45,6 +46,7 @@ constexpr const wchar_t* kNews = L"https://github.com/uukjtisa/peek/releases/lat
 constexpr const wchar_t* kNewsApi = L"https://api.github.com/repos/uukjtisa/peek/releases/latest";
 }
 
+bool downloadTo(const std::wstring& url, const std::wstring& to, long long most, std::string& print, const std::function<void(long long)>& came) { return get(url, to, most, print, nullptr, came); }
 std::wstring Updater::folder() const { return s_.data + L"\\Update"; }
 bool Updater::automatic() const { return s_.store.number[L"noupdate"] != 1; }
 void Updater::save() const { writeFile(s_.data + L"\\update.txt", toUtf8(L"skip\t" + skipped_ + L"\nrest\t" + std::to_wstring(restUntil_) + L"\nasked\t" + std::to_wstring(asked_) + L"\napi\t" + std::to_wstring(apiAfter_) + L"\nready\t" + (file_.empty() ? L"" : next_.version + L"\t" + next_.page + L"\t" + next_.sha256) + L"\n")); }
@@ -65,7 +67,7 @@ void Updater::begin() {
 void Updater::look(bool manual) {
     if (busy_) return; if (!manual && !automatic()) return; busy_ = true; looked_ = GetTickCount64(); why_.clear(); state_ = L"looking"; s_.tellUpdate();
     wchar_t at[512]; std::wstring url = kNews, api = kNewsApi; if (GetEnvironmentVariableW(L"PEEK_TEST_UPDATE_URL", at, 512)) { url = at; api = url + L"-api"; }
-    std::thread([hub = s_.hub, url, api, apiFree = time(nullptr) >= apiAfter_ || apiAfter_ - time(nullptr) > kOnceAn, manual, dir = folder(), skipped = skipped_, have = file_.empty() ? std::wstring(PEEK_VERSION) : next_.version] {
+    std::thread([hub = s_.hub, url, api, apiFree = time(nullptr) >= apiAfter_ || apiAfter_ - time(nullptr) > kOnceAn, manual, dir = folder(), skipped = skipped_, have = file_.empty() ? std::wstring(PEEK_VERSION) : next_.version, packs = s_.parts.folder(), wanted = s_.parts.wantedNow()] {
         auto* n = new UpdateNews; n->manual = manual; std::string answer;
         int code = 0; bool got = get(url, L"", 4 << 20, answer, &code); if (!got && code == 404) { answer.clear(); code = 429; got = apiFree && get(api, L"", 4 << 20, answer, &(code = 0)); if (apiFree && (code == 403 || code == 429)) n->limited = true; }
         if (!got) { n->failed = true; n->why = code == 403 || code == 429 ? L"GitHub is busy right now. Peek will look again within an hour." : code ? L"GitHub answered with error " + std::to_wstring(code) + L"." : L"GitHub didn't answer. Check your connection."; }
@@ -76,7 +78,7 @@ void Updater::look(bool manual) {
                 if (wchar_t t[512]; GetEnvironmentVariableW(L"PEEK_TEST_UPDATE_FILE", t, 512)) from = t;
                 if (!get(from, part, n->found.size, print)) { n->failed = true; n->why = L"The download didn't finish."; }
                 else if (toWide(print) != n->found.sha256 || versionOf(part) != n->found.version) { DeleteFileW(part.c_str()); n->failed = true; n->why = L"The download doesn't match what was published, so it was thrown away."; }
-                else if (MoveFileExW(part.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING)) n->file = exe; else { n->failed = true; n->why = L"The download couldn't be saved."; }
+                else if (MoveFileExW(part.c_str(), exe.c_str(), MOVEFILE_REPLACE_EXISTING)) { n->file = exe; if (!Parts::fetchFor(n->found, packs, wanted)) note("update", L"a part didn't come yet; the new version gets it itself"); } else { n->failed = true; n->why = L"The download couldn't be saved."; }
             } }
         if (!PostMessageW(hub, kUpdateNews, 0, (LPARAM)n)) delete n; }).detach();
 }

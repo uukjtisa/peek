@@ -14,7 +14,7 @@ void Icons::open(const std::wstring& folder) {
 }
 // Peek's own pages, and files on this PC, have theirs inside the program: the number of a resource, or 0.
 static int built(const std::wstring& url) {
-    if (startsWith(url, L"peek://")) { auto n = url.substr(7); n = n.substr(0, n.find_first_of(L"/?#")); int i = 60; for (auto p : { L"home", L"shield", L"settings", L"accounts", L"monitoring", L"extensions", L"downloads", L"log", L"about", L"agents" }) { if (n == p) return i; i++; } return n == L"history" ? 85 : n == L"bookmarks" ? 86 : n == L"split" ? 60 : 0; }
+    if (startsWith(url, L"peek://")) { auto n = url.substr(7); n = n.substr(0, n.find_first_of(L"/?#")); int i = 60; for (auto p : { L"home", L"shield", L"settings", L"accounts", L"monitoring", L"extensions", L"downloads", L"log", L"about", L"agents" }) { if (n == p) return i; i++; } return n == L"history" ? 85 : n == L"bookmarks" ? 86 : n == L"split" ? 60 : n == L"games" ? 89 : 0; }
     if (!startsWith(lower(url), L"file:")) return 0; auto k = viewKind(url), p = lower(url.substr(0, url.find_first_of(L"?#"))); auto ends = [&](const std::wstring& e) { return p.size() > e.size() && p.compare(p.size() - e.size(), e.size(), e) == 0; };
     if (k == L"comic") k = L"book"; if (ends(L".pdf")) k = L"pdf"; if (k == L"text") for (auto e : { L".json", L".xml", L".yaml", L".yml", L".toml", L".csv" }) if (ends(e)) k = L"data";
     int i = 70; for (auto n : { L"web", L"pdf", L"picture", L"video", L"sound", L"text", L"data", L"markdown", L"book" }) { if (k == n) return i; i++; } return 0;
@@ -23,7 +23,8 @@ static std::string inside(int id) { HRSRC f = id ? FindResourceW(nullptr, MAKEIN
 Picture Icons::of(const std::wstring& url) {
     if (int id = built(url)) { auto key = L"#" + std::to_wstring(id); if (auto k = known_.find(key); k != known_.end()) return k->second; auto s = inside(id); return known_[key] = loadPicture(std::vector<BYTE>(s.begin(), s.end())); }
     auto f = file(url); if (f.empty()) return nullptr; if (auto k = known_.find(f); k != known_.end()) return k->second;
-    std::string s; Picture p; if (readFile(f, s) && s.size() < 1 << 20) p = loadPicture(std::vector<BYTE>(s.begin(), s.end())); size_[f] = s.size(); return known_[f] = p;
+    std::string s; Picture p; if (!readFile(f, s)) for (auto w : { L"www.", L"m." }) { auto at = url.find(L"://"); if (at == std::wstring::npos) break; auto n = std::wstring(w); auto other = url.compare(at + 3, n.size(), n) == 0 ? url.substr(0, at + 3) + url.substr(at + 3 + n.size()) : url.substr(0, at + 3) + n + url.substr(at + 3); if (readFile(file(other), s)) break; }   // the same site, seen under its other name
+    if (!s.empty() && s.size() < 1 << 20) p = loadPicture(std::vector<BYTE>(s.begin(), s.end())); size_[f] = s.size(); return known_[f] = p;
 }
 void Icons::keep(const std::wstring& url, const std::vector<BYTE>& png) {
     auto f = file(url); if (f.empty() || png.empty() || png.size() > 256 * 1024) return; Picture p = loadPicture(png); if (!p) return;

@@ -1,5 +1,6 @@
 #include "app/viewer.h"
 #include "app/shared.h"
+#include <filesystem>
 #include "app/thumbs.h"
 #include "app/version.h"
 #include "app/window.h"
@@ -42,6 +43,9 @@ bool encode(const std::wstring& t, const std::wstring& how, std::string& o) {
 }
 }
 
+// Lyrics and subtitles he brought in, and which ones he picked: kept by the name and size of the song or video, so they stay when it moves to another folder.
+std::wstring Viewer::wordsFile(const std::wstring& path, unsigned long long size) const { return s_.data + L"\\Words\\" + toWide(hex(sha256(toUtf8(lower(nameOf(path)) + L"|" + std::to_wstring(size)))).substr(0, 24)) + L".json"; }
+std::wstring Viewer::words(const std::wstring& path, unsigned long long size) const { std::string s; Json j; return readFile(wordsFile(path, size), s) && Json::parse(s, j) && j.kind == Json::Object ? toWide(s) : L"null"; }
 std::wstring Viewer::draftFile(const std::wstring& path) const { return s_.data + L"\\Drafts\\" + toWide(hex(sha256(toUtf8(lower(path)))).substr(0, 24)) + L".json"; }
 std::wstring Viewer::prefs() const { std::string t; Json j; return readFile(s_.data + L"\\viewers.json", t) && Json::parse(t, j) && j.kind == Json::Object ? toWide(t) : L"{}"; }
 void Viewer::pref(const std::wstring& k, const std::wstring& v) {   // small things only: a look, a speed, where a book was left
@@ -53,10 +57,10 @@ bool Viewer::editable(const std::wstring& url) { return startsWith(lower(url), L
 void Viewer::edit(const TabRef& t) { if (t->doc) { tell(t, L"edit"); return; } if (!editable(t->url) || !t->win) return; auto u = t->url.substr(0, t->url.find_first_of(L"?#")); from_.clear(); t->win->navigate(t, u + L"?peek-edit"); }
 
 void Viewer::starts(const TabRef& t, const std::wstring& url) {
-    t->next.reset(); auto from = std::move(from_); from_.clear(); if (!startsWith(lower(url), L"file:")) return; auto kind = viewKind(url); auto q = url.find(L'?'); bool code = q != std::wstring::npos && startsWith(url.substr(q), L"?peek-edit"); if (kind.empty() || (kind == L"web" && !code)) return;
+    t->next.reset(); auto from = std::move(from_); from_.clear(); bool plays = plays_; plays_ = false; if (!startsWith(lower(url), L"file:")) return; auto kind = viewKind(url); auto q = url.find(L'?'); bool code = q != std::wstring::npos && startsWith(url.substr(q), L"?peek-edit"); if (kind.empty() || (kind == L"web" && !code)) return;
     auto p = pathOf(url); if (p.empty()) return; if (code && kind != L"markdown" && kind != L"web") kind = L"text";   // the drive isn't asked here: a phone or a server that sleeps would hold the whole window
       // bigger: the engine shows it plain
-    auto d = std::make_shared<ViewDoc>(); d->url = url; d->path = p; d->kind = kind; d->key = toWide(hex(randomBytes(16))); d->from = from; t->next = d;
+    auto d = std::make_shared<ViewDoc>(); d->url = url; d->path = p; d->kind = kind; d->key = toWide(hex(randomBytes(16))); d->from = from; d->plays = plays; if (t->playPath == p) d->at = t->playAt; else t->playPath.clear(); t->next = d;
 }
 void Viewer::arrived(const TabRef& t) {
     if (t->doc && t->view) { ComPtr<ICoreWebView2_3> v; if (SUCCEEDED(t->view.As(&v))) for (auto k : { L"v", L"p" }) v->ClearVirtualHostNameToFolderMapping((k + t->doc->key + kEnd).c_str()); }
@@ -69,7 +73,7 @@ static Look look(const std::wstring& path, const std::wstring& kind) {
     Look k; DWORD a = GetFileAttributesW(path.c_str()); if (a == INVALID_FILE_ATTRIBUTES || a & FILE_ATTRIBUTE_DIRECTORY) return k; k.at = stamp(path, &k.size); if ((kind == L"text" || kind == L"markdown" || kind == L"web") && k.size > 64u << 20) return k;   // bigger: the engine shows it plain
     k.ok = true; auto me = nameOf(path), dir = folderOf(path), base = lower(stem(me)); auto &near_ = k.near_, &beside = k.beside;
     WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + (dir.back() == L'\\' ? L"*" : L"\\*")).c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); bool list = kind == L"picture" || kind == L"video" || kind == L"sound" || kind == L"comic";
-    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(addressOf(L"C:\\" + n)) == kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext == L".srt" || ext == L".vtt" || ext == L".lrc") && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
+    if (h != INVALID_HANDLE_VALUE) { int seen = 0; do { if (f.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_HIDDEN)) continue; std::wstring n = f.cFileName, l = lower(n); if (list && viewKind(addressOf(L"C:\\" + n)) == kind) near_.push_back(n); auto ext = l.substr((std::min)(l.size(), l.find_last_of(L'.') == std::wstring::npos ? l.size() : l.find_last_of(L'.'))); if ((ext.size() > 3 && std::wstring(L".lrc.elrc.srt.vtt.ass.ssa.sub.sbv.smi.sami.ttml.dfxp.txt.").find(ext + L".") != std::wstring::npos) && startsWith(l, base)) beside.push_back(n); } while (++seen < 20000 && FindNextFileW(h, &f)); FindClose(h); }
     std::sort(near_.begin(), near_.end(), [](auto& a, auto& b) { return StrCmpLogicalW(a.c_str(), b.c_str()) < 0; });
     if (near_.size() > 2000) { auto own = std::find(near_.begin(), near_.end(), me) - near_.begin(); auto from = (std::max)((ptrdiff_t)0, own - 1000); near_ = { near_.begin() + from, near_.begin() + (std::min)((ptrdiff_t)near_.size(), from + 2000) }; }
     return k;
@@ -79,7 +83,7 @@ std::wstring Viewer::config(const ViewDoc& d, const Look& k) const {
     auto array = [](const std::vector<std::wstring>& v) { std::wstring o = L"["; for (auto& x : v) o += (o.size() > 1 ? L"," : L"") + jsonQuote(x); return o + L"]"; };
     std::string draft; Json j; bool has = readFile(draftFile(d.path), draft) && Json::parse(draft, j) && j[L"text"].kind == Json::String; auto q = d.url.find(L'?');
     return L"{\"key\":\"" + d.key + L"\",\"name\":" + jsonQuote(me) + L",\"dir\":" + jsonQuote(dir) + L",\"base\":" + jsonQuote(urlOf(dir)) + L",\"kind\":\"" + d.kind + L"\",\"size\":" + std::to_wstring(size) + L",\"stamp\":\"" + at + L"\",\"time\":" + std::to_wstring(seconds(at)) + L",\"edit\":" + (q != std::wstring::npos && startsWith(d.url.substr(q), L"?peek-edit") ? L"true" : L"false")
-        + L",\"from\":" + jsonQuote(d.from) + L",\"near\":" + array(near_) + L",\"beside\":" + array(beside) + L",\"draft\":" + (has ? L"{\"text\":" + jsonQuote(j[L"text"].text) + L",\"stamp\":" + jsonQuote(j[L"stamp"].text) + L",\"at\":" + std::to_wstring((long long)j[L"at"].number) + L"}" : std::wstring(L"null")) + L",\"prefs\":" + prefs() + L"}";
+        + L",\"at\":" + std::to_wstring(d.at) + L",\"from\":" + jsonQuote(d.from) + L",\"near\":" + array(near_) + L",\"beside\":" + array(beside) + L",\"draft\":" + (has ? L"{\"text\":" + jsonQuote(j[L"text"].text) + L",\"stamp\":" + jsonQuote(j[L"stamp"].text) + L",\"at\":" + std::to_wstring((long long)j[L"at"].number) + L"}" : std::wstring(L"null")) + L",\"words\":" + words(d.path, size) + L",\"prefs\":" + prefs() + L"}";
 }
 // Some MP4s say their sound is HE-AAC while it is plain AAC. Windows' own players don't mind; the engine believes it, and voices come out low and buzzing.
 // With his yes, the four bytes at that place get the right label, if they really are the wrong one: HE-AAC (5) whose second rate is no higher than its first, over plain AAC (2). Nothing else in the file changes.
@@ -92,7 +96,13 @@ static bool relabel(const std::wstring& path, long long at) {
 bool Viewer::serve(const TabRef& t, ICoreWebView2* view, ICoreWebView2WebResourceRequestedEventArgs* a, const std::wstring& url) {
     if (!t || (!t->doc && !t->next)) return false; std::string body; std::wstring head;
     if (startsWith(url, L"https://lib" + kEnd + L"/")) {   // the big parts, packed. Any viewer may read them; there is nothing of his in them
-        static const std::map<std::wstring, int> parts = { { L"code.js", 50 }, { L"md.js", 51 }, { L"math.js", 52 }, { L"mermaid.js", 53 }, { L"anton.woff2", 80 }, { L"instrument.woff2", 81 }, { L"syne.woff2", 82 }, { L"bricolage.woff2", 83 }, { L"archivo.woff2", 84 } }; auto k = parts.find(url.substr(kEnd.size() + 12)); if (k == parts.end()) return false; body = piece(k->second); head = L"Content-Type: application/octet-stream\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: max-age=3600"; }
+        static const std::map<std::wstring, int> parts = { { L"anton.woff2", 80 }, { L"instrument.woff2", 81 }, { L"syne.woff2", 82 }, { L"bricolage.woff2", 83 }, { L"archivo.woff2", 84 } }; auto name = url.substr(kEnd.size() + 12); head = L"Content-Type: application/octet-stream\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: ";
+        if (auto k = parts.find(name); k != parts.end()) { body = piece(k->second); head += L"max-age=3600"; }
+        else {   // from the document tools
+            auto f = toUtf8(name.substr(0, name.find(L'?'))) + ".gz"; if (f.find_first_not_of("abcdefghijklmnopqrstuvwxyz.") != std::string::npos) return false; head += L"no-store"; body = s_.parts.read(L"documents", f);
+            if (body.empty()) { ComPtr<ICoreWebView2Deferral> wait; if (FAILED(a->GetDeferral(&wait))) return false; ComPtr<ICoreWebView2WebResourceRequestedEventArgs> held = a;
+                s_.parts.get(L"documents", [this, held, wait, f, head](bool ok) { auto b = ok ? s_.parts.read(L"documents", f) : ""; ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)b.data(), (UINT)b.size())); ComPtr<ICoreWebView2WebResourceResponse> out;
+                    if (s_.engine.environment() && SUCCEEDED(s_.engine.environment()->CreateWebResourceResponse(s.Get(), b.empty() ? 503 : 200, b.empty() ? L"Not here" : L"OK", head.c_str(), &out))) held->put_Response(out.Get()); wait->Complete(); }); return true; } } }
     else {
         if (!t->next) return false; auto d = t->next; if (d->served || url.substr(0, url.find(L'#')) != d->url.substr(0, d->url.find(L'#'))) return false; d->served = true;   // once a visit: a frame inside the page gets the plain file
         struct Held { ComPtr<ICoreWebView2WebResourceRequestedEventArgs> a; ComPtr<ICoreWebView2> view; ComPtr<ICoreWebView2Deferral> wait; }; auto held = std::make_shared<Held>(); held->a = a; held->view = view; if (FAILED(a->GetDeferral(&held->wait))) return false;
@@ -104,9 +114,9 @@ bool Viewer::serve(const TabRef& t, ICoreWebView2* view, ICoreWebView2WebResourc
                 ComPtr<ICoreWebView2_3> v; if (FAILED(held->view.As(&v))) { wait->Complete(); return; } auto dir = folderOf(d->path);
                 v->SetVirtualHostNameToFolderMapping((L"v" + d->key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
                 if (d->kind == L"web") v->SetVirtualHostNameToFolderMapping((L"p" + d->key + kEnd).c_str(), dir.c_str(), COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_DENY_CORS);   // the preview shows the page's own files, but its scripts can't read them
-                auto j = toUtf8(config(*d, *k)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c;
+                d->size = k->size; auto j = toUtf8(config(*d, *k)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c;
                 body = piece(40); static const std::map<std::wstring, int> code = { { L"text", 43 }, { L"markdown", 43 }, { L"web", 43 }, { L"picture", 44 }, { L"video", 45 }, { L"sound", 46 }, { L"book", 47 }, { L"comic", 47 } }; auto own = code.find(d->kind);
-                put(body, "/*css*/", piece(41)); put(body, "/*core*/", piece(42)); if (own != code.end()) put(body, "/*own*/", (d->kind == L"sound" ? piece(49) + "\n" + piece(48) + "\n" : d->kind == L"video" ? piece(49) + "\n" : "") + piece(own->second)); put(body, "/*view*/null", safe); note("viewer", d->kind + L" for tab " + std::to_wstring(t->id)); }
+                put(body, "/*css*/", piece(41)); put(body, "/*core*/", piece(42)); if (own != code.end()) put(body, "/*own*/", (d->kind == L"sound" || d->kind == L"video" ? piece(90) + "\n" : "") + (d->kind == L"sound" ? piece(49) + "\n" + piece(48) + "\n" : d->kind == L"video" ? piece(49) + "\n" : "") + piece(own->second)); put(body, "/*view*/null", safe); note("viewer", d->kind + L" for tab " + std::to_wstring(t->id)); }
             ComPtr<IStream> m; m.Attach(SHCreateMemStream((const BYTE*)body.data(), (UINT)body.size())); ComPtr<ICoreWebView2WebResourceResponse> out;
             if (s_.engine.environment() && SUCCEEDED(s_.engine.environment()->CreateWebResourceResponse(m.Get(), 200, L"OK", L"Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store", &out))) held->a->put_Response(out.Get()); wait->Complete(); };
         std::thread([done, path = d->path, kind = d->kind, hub = s_.hub] { auto k = std::make_shared<Look>(look(path, kind)); auto* go = new std::function<void()>([done, k] { done(k.get()); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
@@ -119,6 +129,13 @@ void Viewer::tell(const TabRef& t, const std::wstring& what) { reply(t, L"{\"vie
 bool Viewer::heard(const TabRef& t, const std::wstring& json) {
     if (!t->doc || !t->win || json.find(t->doc->key) == std::wstring::npos) return false; Json m; if (!Json::parse(toUtf8(json), m) || m[L"key"].text != t->doc->key) return false; asked(t, m); return true;
 }
+// The version from before a save: the last ten of each file, for 60 days. Files over 64 MB are left out.
+std::wstring Viewer::beforeDir(const std::wstring& path) const { return s_.data + L"\\Before saving\\" + toWide(hex(sha256(toUtf8(lower(path)))).substr(0, 16)); }
+void Viewer::keepBefore(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA a{}; if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow > 64u << 20) return; auto dir = beforeDir(path); CreateDirectoryW((s_.data + L"\\Before saving").c_str(), nullptr); CreateDirectoryW(dir.c_str(), nullptr);
+    SYSTEMTIME n; GetLocalTime(&n); wchar_t at[32]; swprintf_s(at, L"%04d-%02d-%02d %02d.%02d.%02d ", n.wYear, n.wMonth, n.wDay, n.wHour, n.wMinute, n.wSecond); if (!CopyFileW(path.c_str(), (dir + L"\\" + at + nameOf(path)).c_str(), FALSE)) note("viewer", L"the version from before couldn't be kept");
+    std::error_code e; std::vector<std::filesystem::path> all; for (auto& f : std::filesystem::directory_iterator(dir, e)) all.push_back(f.path()); std::sort(all.begin(), all.end()); while (all.size() > 10) { DeleteFileW(all.front().c_str()); all.erase(all.begin()); }
+}
 void Viewer::save(const TabRef& t, const Json& m, bool as) {
     auto d = t->doc; auto path = d->path; auto n = std::to_wstring((int)m[L"n"].number); auto say = [&](const wchar_t* what, const std::wstring& more = L"") { reply(t, L"{\"view\":\"" + std::wstring(what) + L"\",\"n\":" + n + more + L"}"); }; std::string data;
     if (m[L"data"].kind == Json::String) { data = bytes(m[L"data"].text); if (data.empty()) { say(L"failed"); return; } } else if (!encode(m[L"text"].text, m[L"enc"].text, data)) { say(L"letters"); return; }
@@ -127,9 +144,10 @@ void Viewer::save(const TabRef& t, const Json& m, bool as) {
         OPENFILENAMEW o{ sizeof o }; o.hwndOwner = t->win->hwnd(); o.lpstrFile = f; o.nMaxFile = 1024; o.lpstrFilter = kinds.c_str(); o.lpstrInitialDir = dir.c_str(); o.lpstrDefExt = ext.empty() ? nullptr : ext.c_str(); o.lpstrTitle = L"Save as"; o.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR | OFN_HIDEREADONLY; if (!GetSaveFileNameW(&o)) { say(L"cancelled"); return; } path = f; if (t->doc != d) return; }
     else if (!m[L"force"].flag && !m[L"stamp"].text.empty() && stamp(path) != m[L"stamp"].text) { say(L"changed"); return; }   // someone else wrote to it since it was opened
     DWORD a = GetFileAttributesW(path.c_str()); if (a != INVALID_FILE_ATTRIBUTES && a & FILE_ATTRIBUTE_READONLY) { say(L"readonly"); return; }
+    keepBefore(path);
     if (!writeFile(path, data)) { say(L"failed"); return; } bool same = lower(path) == lower(d->path); if (same || m[L"data"].kind != Json::String) { DeleteFileW(draftFile(d->path).c_str()); d->dirty = false; } note("viewer", L"saved a file"); say(L"saved", L",\"same\":" + std::wstring(same ? L"true" : L"false") + L",\"stamp\":\"" + stamp(path) + L"\",\"name\":" + jsonQuote(nameOf(path)) + L",\"url\":" + jsonQuote(urlOf(path)));
 }
-bool Viewer::isFileAct(const std::wstring& a) { return a == L"reveal" || a == L"openwith" || a == L"details" || a == L"copyfile"; }
+bool Viewer::isFileAct(const std::wstring& a) { return a == L"reveal" || a == L"earlier" || a == L"openwith" || a == L"details" || a == L"copyfile"; }
 // Copying goes through Peek: the engine refuses it to a page on a file address whenever it isn't in front.
 static bool putClip(HWND h, UINT kind, const void* data, size_t n, bool first) { if (!OpenClipboard(h)) return false; if (first) EmptyClipboard(); HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, n); bool ok = false; if (g) { memcpy(GlobalLock(g), data, n); GlobalUnlock(g); ok = SetClipboardData(kind, g) != nullptr; if (!ok) GlobalFree(g); } CloseClipboard(); return ok; }
 static bool copyPicture(HWND h, const std::string& png) {   // as PNG for what knows it, and as a plain bitmap for everything else
@@ -140,7 +158,8 @@ static bool copyPicture(HWND h, const std::string& png) {   // as PNG for what k
 }
 void Viewer::fileAct(Window* w, const std::wstring& what, const std::wstring& path) {
     HWND h = w->hwnd();
-    if (what == L"reveal") w->openPath(path, true);
+    if (what == L"earlier") { auto d = beforeDir(path); if (GetFileAttributesW(d.c_str()) == INVALID_FILE_ATTRIBUTES) w->say(L"No earlier version yet. Peek keeps one each time you save."); else ShellExecuteW(w->hwnd(), L"open", d.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }
+    else if (what == L"reveal") w->openPath(path, true);
     else if (what == L"openwith") { SHELLEXECUTEINFOW e{ sizeof e }; e.fMask = SEE_MASK_INVOKEIDLIST; e.hwnd = h; e.lpVerb = L"openas"; e.lpFile = path.c_str(); e.nShow = SW_SHOWNORMAL; ShellExecuteExW(&e); }
     else if (what == L"details") SHObjectProperties(h, SHOP_FILEPATH, path.c_str(), nullptr);
     else if (what == L"copyfile") {
@@ -169,12 +188,14 @@ void Viewer::asked(const TabRef& t, const Json& m) {
     else if (what == L"draft") { CreateDirectoryW((s_.data + L"\\Drafts").c_str(), nullptr); if (m[L"text"].text.size() < 32u << 20) writeFile(draftFile(d.path), "{\"path\":" + toUtf8(jsonQuote(d.path)) + ",\"stamp\":" + toUtf8(jsonQuote(m[L"stamp"].text)) + ",\"at\":" + std::to_string(time(nullptr)) + ",\"text\":" + toUtf8(jsonQuote(m[L"text"].text)) + "}"); }
     else if (what == L"draft-drop") DeleteFileW(draftFile(d.path).c_str());
     else if (what == L"pref") pref(m[L"k"].text, m[L"v"].text);
-    else if (what == L"go") { auto& u = m[L"url"].text; if (startsWith(u, L"file:")) { if (m[L"tab"].flag) s_.openUrl(u, false); else { from_ = nameOf(d.path); t->win->navigate(t, u); } } else if (startsWith(u, L"https://") || startsWith(u, L"http://") || startsWith(u, L"mailto:")) s_.openUrl(u, false); }
-    else if (what == L"near") { auto& n = m[L"name"].text; if (n.find_first_of(L"\\/:") == std::wstring::npos) t->win->navigate(t, urlOf(folderOf(d.path) + L"\\" + n)); }   // another file in this folder
+    else if (what == L"go") { auto& u = m[L"url"].text; if (startsWith(u, L"file:")) { if (m[L"tab"].flag) s_.openUrl(u, false); else { from_ = nameOf(d.path); plays_ = d.kind == L"sound" || d.kind == L"video"; t->win->navigate(t, u); } } else if (startsWith(u, L"https://") || startsWith(u, L"http://") || startsWith(u, L"mailto:")) s_.openUrl(u, false); }
+    else if (what == L"near") { auto& n = m[L"name"].text; if (n.find_first_of(L"\\/:") == std::wstring::npos) plays_ = true, t->win->navigate(t, urlOf(folderOf(d.path) + L"\\" + n)); }   // another file in this folder
     else if (isFileAct(what)) fileAct(t->win, what, d.path);
     else if (what == L"wallpaper") { auto x = bytes(m[L"data"].text); auto f = s_.data + L"\\background.png"; if (!x.empty() && writeFile(f, x)) { SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (void*)f.c_str(), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE); t->win->say(L"This picture is your desktop background now."); } }
     else if (what == L"tell") t->win->say(m[L"text"].text.substr(0, 200));
-    else if (what == L"play" && t->view) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // he opened the file to play it; a page can't start sound by itself
+    else if (what == L"words") { auto f = wordsFile(d.path, d.size); auto& x = m[L"data"].text; if (x.empty()) DeleteFileW(f.c_str()); else if (x.size() < 6u << 20) { CreateDirectoryW((s_.data + L"\\Words").c_str(), nullptr); writeFile(f, toUtf8(x)); } }
+    else if (what == L"at") { t->playPath = d.path; t->playAt = m[L"t"].number; }
+    else if (what == L"play" && t->view && d.plays) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // only when he went on to it inside the player: a file that is opened, or a tab that comes back, waits for him (his rule, 2026-12-24)
     else if (what == L"tools" && t->view) t->view->OpenDevToolsWindow();
     else if (what == L"phone") t->win->setPhone(!t->win->phone());
 }

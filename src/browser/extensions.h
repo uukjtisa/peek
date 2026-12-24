@@ -16,7 +16,7 @@ struct Extension {
 };
 // uBlock Origin Lite. Peek installs it by itself and gives it a shield button of its own.
 inline const wchar_t* const kBlocker = L"ddkjiahejlhfcafbddmgiahcphecmpfh";
-inline constexpr const wchar_t* kRedDot = L"boecagggcndmfbnfibehpbapanhmgojg";   // Peek's maker's own downloader, shipped inside the exe
+inline constexpr const wchar_t* kRedDot = L"boecagggcndmfbnfibehpbapanhmgojg";   // Peek's maker's own downloader, a part of its own
 inline constexpr const wchar_t* kRedDotVersion = L"1.4.4";
 // What a Web Store download came to. `folder` is empty when it failed or was already current.
 struct Fetched { std::wstring id, folder; bool update = false; };
@@ -42,7 +42,7 @@ public:
     void reload(int i) { if (i >= 0 && i < (int)list_.size() && !list_[i].missing && profile_) addLive(std::wstring(list_[i].folder), true); }
     void refreshBadges(ICoreWebView2* page, const std::wstring& url);
     // Posts a new Fetched*. With `have`, it only downloads when the store has another version.
-    void fetchBuiltIn(HWND notify, UINT message, const std::wstring& id, int resource, bool update);   // unpacks one that ships inside Peek
+    void fetchBuiltIn(HWND notify, UINT message, const std::wstring& id, std::string packed, bool update);   // unpacks one that comes with Peek
     void fetchFromStore(HWND notify, UINT message, const std::wstring& id, const std::wstring& have = L"");
     void install(const Fetched& f, bool announce);            // moves a download into place and loads it
     bool fromStore(const Extension& e) const;

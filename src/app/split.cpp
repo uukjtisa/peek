@@ -20,7 +20,7 @@ RECT Window::viewRect(const TabPtr& t) const {
 void Window::showNow() {
     if (tabs_.empty()) return; std::vector<std::weak_ptr<Tab>> was; was.swap(on_); auto a = current(), b = besideNow();
     for (auto& w : was) if (auto t = w.lock(); t && t->win == this && t != a && t != b) { t->seen = GetTickCount64(); showView(t, false); }
-    for (auto& t : { a, b }) if (t) { on_.push_back(t); if (t->ctl) showView(t, true); else ensureView(t); } paneButtons();
+    for (auto& t : { a, b }) if (t) { on_.push_back(t); if (t->ctl) showView(t, true); else ensureView(t); } paneButtons(); placeWaits();
 }
 void Window::pair(const TabPtr& a, const TabPtr& b, bool bRight) {
     if (float_ || !a || !b || a == b || a->win != this || b->win != this) return; unpair(a, false); unpair(b, false); a->mate = b; b->mate = a; a->part = b->part = .5f; a->right = !bRight; b->right = bRight;

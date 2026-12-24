@@ -185,6 +185,7 @@ void Bar::paint() {
         else if (b.icon) c.picture(b.icon, x, y + 6, 16, o);
         else if (b.url.empty()) c.icon(0xE710, x, y + 6, 16, 16, t.dim, 10);
         else { std::wstring n = b.title.empty() ? b.address : b.title; c.box(x, y + 6, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
+        if (b.bolt) { c.box(x + 9, y + 13, 11, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(0xE945, x + 9, y + 13, 11, 12, t.accent, 10); }   // a priority tab
         x += 23;
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
             const bool lock = b.priv && !heard; float right = starAt(i) ? s.x + starLeft(i) - 2 : lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);

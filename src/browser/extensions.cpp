@@ -376,11 +376,11 @@ static DWORD unpack(const std::wstring& zip, const std::wstring& into) {
     if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { WaitForSingleObject(pi.hProcess, 60000); GetExitCodeProcess(pi.hProcess, &code); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     return code;
 }
-void Extensions::fetchBuiltIn(HWND notify, UINT message, const std::wstring& id, int resource, bool update) {
+void Extensions::fetchBuiltIn(HWND notify, UINT message, const std::wstring& id, std::string packed, bool update) {
     std::wstring root = data_ + L"\\Extensions";
     std::thread([=] {
         auto* out = new Fetched{ id, L"", update }; CreateDirectoryW(root.c_str(), nullptr); std::wstring zip = root + L"\\" + id + L".zip", fresh = root + L"\\" + id + L".new"; std::string manifest;
-        if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(resource), RT_RCDATA)) if (writeFile(zip, std::string((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f)))) {
+        if (!packed.empty() && writeFile(zip, packed)) {
             wipe(fresh); CreateDirectoryW(fresh.c_str(), nullptr); if (unpack(zip, fresh) == 0 && readFile(fresh + L"\\RedDot\\manifest.json", manifest)) out->folder = fresh + L"\\RedDot"; }
         DeleteFileW(zip.c_str()); if (!PostMessageW(notify, message, 0, (LPARAM)out)) delete out;
     }).detach();

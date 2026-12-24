@@ -21,6 +21,6 @@ public:
     void tell(const Tab* only = nullptr); std::wstring homeMarks() const;
     bool bar() const; void clearAll();
 private:
-    Shared& s_; History past_; Bookmarks marks_; std::wstring words_; int shown_ = 200;
+    Shared& s_; History past_; Bookmarks marks_; std::wstring words_; int shown_ = 200; long long before_ = 0;
     std::wstring historyJson() const; std::wstring marksJson() const; void import(Window* w, const std::wstring& from);
 };

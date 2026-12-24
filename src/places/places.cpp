@@ -40,10 +40,19 @@ void History::retitle(const std::wstring& url, const std::wstring& title) {
     for (size_t i = all_.size(); i-- > 0 && i + 200 > all_.size();) if (all_[i].url == url) { all_[i].title = t; if (i < written_) rewrite_ = true; break; }
 }
 void History::setDays(int days, long long now) { days_ = days; if (days < 0) { all_.clear(); recount(); return; } if (days > 0) { long long oldest = now - days * 86400LL; size_t n = all_.size(); std::erase_if(all_, [&](auto& v) { return v.at < oldest; }); if (all_.size() != n) recount(); } }
-int History::removeAt(long long at, const std::wstring& url) { auto n = std::erase_if(all_, [&](auto& v) { return v.at == at && v.url == url; }); if (n) recount(); return (int)n; }
-int History::removeUrl(const std::wstring& url) { auto a = plainAddress(url); auto n = std::erase_if(all_, [&](auto& v) { return v.url == url || plainAddress(v.url) == a; }); if (n) recount(); return (int)n; }
-int History::removeSite(const std::wstring& host) { auto h = lower(host); auto n = std::erase_if(all_, [&](auto& v) { return hostOnly(v.url) == h; }); if (n) recount(); return (int)n; }
-int History::removeSince(long long from) { auto n = std::erase_if(all_, [&](auto& v) { return v.at >= from; }); if (n) recount(); return (int)n; }
+int History::cut(const std::function<bool(const Visit&)>& bad) { gone_.clear(); auto at = std::stable_partition(all_.begin(), all_.end(), [&](auto& v) { return !bad(v); }); gone_.assign(std::make_move_iterator(at), std::make_move_iterator(all_.end())); all_.erase(at, all_.end()); if (!gone_.empty()) recount(); return (int)gone_.size(); }
+int History::removeAt(long long at, const std::wstring& url) { return cut([&](auto& v) { return v.at == at && v.url == url; }); }
+int History::removeMany(const std::set<std::pair<long long, std::wstring>>& these) { return cut([&](auto& v) { return these.count({ v.at, v.url }) > 0; }); }
+int History::undo() { auto back = std::move(gone_); gone_.clear(); return put(std::move(back)); }
+// Visits from elsewhere, in any order. One that is here already isn't added twice.
+int History::put(std::vector<Visit> more) {
+    if (days_ < 0 || more.empty()) return 0; auto early = [](const Visit& a, const Visit& b) { return a.at != b.at ? a.at < b.at : a.url < b.url; }; size_t had = all_.size();
+    for (auto& v : more) if (worthKeeping(v.url)) { v.title = oneLine(v.title, 300); all_.push_back(std::move(v)); } std::stable_sort(all_.begin(), all_.end(), early);
+    all_.erase(std::unique(all_.begin(), all_.end(), [](auto& a, auto& b) { return a.at == b.at && a.url == b.url; }), all_.end()); recount(); return (int)(all_.size() - (std::min)(had, all_.size()));
+}
+int History::removeUrl(const std::wstring& url) { auto a = plainAddress(url); return cut([&](auto& v) { return v.url == url || plainAddress(v.url) == a; }); }
+int History::removeSite(const std::wstring& host) { auto h = lower(host); return cut([&](auto& v) { return hostOnly(v.url) == h; }); }
+int History::removeSince(long long from) { int n = cut([&](auto& v) { return v.at >= from; }); gone_.clear(); return n; }   // "Clear" means gone: nothing of it stays in memory
 void History::flush() {
     if (file_.empty()) return;
     if (rewrite_) { std::string o; for (auto& v : all_) o += lineOf(v); if (writeFile(file_, o)) { rewrite_ = false; written_ = all_.size(); } return; }

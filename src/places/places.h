@@ -1,5 +1,7 @@
 // Where the user has been, what they saved, and what the address box offers for a few typed letters. No browser and no window here.
 #pragma once
+#include <functional>
+#include <set>
 #include <map>
 #include <string>
 #include <vector>
@@ -15,6 +17,7 @@ public:
     void retitle(const std::wstring& url, const std::wstring& title);            // pages often name themselves after they load
     void setDays(int days, long long now); int days() const { return days_; }
     int removeAt(long long at, const std::wstring& url);                         // one visit
+    int removeMany(const std::set<std::pair<long long, std::wstring>>& these); int undo(); int put(std::vector<Visit> more);   // undo: brings back what the last removal took, except after clearing. put: from another browser
     int removeUrl(const std::wstring& url);                                      // all visits to one address
     int removeSite(const std::wstring& host); int removeSince(long long from);    // everything from then on
     std::vector<Visit> find(const std::wstring& words, long long before, int most) const;   // newest first, older than `before` (0: from now)
@@ -22,8 +25,8 @@ public:
     const std::map<std::wstring, Place>& places() const { return places_; }
     void flush();                                                                // writes what is new
 private:
-    std::wstring file_; int days_ = 90; std::vector<Visit> all_; std::map<std::wstring, Place> places_; size_t written_ = 0; bool rewrite_ = false;
-    void count(const Visit& v); void recount();
+    std::wstring file_; int days_ = 90; std::vector<Visit> all_, gone_; std::map<std::wstring, Place> places_; size_t written_ = 0; bool rewrite_ = false;
+    void count(const Visit& v); void recount(); int cut(const std::function<bool(const Visit&)>& bad);
 };
 
 struct Mark { int id = 0; std::wstring url, title, folder; long long at = 0; };   // folder: empty when it is in none

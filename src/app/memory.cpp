@@ -38,7 +38,7 @@ void Memory::star(Window* w, const TabRef& t, POINT at) {
 
 // ---- their pages ----
 std::wstring Memory::historyJson() const {
-    auto all = past_.find(words_, 0, shown_ + 1); bool more = (int)all.size() > shown_; if (more) all.pop_back(); std::wstring j = L"{\"history\":{\"words\":" + jsonQuote(words_) + L",\"more\":" + yes(more) + L",\"visits\":["; bool first = true;
+    auto all = past_.find(words_, before_, shown_ + 1); bool more = (int)all.size() > shown_; if (more) all.pop_back(); std::wstring j = L"{\"history\":{\"words\":" + jsonQuote(words_) + L",\"before\":" + std::to_wstring(before_) + L",\"more\":" + yes(more) + L",\"visits\":["; bool first = true;
     for (auto& v : all) { auto p = past_.places().find(v.url); j += (first ? L"[" : L",[") + std::to_wstring(v.at) + L"," + jsonQuote(v.title) + L"," + jsonQuote(v.url) + L"," + std::to_wstring(p == past_.places().end() ? 1 : p->second.count) + L"]"; first = false; }
     j += L"],\"top\":["; first = true; for (auto& p : past_.top(40, nowIs())) { j += (first ? L"[" : L",[") + std::to_wstring(p.last) + L"," + jsonQuote(p.title) + L"," + jsonQuote(p.url) + L"," + std::to_wstring(p.count) + L"]"; first = false; }
     j += L"],\"closed\":["; first = true; for (size_t i = s_.closed.size(); i-- > 0;) { auto& c = s_.closed[i]; j += (first ? L"[" : L",[") + std::to_wstring(i) + L"," + jsonQuote(c.window ? std::to_wstring(c.window->tabs.size()) + L" tabs in a window" : c.page.title) + L"," + jsonQuote(c.window ? (c.window->tabs.empty() ? L"" : c.window->tabs[0].url) : c.page.url) + L",0]"; first = false; }
@@ -66,17 +66,25 @@ void Memory::import(Window* w, const std::wstring& from) {
 }
 void Memory::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
     auto* w = page->win; if (!w) return; auto two = id.find(L'\n'); auto a = id.substr(0, two), b = two == std::wstring::npos ? L"" : id.substr(two + 1);
-    if (what == L"page") { s_.monitor.asked(page, L"page", id); return; } if (what == L"hello") { words_.clear(); shown_ = 200; tell(page); return; }
+    if (what == L"page") { s_.monitor.asked(page, L"page", id); return; } if (what == L"hello") { words_.clear(); shown_ = 200; before_ = 0; tell(page); return; }
     if (what == L"find") { words_ = id.substr(0, 200); shown_ = 200; tell(page); return; } if (what == L"more") { shown_ = (std::min)(shown_ + 300, 20000); tell(page); return; }
     if (what == L"open" || what == L"open-new") { if (!worthKeeping(id)) return; if (what == L"open") for (int i = 0; i < w->count(); i++) if (w->tab(i).get() == page) { w->navigate(w->tab(i), id); return; } w->addTab(id, L"", false); return; }
+    if (what == L"day") { before_ = _wtoi64(id.c_str()); shown_ = 200; tell(page); return; }
+    if (what == L"open-many") {   // tabs, window, private or mark, then the addresses
+        std::vector<std::wstring> all; for (auto& u : split(b, L'\n')) if (worthKeeping(u) && all.size() < 60) all.push_back(u); if (all.empty()) return;
+        if (a == L"mark") { int n = 0; for (auto& u : all) if (!marks_.find(u)) { auto p = past_.places().find(u); marks_.add(u, p == past_.places().end() ? u : p->second.title, L"", nowIs()); n++; } changedMarks(); w->say(n ? std::to_wstring(n) + (n == 1 ? L" bookmark added." : L" bookmarks added.") : L"Those are bookmarked already."); return; }
+        if (a == L"window") { RECT r; GetWindowRect(w->hwnd(), &r); OffsetRect(&r, 32, 32); auto* n = s_.open(&r); if (!n) return; for (size_t i = 0; i < all.size(); i++) n->addTab(all[i], L"", i == 0); n->engineReady(); return; }
+        for (auto& u : all) if (a == L"private") w->addSecret(u, -1, false); else w->addTab(u, L"", false); return; }
     if (what == L"reopen") { w->reopenAt(_wtoi(id.c_str())); tell(); return; }
-    if (what == L"drop") past_.removeAt(_wtoi64(a.c_str()), b); else if (what == L"drop-site") past_.removeSite(id);
+    if (what == L"drop") past_.removeAt(_wtoi64(a.c_str()), b); else if (what == L"drop-site") past_.removeSite(id); else if (what == L"undo") past_.undo();
+    else if (what == L"drop-many") { std::set<std::pair<long long, std::wstring>> these; for (auto& l : split(id, L'\n')) if (auto t = l.find(L'\t'); t != std::wstring::npos) these.insert({ _wtoi64(l.c_str()), l.substr(t + 1) }); past_.removeMany(these); }
     else if (what == L"clear") { static const long long back[] = { 3600, 86400, 7 * 86400LL, 30 * 86400LL, 0 }; int k = std::clamp(_wtoi(id.c_str()), 0, 4); int n = past_.removeSince(back[k] ? nowIs() - back[k] : 0); if (k == 4) { s_.store.recent.clear(); s_.closed.clear(); s_.saveAll(); s_.tellHome(); } w->say(n ? L"History cleared." : L"There was nothing to clear."); }
     else if (what == L"days") { int k = std::clamp(_wtoi(id.c_str()), 0, 4); s_.store.number[L"histdays"] = k; s_.store.saveNumbers(); past_.setDays(s_.guest() ? -1 : kDays[k], nowIs()); }
     else if (what == L"agents") { auto& n = s_.store.number[L"histagents"]; n = n == 1 ? 0 : 1; s_.store.saveNumbers(); }
     else if (what == L"bar") { auto& n = s_.store.number[L"marksbar"]; n = n == 1 ? 0 : 1; s_.store.saveNumbers(); changedMarks(); return; }
     else if (what == L"folder") { if (!marks_.addFolder(id)) w->say(L"There is a folder with that name."); changedMarks(); return; }
     else if (what == L"folder-name") { marks_.renameFolder(a, b); changedMarks(); return; } else if (what == L"folder-drop") { marks_.removeFolder(id, false); changedMarks(); return; }
+    else if (what == L"marks-drop") { for (auto& l : split(id, L'\n')) marks_.remove(_wtoi(l.c_str())); changedMarks(); return; } else if (what == L"marks-to") { marks_.addFolder(a); for (auto& l : split(b, L'\n')) if (auto* m = marks_.byId(_wtoi(l.c_str()))) m->folder = a; changedMarks(); return; }
     else if (what == L"mark-drop") { marks_.remove(_wtoi(id.c_str())); changedMarks(); return; } else if (what == L"mark-name") { if (auto* m = marks_.byId(_wtoi(a.c_str())); m && !trim(b).empty()) m->title = trim(b).substr(0, 300); changedMarks(); return; }
     else if (what == L"mark-to") { if (auto* m = marks_.byId(_wtoi(a.c_str()))) { marks_.addFolder(b); m->folder = b; } changedMarks(); return; } else if (what == L"mark-move") { marks_.move(_wtoi(a.c_str()), _wtoi(b.c_str())); changedMarks(); return; }
     else if (what == L"import") { import(w, id); return; }
