@@ -195,7 +195,7 @@ void Viewer::asked(const TabRef& t, const Json& m) {
     else if (what == L"tell") t->win->say(m[L"text"].text.substr(0, 200));
     else if (what == L"words") { auto f = wordsFile(d.path, d.size); auto& x = m[L"data"].text; if (x.empty()) DeleteFileW(f.c_str()); else if (x.size() < 6u << 20) { CreateDirectoryW((s_.data + L"\\Words").c_str(), nullptr); writeFile(f, toUtf8(x)); } }
     else if (what == L"at") { t->playPath = d.path; t->playAt = m[L"t"].number; }
-    else if (what == L"play" && t->view && d.plays) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // only when he went on to it inside the player: a file that is opened, or a tab that comes back, waits for him (his rule, 2026-12-24)
+    else if (what == L"play" && t->view && (d.plays || m[L"how"].text == L"always" || (m[L"how"].text == L"open" && t->hush.empty() && t->win && t->win->shows(t)))) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // going on inside the player always plays. For the rest he chooses in the player's menu: a file he opens, also a tab that comes back, or never by itself. A file opened behind another tab waits
     else if (what == L"tools" && t->view) t->view->OpenDevToolsWindow();
     else if (what == L"phone") t->win->setPhone(!t->win->phone());
 }
