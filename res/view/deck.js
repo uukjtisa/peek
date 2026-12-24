@@ -293,10 +293,11 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   const N = 144, P = 24;   // P = spectrum bands across half a wave
   const disp = new Float32Array(N), vel = new Float32Array(N);
   const raw = new Float32Array(N), drive = new Float32Array(N), band = new Float32Array(P + 1);
-  const wallLim = new Float32Array(N), splashCool = new Float32Array(N);
+  const wallLim = new Float32Array(N), splashCool = new Float32Array(N), room = new Float32Array(N).fill(1e9), room1 = new Float32Array(N); let texts = [];
   const drops = [];
   const waves = [];   // { a: centre angle on the ring (rad), hw: half-width (rad), gain, env, live }
   let wallHits = 0, lastWaveAt = 0;
+  let power = 1;   // how strong the wave is: his choice, and calmer beside lyrics
   let ringRot = 0;   // follows the platter, slower — scratching drags the wave round too
   const TAU = Math.PI * 2;
   const nodeAngle = (i) => (i / N) * TAU - Math.PI / 2 + ringRot;
@@ -308,10 +309,17 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
       const tx = cx > 1e-6 ? (W - disc.x) / cx : cx < -1e-6 ? -disc.x / cx : Infinity;
       const ty = cy > 1e-6 ? (H - disc.y) / cy : cy < -1e-6 ? -disc.y / cy : Infinity;
       wallLim[i] = Math.min(tx, ty) - 2 - baseR();
+      // Words beside the disc: how far the ring may come towards them on this ray. It bends away there, it never splats against them.
+      let near = 1e9; for (const t of texts) { const [t0, t1] = through(t, cx, cy); if (t1 > 0 && t0 <= t1) near = Math.min(near, Math.max(0, t0)); }
+      room1[i] = near >= 1e9 ? 1e9 : Math.max(baseR() * 0.035, near - baseR() * 1.14);
     }
+    // no steps where a text begins: the free side eases into the narrow one
+    for (let i = 0; i < N; i++) { let m = 1e9; for (let j = -9; j <= 9; j++) m = Math.min(m, room1[(i + j + N) % N] + Math.abs(j) * baseR() * 0.045); room[i] = m; }
   }
+  function through(t, cx, cy) { let a = -1e9, b = 1e9; for (const [o, d, lo, hi] of [[disc.x, cx, t[0], t[2]], [disc.y, cy, t[1], t[3]]]) { if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return [1, 0]; continue; } const p = (lo - o) / d, q = (hi - o) / d; a = Math.max(a, Math.min(p, q)); b = Math.min(b, Math.max(p, q)); } return [a, b]; }
+  const held1 = (i) => { const d = disp[i], m = room[i]; return m > 1e8 || d <= 0 ? d : m * Math.tanh(d / m); };
   function nodePos(i, scale = 1, add = 0) {
-    const a = nodeAngle(i), r = baseR() + add + disp[i] * scale;
+    const a = nodeAngle(i), r = baseR() + add + held1(i) * scale;
     return [disc.x + Math.cos(a) * r, disc.y + Math.sin(a) * r, a];
   }
   const angDist = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
@@ -391,7 +399,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     for (let i = 0; i < N; i++) {
       let win = 0;
       for (const w of waves) if (w.live) { const ww = waveWindow(i, w); if (ww) win = Math.max(win, ww[0]); }
-      vel[i] += strength * disc.r * (0.5 + (count > 1 ? 4.2 : 3.2) * win);
+      vel[i] += strength * disc.r * power * (0.5 + (count > 1 ? 4.2 : 3.2) * win);
     }
   }
   function spawnSplash(i, speed) {
@@ -416,7 +424,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     for (let s = 0; s < steps; s++) {
       for (let i = 0; i < N; i++) {
         const l = disp[(i + N - 1) % N], r = disp[(i + 1) % N];
-        const target = drive[i] * disc.r * 1.0 + bassLevel * disc.r * 0.1;
+        const target = (drive[i] * disc.r + bassLevel * disc.r * 0.1) * power;
         let acc = -K * disp[i] - C * vel[i] + T * (l + r - 2 * disp[i]) / 4;
         if (target > disp[i]) acc += PUSH * (target - disp[i]) * 6;   // music pushes outward only
         vel[i] += acc * h;
@@ -448,6 +456,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
       if (d.x > W) { d.x = W; if (d.vx > 0) d.vx *= -0.2; }
       if (d.y < 0) { d.y = 0; if (d.vy < 0) d.vy *= -0.2; }
       if (d.y > H) { d.y = H; if (d.vy > 0) d.vy *= -0.2; }
+      for (const t of texts) if (d.x > t[0] && d.x < t[2] && d.y > t[1] && d.y < t[3]) { const o = [d.x - t[0], t[2] - d.x, d.y - t[1], t[3] - d.y], m = Math.min(...o); if (m === o[0]) { d.x = t[0]; d.vx *= -0.3; } else if (m === o[1]) { d.x = t[2]; d.vx *= -0.3; } else if (m === o[2]) { d.y = t[1]; d.vy *= -0.3; } else { d.y = t[3]; d.vy *= -0.3; } }
       if (d.age > d.life + 0.1 && Math.hypot(d.x - ax, d.y - ay) < d.r + 4) {
         vel[d.anchor] += disc.r * 1.2;   // reabsorbed — a ripple where it lands
         drops.splice(k, 1);
@@ -565,12 +574,13 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   function frame(t) {
     const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t; const s = stage.getBoundingClientRect(), z = [host.clientWidth, host.clientHeight, s.left, s.top, s.width, s.height, +api.big()].map(Math.round).join(); if (z !== size0) { size0 = z; resize(); } if (!W) return true;
     step(dt); if ((on || !a.paused) && sampleAudio(t)) { analyse(t, dt); computeDrive(dt); } else { kick *= 0.9; bassLevel *= 0.9; for (let i = 0; i < N; i++) drive[i] *= 0.9; }
+    texts = api.texts?.() || []; power = api.wave?.() ?? 1;
     ringRot = state.angle * 0.12 * Math.PI / 180; computeWalls(); stepSlime(dt);
     const shake = kick > 0.6 ? (kick - 0.6) * 6 : 0, ox = (Math.random() - 0.5) * shake, oy = (Math.random() - 0.5) * shake; for (const c of [bg, slimeCv, fg]) c.style.transform = shake ? `translate(${ox}px,${oy}px)` : '';
     drawBg(dt); drawSlime(); drawDisc(); let m = Math.abs(state.speed); if (m < 0.0015) for (const v of vel) if (Math.abs(v) > 0.6) { m = 1; break; } return on || m >= 0.0015 || drops.length > 0 || kick > 0.02; }
   // another disc is drawn elsewhere: only the record's turning is kept here. How far the hand has turned it, in degrees, and whether it still moves
   function turn(t, x, y, r) { const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t; disc.x = x; disc.y = y; disc.r = r; size0 = ''; const was = state.angle, free = !on; step(dt); return { by: free ? 0 : state.angle - was, more: on || Math.abs(state.speed) >= 0.0015 }; }
-  return { frame, turn, load, learnBeats, now, get on() { return on; }, get playing() { return state.playing; }, get ready() { return !!node && loadedFor === api.name; }, get bpm() { return state.baseBpm; }, state,
+  return { get disc() { return disc; }, frame, turn, load, learnBeats, now, get on() { return on; }, get playing() { return state.playing; }, get ready() { return !!node && loadedFor === api.name; }, get bpm() { return state.baseBpm; }, state,
     start(ctx, tap) { audioCtx = ctx; analyser = ctx.createAnalyser(); analyser.fftSize = FFT; analyser.smoothingTimeConstant = 0; tap(analyser); },
     cover(img) { coverImg = img; if (img) { try { pickPalette(img); } catch {} } buildArt(); },
     toggle() { if (!on && !take()) return false; state.playing = !state.playing; state.letGo = false; handed = -1; api.changed(); api.draw(); return true; },   // the record slows to a stop, and gets back up to speed
