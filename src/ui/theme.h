@@ -6,11 +6,12 @@
 
 struct Theme {
     bool dark = false;
-    D2D1_COLOR_F bar, tab, hover, text, dim, line, edge, strong, accent, pop, around, onAccent, danger, white, black, badge;   // black: the wait before a scene's intro
+    D2D1_COLOR_F bar, tab, hover, text, dim, line, edge, strong, accent, pop, around, onAccent, danger, white, black, badge, priv, privHover, privText, privDim, privLine;   // black: the wait before a scene's intro
 };
 const Theme& theme();
 void chooseTheme(int how);                 // 0 like Windows, 1 light, 2 dark
 bool refreshTheme();                       // re-reads Windows' light/dark setting; true if it changed
+void choosePrivateLook(int look); int privateLook();   // private tabs: 0 dark and dashed, 1 dashed, 2 only the mask. A shape and a darkness, never a colour, so nobody takes one for a group
 COLORREF gdi(const D2D1_COLOR_F& c);
 D2D1_COLOR_F letterColor(const std::wstring& key);   // steady colour for a page with no icon
 constexpr int kGroupColors = 8;

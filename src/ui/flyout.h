@@ -13,6 +13,7 @@ struct Row {
     wchar_t letter = 0;         // drawn on a coloured square when there is no picture
     std::wstring colorKey;
     wchar_t side = 0; bool sideOn = false;   // a small button at the right end; picking it gives id + kSide
+    wchar_t side2 = 0; std::wstring says, says2;   // a second one left of it (id + 2 * kSide), and what each says while the mouse is on it
     int group = -1;             // a tab group's colour, drawn as a dot
 };
 // `at` is a screen point: the menu's top right corner when `fromRight`, else its top left.

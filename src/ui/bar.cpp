@@ -1,4 +1,5 @@
 #include "ui/bar.h"
+#include "common/text.h"
 #include "ui/theme.h"
 #include <commctrl.h>
 #include <uxtheme.h>
@@ -60,9 +61,10 @@ float Bar::chipWidth(const BarGroup& g) const {
     return n.empty() ? 20.f : std::min(150.f, Canvas::measure(n, { 12, true }) + 18);
 }
 // The open tab is as long as what it shows, between two limits. While its address is being typed it takes the full length.
+static constexpr float kMask = 23, kWord = 62;   // a private tab: the mask in front of the site's icon, and the word before its address
 bar::Shape Bar::shape() const {
     bar::Shape s; if (!m_.agent.empty() && !carries) { RECT r; GetClientRect(hwnd_, &r); float w = r.right / scaleOf(hwnd_); const bool brief = !m_.agentShort.empty(); s.agent = w < 820 ? 24.f : (std::min)(brief ? 130.f : 230.f, Canvas::measure(brief ? m_.agentShort : m_.agent, { 12, true }) + (brief ? 28 : 32)); s.stop = brief ? 28.f : 44.f; s.agentLeft = m_.agentLeft; } s.lead = m_.lead != 0; s.face = m_.face != nullptr; s.start = near_; s.list = list_; s.shown = shownNow_; s.edit = edit_ != nullptr; for (int i = 0; i < (int)m_.tabs.size(); i++) if (m_.tabs[i].sound && i != m_.active && !m_.tabs[i].pinned) s.loud.push_back(i); for (auto& g : m_.groups) s.chips.push_back({ g.first, g.count, chipWidth(g), g.folded });
-    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound || t.priv ? 22 : 0) + (t.canStar ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
+    if (m_.active < (int)m_.tabs.size() && !edit_) { auto& t = m_.tabs[m_.active]; float w = 9 + 23 + Canvas::measure(t.address) + 36 + (t.sound || (t.priv && !t.secret) ? 22 : 0) + (t.secret ? kMask + kWord : 0) + (t.canStar ? 22 : 0) + (t.insecure ? Canvas::measure(L"Not secure") + 8 : 0); s.active = std::clamp(w, bar::kTab, bar::kActive); }
     return s;
 }
 std::vector<float> Bar::rowWidths() const { std::vector<float> w; for (auto& t : l_.tabs) w.push_back(t.w); return w; }
@@ -129,7 +131,7 @@ std::wstring Bar::tipFor(Part p, int i) const {
     case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
     case Part::Star: return i < (int)m_.tabs.size() && m_.tabs[i].starred ? L"Bookmarked (Ctrl+D)" : L"Bookmark this page (Ctrl+D)";
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
-    case Part::Agent: return m_.agent + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return m_.agents > 1 ? L"Stop them all. For just one, click the name" : L"Stop. It has to ask before it can come back";
+    case Part::Agent: return m_.agent + L"\nClick to write to it, right-click for more" + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return m_.agents > 1 ? L"Stop them all. For just one, click the name" : L"Stop. It has to ask before it can come back";
     case Part::Lead: return m_.lead == 1 ? L"Main window. Closing it closes the side windows too" : L"Move these tabs back to the main window"; case Part::Face: return m_.who;
     case Part::Pin: return L"Stay on top (F7)"; case Part::More: return L"More";
     default: break;
@@ -173,31 +175,37 @@ void Bar::paint() {
         bar::Span s = l_.tabs[i]; auto at = drawn(m_.tabs[i].id, l_.fits(i) || held(i) ? s.x : 0, l_.fits(i) || held(i) ? s.w : 0); s = { shownLeft(i), held(i) ? s.w : at.w }; if (!l_.fits(i) && !held(i)) s.x = at.x; if (s.w < 2) continue; auto& b = m_.tabs[i]; bool a = i == m_.active, h = (hot_ == Part::Tab || hot_ == Part::CloseTab || hot_ == Part::Sound) && hotI_ == i;
         if (s.x + s.w < l_.strip.x || s.x > stripEnd) continue; c.clip(s.x - 2, 0, s.w + 4, bar::kHeight); if (!l_.fits(i) && !held(i)) h = false;
         if (held(i)) c.box(s.x - 2, y, s.w + 4, bar::kButtonH, t.bar);
+        const int look = b.secret ? privateLook() : 2; const bool night = b.secret && look == 0 && !carries; const auto& ink = night ? t.privText : t.text; const auto& soft = night ? t.privDim : t.dim; const auto& under0 = night ? h && !a ? t.privHover : t.priv : a ? t.tab : h ? t.hover : t.bar; const float lit = night ? .2f : 1; const auto& lit0 = night ? t.white : t.line;
         const int in = inGroup(i); const float ty = y + (in ? 3 : 0), th = bar::kButtonH - (in ? 6 : 0), tw = s.w - (in == 2 ? 4 : 0);
         const bool one = joined(i), pairOn = one && (a || i + (b.join == 1 ? 1 : -1) == m_.active);
         if (one) { float x0 = s.x - (b.join == 2 ? bar::kGap / 2 : 0), w0 = tw + bar::kGap / 2; auto k = a ? t.tab : h ? t.hover : t.tab; float o = a || h ? 1.f : pairOn ? .5f : 0.f; if (o > 0) { c.box(x0, ty, w0, th, k, 4, o); if (o == 1) c.box(b.join == 1 ? x0 + w0 - 4 : x0, ty, 4, th, k); } }
-        else if (carries) { } else if (a) c.box(s.x, ty, tw, th, t.tab, 4); else if (h) c.box(s.x, ty, tw, th, t.hover, 4);
-        if (!carries && !one) c.ring(s.x, ty, tw, th, b.apart && (a || b.beside) ? t.accent : h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, b.apart ? 1.5f : 1);   // clear: awake. Soft: asleep
+        else if (carries) { } else if (night) c.box(s.x, ty, tw, th, h && !a ? t.privHover : t.priv, 4); else if (a) c.box(s.x, ty, tw, th, t.tab, 4); else if (h) c.box(s.x, ty, tw, th, t.hover, 4);
+        if (night && one) c.box(s.x, ty, tw, th, h && !a ? t.privHover : t.priv, 4);
+        if (b.secret && look < 2 && !carries) c.dash(s.x, ty, tw, th, look ? a || !b.asleep ? t.strong : t.edge : t.privLine, 4, look ? 1.5f : 1);
+        else if (!carries && !one) c.ring(s.x, ty, tw, th, b.apart && (a || b.beside) ? t.accent : h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, b.apart ? 1.5f : 1);   // clear: awake. Soft: asleep
         if (b.beside && !one && !b.apart) c.box(s.x + 5, ty, tw - 10, 2, t.accent, 1);   // on show beside the open tab
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);
-        if (b.loading) c.spinner(x, y + 6, 16, turn_);
+        bool only = false; if (b.secret) {   // the mask never leaves: not with sound, not pinned, not in the narrowest tab
+            c.mask(x - .5f, y + 5.5f, 17, ink); only = (b.pinned && !a) || (!a && s.w < bar::kCloseMin + 30) || (a && edit_) || b.url.empty() || startsWith(b.url, L"peek://private"); if (!only) x += kMask; }
+        if (only) { }
+        else if (b.loading) c.spinner(x, y + 6, 16, turn_);
         else if (b.icon) c.picture(b.icon, x, y + 6, 16, o);
         else if (b.url.empty()) c.icon(0xE710, x, y + 6, 16, 16, t.dim, 10);
         else { std::wstring n = b.title.empty() ? b.address : b.title; c.box(x, y + 6, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, y + 6, 16, 16, t.white, { 10, true, Align::Center }); }
-        if (b.bolt) { c.box(x + 9, y + 13, 11, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(0xE945, x + 9, y + 13, 11, 12, t.accent, 10); }   // a priority tab
+        if (b.bolt) { c.box(x + 9, y + 13, 11, 12, under0, 3); c.icon(0xE945, x + 9, y + 13, 11, 12, t.accent, 10); }   // a priority tab
         x += 23;
         if (!(a && edit_) && (a || s.w >= bar::kCloseMin + 16)) {
-            const bool lock = b.priv && !heard; float right = starAt(i) ? s.x + starLeft(i) - 2 : lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
+            const bool lock = b.priv && !b.secret && !heard; if (b.secret && a && !carries && tw > 250) { c.text(L"Private", x, y, kWord - 14, bar::kButtonH, ink, { 13, true }); c.box(x + kWord - 11, y + 7, 1, bar::kButtonH - 14, soft, 0, .5f); x += kWord; } float right = starAt(i) ? s.x + starLeft(i) - 2 : lock ? s.x + closeLeft(i) - 20 : beside ? s.x + soundLeft(i) - 2 : s.x + s.w - (a || closable(i) ? 28 : 7);
             if (a && b.insecure) { std::wstring n = L"Not secure"; float w = Canvas::measure(n) + 8; c.text(n, x, y, (std::min)(w, right - x), bar::kButtonH, t.danger); x += w; }
-            if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
+            if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? ink : soft, {}, b.asleep && !a ? .6f : 1);
         }
-        if (b.priv && !heard && !(a && edit_)) { if (a || s.w >= bar::kCloseMin + 16) c.icon(b.secret ? 0xE727 : 0xE72E, s.x + closeLeft(i) - 18, y + 4, 16, 20, b.secret ? t.text : agentColor(1), b.secret ? 13.f : 11.f); else { c.box(x - 15, y + 14, 13, 12, h ? t.hover : t.bar, 3); c.icon(b.secret ? 0xE727 : 0xE72E, x - 15, y + 14, 13, 12, b.secret ? t.text : agentColor(1), 9); } }
-        if (b.apart && !heard && !b.priv && !(a && edit_)) { c.box(x - 15, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(0xE89F, x - 15, y + 14, 13, 12, t.accent, 10); }
-        if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
-        if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
-        if (starAt(i)) { float bx = s.x + starLeft(i); bool on = hot_ == Part::Star; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.starred ? 0xE735 : 0xE734, bx, y + 4, 21, 20, b.starred ? D2D1_COLOR_F{ 1, .8f, .3f, 1 } : on ? t.text : t.dim, 12); }
-        if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, t.line, 3); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? t.text : t.dim, 9); }
+        if (b.priv && !b.secret && !heard && !(a && edit_)) { if (a || s.w >= bar::kCloseMin + 16) c.icon(0xE72E, s.x + closeLeft(i) - 18, y + 4, 16, 20, agentColor(1), 11.f); else { c.box(x - 15, y + 14, 13, 12, h ? t.hover : t.bar, 3); c.icon(0xE72E, x - 15, y + 14, 13, 12, agentColor(1), 9); } }
+        if (b.apart && !heard && !b.priv && !(a && edit_)) { c.box(x - 15, y + 14, 13, 12, under0, 3); c.icon(0xE89F, x - 15, y + 14, 13, 12, t.accent, 10); }
+        if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, under0, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? soft : ink, 10); }
+        if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, lit0, 3, lit); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? soft : ink, 13); }
+        if (starAt(i)) { float bx = s.x + starLeft(i); bool on = hot_ == Part::Star; if (on) c.box(bx, y + 4, 21, 20, lit0, 3, lit); c.icon(b.starred ? 0xE735 : 0xE734, bx, y + 4, 21, 20, b.starred ? D2D1_COLOR_F{ 1, .8f, .3f, 1 } : on ? ink : soft, 12); }
+        if (closable(i) && (!slim || h)) { float bx = s.x + closeLeft(i); bool on = hot_ == Part::CloseTab && hotI_ == i; if (on) c.box(bx, y + 4, 20, 20, lit0, 3, lit); c.icon(0xE8BB, bx, y + 4, 20, 20, on || h ? ink : soft, 9); }
         if ((a && edit_) || flash_ == i) c.ring(s.x, ty, tw, th, t.accent);
         c.unclip();
     }
@@ -229,7 +237,8 @@ void Bar::paint() {
     if (l_.face.w > 0) { button(l_.face, Part::Face, 0); c.picture(m_.face, l_.face.x + 6, y + 4, 20); }
     auto cap = [&](const bar::Span& s, Part p, wchar_t g) { if (s.w <= 0) return; bool h = hot_ == p, x = p == Part::Close; if (h) c.box(s.x, 0, s.w, bar::kHeight - 1, x ? t.danger : t.hover); c.icon(g, s.x, 0, s.w, bar::kHeight - 1, h && x ? t.white : t.text, 10); };
     cap(l_.minimise, Part::Minimise, 0xE921); cap(l_.maximise, Part::Maximise, m_.maximised ? 0xE923 : 0xE922); cap(l_.close, Part::Close, 0xE8BB);
-    if (m_.line) c.box(0, bar::kHeight - 2, c.width(), 2, m_.color); else c.line(0, bar::kHeight - .5f, c.width(), bar::kHeight - .5f, t.line);
+    const bool hidden1 = m_.active >= 0 && m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].secret && privateLook() < 2;
+    if (m_.line) c.box(0, bar::kHeight - 2, c.width(), 2, m_.color); else if (hidden1) for (float x = 0; x < c.width(); x += 12) c.box(x, bar::kHeight - 2, 7, 2, t.strong); else c.line(0, bar::kHeight - .5f, c.width(), bar::kHeight - .5f, t.line);
 }
 void Bar::placeEdit() {
     if (!edit_ || m_.active >= (int)l_.tabs.size()) return;
@@ -294,10 +303,11 @@ LRESULT Bar::on(UINT m, WPARAM w, LPARAM l) {
     case WM_CAPTURECHANGED: if (agentHeld_) { agentHeld_ = false; return 0; } heldGroup_ = 0; if (dragLost) dragLost((HWND)l); return 0;
     case WM_LBUTTONUP: { if (agentHeld_) { bool moved = agentMoved_; ReleaseCapture(); agentHeld_ = false; down_ = Part::None; if (!moved && press) press(Part::Agent, 0); return 0; } if (heldGroup_) { int id = heldGroup_; bool moved = groupMoves_; heldGroup_ = 0; ReleaseCapture(); down_ = Part::None; if (!moved && press) press(Part::Group, id); return 0; } if (GetCapture() == h && dragDrop) { ClientToScreen(h, &p); dragDrop(p); return 0; } Part k = hit(p, &i), d = down_; down_ = Part::None; if (k == d && i == downI_ && k != Part::None && press) { if (k == Part::CloseTab) hold(); press(k, i); } return 0; }
     case WM_MBUTTONUP: if (hit(p, &i) == Part::Tab || hit(p, &i) == Part::CloseTab) if (closeTab) { hold(); closeTab(i); } return 0;
-    case WM_RBUTTONUP: if (Part k = hit(p, &i); (k == Part::Agent || k == Part::AgentStop) && press) { press(Part::Agent, 0); return 0; } if (hit(p, &i) == Part::Group && groupMenu) { int id = m_.groups[i].id; ClientToScreen(h, &p); groupMenu(id, p); return 0; } if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Star || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
+    case WM_RBUTTONUP: if (Part k = hit(p, &i); (k == Part::Agent || k == Part::AgentStop) && press) { press(Part::Agent, 1); return 0; } if (hit(p, &i) == Part::Group && groupMenu) { int id = m_.groups[i].id; ClientToScreen(h, &p); groupMenu(id, p); return 0; } if (Part k = hit(p, &i); (k == Part::Tab || k == Part::CloseTab || k == Part::Star || k == Part::Sound) && tabMenu && !(edit_ && i == m_.active)) { ClientToScreen(h, &p); tabMenu(i, p); return 0; } if (hit(p, &i) == Part::Extension && extensionMenu) extensionMenu(i); return 0;
     case WM_MOUSEWHEEL: if (hidden()) { near_ = std::clamp(l_.first + (GET_WHEEL_DELTA_WPARAM(w) < 0 ? 1 : -1), 0, (int)m_.tabs.size() - 1); int to = near_; remember(); l_.first = to; relayout(false); } return 0;
     case WM_TIMER: if (w == 5) { KillTimer(h, 5); shownNow_ = 0; relayout(); return 0; } if (w == 3) { slide(); return 0; } if (w == 4) { KillTimer(h, 4); letGo(); return 0; } if (w == 1) { turn_ += .042f; if (turn_ > 1) turn_ -= 1; } else { flash_ = -1; KillTimer(h, 2); } InvalidateRect(h, nullptr, FALSE); return 0;
-    case WM_CTLCOLOREDIT: SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;
+    case WM_CTLCOLOREDIT: if (m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].secret && !privateLook()) { static HBRUSH night = nullptr; static COLORREF of = 0; auto k = gdi(theme().priv); if (!night || of != k) { if (night) DeleteObject(night); night = CreateSolidBrush(of = k); } SetTextColor((HDC)w, gdi(theme().privText)); SetBkColor((HDC)w, k); return (LRESULT)night; }
+        SetTextColor((HDC)w, gdi(theme().text)); SetBkColor((HDC)w, gdi(theme().tab)); return (LRESULT)tabBrush_;
     case WM_COMMAND: if (HIWORD(w) == EN_CHANGE && edit_ && (HWND)l == edit_ && !quiet_ && typing) typing(typed()); return 0;
     case WM_SIZE: relayout(); SetTimer(h, 5, 250, nullptr); return 0;   // while a window is being resized tabs come back a little late, so they don't flicker. Once it rests, all that fit do
     case WM_ERASEBKGND: return 1;

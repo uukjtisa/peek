@@ -26,6 +26,7 @@ void Shared::weighStorage() {
 }
 void Shared::storageAsked(Window* w, const std::wstring& what) {
     if (what == L"look") { weighStorage(); return; }
+    if (what == L"setup") { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); auto cmd = L"--setup --root \"" + root + L"\""; ShellExecuteW(w->hwnd(), nullptr, e, cmd.c_str(), nullptr, SW_SHOWNORMAL); return; }
     ComPtr<ICoreWebView2> v; for (auto& k : windows) if (auto* any = k->anyView()) { v = any; break; } ComPtr<ICoreWebView2_13> v13; ComPtr<ICoreWebView2Profile> p; ComPtr<ICoreWebView2Profile2> p2; if (v && SUCCEEDED(v.As(&v13)) && SUCCEEDED(v13->get_Profile(&p))) p.As(&p2);
     if (what == L"clean" || what == L"offline") {   // never site data as a whole: it holds RedDot's recordings
         auto kind = what == L"clean" ? COREWEBVIEW2_BROWSING_DATA_KINDS_DISK_CACHE : COREWEBVIEW2_BROWSING_DATA_KINDS_CACHE_STORAGE; if (what == L"clean") std::thread([data = data] { fs::path d = data; drop(d / L"Profile" / L"EBWebView" / L"Crashpad", 3, [](auto& f) { return lower(f.extension().wstring()) == L".dmp"; }); drop(d / L"Logs", 14, [](auto&) { return true; }); }).detach();

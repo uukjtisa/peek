@@ -11,6 +11,8 @@ class Parts {
 public:
     explicit Parts(Shared& s) : s_(s) {}
     void begin(); void settle();                                   // begin: reads the choices. settle: a while after the start, gets what is wanted and missing, and clears what no version needs
+    bool here(const std::wstring& name) const;                     // its file is there, without reading it
+    void rest();                                                   // the last game is closed: what was opened for the games leaves memory
     bool have(const std::wstring& name); std::string read(const std::wstring& name, const std::string& file);   // empty when the part isn't here
     bool wanted(const std::wstring& name) const; void want(const std::wstring& name, bool on);   // off: it is removed too
     void get(const std::wstring& name, std::function<void(bool ok)> then = {});   // from beside the exe, or from the release of this very version. `then` runs on the main thread

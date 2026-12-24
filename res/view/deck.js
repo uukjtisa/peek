@@ -13,6 +13,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     super(); this.song = null; this.at = 0; this.speed = 0; this.told = false; this.blocks = 0;
     this.port.onmessage = ({ data }) => {
       if (data.type === 'load') { this.song = [data.left, data.right || data.left].map((b) => new Int16Array(b)); this.step = data.sampleRate / sampleRate; this.at = 0; }
+      if (data.type === 'free') this.song = null;
       if (data.type === 'seek') this.at = data.position;
       this.told = false;
     };
@@ -35,7 +36,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     return true;
   }
 });`;
-  let audioCtx = null, analyser = null, node = null, deckGain = null, loadedFor = null, loading = false;
+  let audioCtx = null, analyser = null, node = null, deckGain = null, loadedFor = null, loading = false, later = null;
   const state = { angle: 0, speed: 0, playing: false, held: '', letGo: false, position: 0, length: 0, sourceSR: 44100, posAt: 0, kicks: null, baseBpm: null };
 
   // ----- the record takes over, and gives back -----
@@ -77,13 +78,13 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     state.speed = goal + (state.speed - goal) * Math.exp(-dt / ease);
     if (on && giving !== handed && Math.abs(state.speed - goal) < 0.017) { state.speed = goal; state.letGo = false; give(); handed = giving; }
     if (!goal && Math.abs(state.speed) < 0.0006) state.speed = 0;
-    state.angle += state.speed * TURN * dt;
+    state.angle += state.speed * TURN * dt * (on ? 1 : api.feel?.('spin') ?? 1);
     if (on && node) node.parameters.get('speed').value = state.speed;
   }
   let handed = -1;
   // ----- the song, whole, in memory: that is what can be scratched -----
   async function load(bytes, name) {
-    if (loading || loadedFor === name || !audioCtx) return; loading = true;
+    if (loading) { later = [bytes, name]; return; } if (loadedFor === name || !audioCtx) return; loading = true;
     try {
       if (!node) {
         await audioCtx.audioWorklet.addModule('data:text/javascript;base64,' + btoa(unescape(encodeURIComponent(WORKLET))));
@@ -91,17 +92,18 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
         node.port.onmessage = (e) => { const d = e.data; if (d.type === 'pos') { state.position = d.position; state.posAt = performance.now(); } else if (d.type === 'ended' && on && !state.held) { on = false; giving++; ramp(deckGain, 0, TAIL); ramp(api.song(), 1, TAIL); node.parameters.get('speed').value = 0; api.ended(); } };
         deckGain = audioCtx.createGain(); deckGain.gain.value = 0; node.connect(deckGain); api.plug(deckGain);
       }
-      const b = await audioCtx.decodeAudioData(bytes), whole = async (x) => { const o = new Int16Array(x.length); for (let i = 0; i < x.length;) { for (const e = Math.min(x.length, i + 2e6); i < e; i++) { const s = x[i] * 32768; o[i] = s > 32767 ? 32767 : s < -32768 ? -32768 : s; } await new Promise((r) => setTimeout(r)); } return o.buffer; };
-      const left = await whole(b.getChannelData(0)), right = b.numberOfChannels > 1 ? await whole(b.getChannelData(1)) : null;
+      const b = await audioCtx.decodeAudioData(bytes); if (name !== api.name) throw 0;   // another song by now
+      const whole = async (x) => { const o = new Int16Array(x.length); for (let i = 0; i < x.length;) { for (const e = Math.min(x.length, i + 2e6); i < e; i++) { const s = x[i] * 32768; o[i] = s > 32767 ? 32767 : s < -32768 ? -32768 : s; } await new Promise((r) => setTimeout(r)); } return o.buffer; };
+      const left = await whole(b.getChannelData(0)), right = b.numberOfChannels > 1 ? await whole(b.getChannelData(1)) : null; if (name !== api.name) throw 0;
       state.length = b.length; state.sourceSR = b.sampleRate; node.port.postMessage({ type: 'load', left, right, sampleRate: b.sampleRate }, right ? [left, right] : [left]); loadedFor = name;
-    } catch (e) { console.warn('[deck]', e); } loading = false;
+    } catch (e) { if (e) console.warn('[deck]', e); } loading = false; if (later) { const l = later; later = null; if (l[1] === api.name) load(...l); }
   }
   // ----- kicks and tempo, from a small copy of the song (8 kHz is plenty below 150 Hz) -----
   async function learnBeats(buffer) {
     const offline = new OfflineAudioContext(1, buffer.length, buffer.sampleRate), src = offline.createBufferSource(); src.buffer = buffer;
     const lp = offline.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 150; lp.Q.value = 1; src.connect(lp).connect(offline.destination); src.start(0);
     const data = (await offline.startRendering()).getChannelData(0), sr = buffer.sampleRate;
-    const k = kicksOf(data, sr); state.kicks = { pos: k.pos.map((p) => p / sr), str: k.str }; lastHeard = null; state.baseBpm = bpmOf(data, sr);
+    const k = kicksOf(data, sr); return { k: Array.from(k.pos, (p) => +(p / sr).toFixed(3)), s: Array.from(k.str, (v) => Math.round(v * 99)), b: bpmOf(data, sr) };
   }
   function bpmOf(data, sr) {
     // How strongly the low end rises, 100 times a second, laid over itself: the beat is the distance at which it fits best
@@ -144,10 +146,10 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   let W = 0, H = 0, DPR = 1, coverImg = null;
   function resize() {
     const box = host.getBoundingClientRect(), s = stage.getBoundingClientRect(); if (!box.width || !s.width) return;
-    DPR = Math.min(2, window.devicePixelRatio || 1); W = box.width; H = box.height;
+    DPR = api.light?.() ? 1 : Math.min(2, window.devicePixelRatio || 1); W = box.width; H = box.height;
     for (const c of [bg, fg]) { c.width = W * DPR; c.height = H * DPR; } slimeCv.width = Math.ceil(W * SLIME_SCALE); slimeCv.height = Math.ceil(H * SLIME_SCALE);
     disc.x = s.left - box.left + s.width / 2; disc.y = s.top - box.top + s.height / 2; const avail = Math.max(120, Math.min(s.height, s.width));
-    disc.r = api.big() ? avail * 0.38 : Math.min(50 + Math.min(W, H) * 0.14, avail * 0.42); computeWalls(); buildArt(); initParticles();
+    disc.r = api.big() ? avail * 0.38 : Math.min(50 + Math.min(W, H) * 0.14, avail * 0.42); disc.r *= api.feel?.('size') ?? 1; computeWalls(); buildArt(); initParticles();
   }
   // ----- Palette: k-means on the cover, sorted dark → light -----
   let pal = { dark: [20, 40, 36], mid: [70, 120, 105], light: [200, 235, 225] };
@@ -216,11 +218,12 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   let bgArt = null, discArt = null;
   function buildArt() {
     if (!W) return;
-    bgArt = document.createElement('canvas');
+    const own = api.back?.(W, H);   // his choice of background; without one it is the cover, as ever
+    bgArt = own || document.createElement('canvas');
     const bw = Math.ceil(W / 2), bh = Math.ceil(H / 2);
-    bgArt.width = bw; bgArt.height = bh;
+    if (!own) { bgArt.width = bw; bgArt.height = bh; }
     const b = bgArt.getContext('2d');
-    if (coverImg) {
+    if (own) { } else if (coverImg) {
       const s = Math.max(bw / coverImg.width, bh / coverImg.height) * 1.15;
       b.filter = 'blur(14px)';
       b.drawImage(coverImg, (bw - coverImg.width * s) / 2, (bh - coverImg.height * s) / 2, coverImg.width * s, coverImg.height * s);
@@ -228,7 +231,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     } else { b.fillStyle = rgb(pal.dark); b.fillRect(0, 0, bw, bh); }
     const v = b.createRadialGradient(bw / 2, bh / 2, 0, bw / 2, bh / 2, Math.hypot(bw, bh) / 2);
     v.addColorStop(0, 'rgba(0,0,0,.35)'); v.addColorStop(1, 'rgba(0,0,0,.8)');
-    b.fillStyle = v; b.fillRect(0, 0, bw, bh);
+    if (!own) { b.fillStyle = v; b.fillRect(0, 0, bw, bh); }
 
     // Disc: the picture itself, centre-cropped square, clipped round. No rim.
     const R = disc.r, S = Math.ceil(R * 2 * DPR);
@@ -504,7 +507,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   let parts = [];
   function initParticles() {
     parts = [];
-    const n = Math.round((W * H) / 9000);
+    const n = Math.round((W * H) / 9000 * (api.feel?.('dots') ?? 1) * (api.light?.() ? 0.5 : 1));
     for (let i = 0; i < n; i++) parts.push(newParticle(true));
   }
   function newParticle(anywhere) {
@@ -576,11 +579,16 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
     step(dt); if ((on || !a.paused) && sampleAudio(t)) { analyse(t, dt); computeDrive(dt); } else { kick *= 0.9; bassLevel *= 0.9; for (let i = 0; i < N; i++) drive[i] *= 0.9; }
     texts = api.texts?.() || []; power = api.wave?.() ?? 1;
     ringRot = state.angle * 0.12 * Math.PI / 180; computeWalls(); stepSlime(dt);
-    const shake = kick > 0.6 ? (kick - 0.6) * 6 : 0, ox = (Math.random() - 0.5) * shake, oy = (Math.random() - 0.5) * shake; for (const c of [bg, slimeCv, fg]) c.style.transform = shake ? `translate(${ox}px,${oy}px)` : '';
+    const shake = kick > 0.6 ? (kick - 0.6) * 6 * (api.feel?.('shake') ?? 1) : 0, ox = (Math.random() - 0.5) * shake, oy = (Math.random() - 0.5) * shake; for (const c of [bg, slimeCv, fg]) c.style.transform = shake ? `translate(${ox}px,${oy}px)` : '';
     drawBg(dt); drawSlime(); drawDisc(); let m = Math.abs(state.speed); if (m < 0.0015) for (const v of vel) if (Math.abs(v) > 0.6) { m = 1; break; } return on || m >= 0.0015 || drops.length > 0 || kick > 0.02; }
   // another disc is drawn elsewhere: only the record's turning is kept here. How far the hand has turned it, in degrees, and whether it still moves
   function turn(t, x, y, r) { const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0.016); lastT = t; disc.x = x; disc.y = y; disc.r = r; size0 = ''; const was = state.angle, free = !on; step(dt); return { by: free ? 0 : state.angle - was, more: on || Math.abs(state.speed) >= 0.0015 }; }
-  return { get disc() { return disc; }, frame, turn, load, learnBeats, now, get on() { return on; }, get playing() { return state.playing; }, get ready() { return !!node && loadedFor === api.name; }, get bpm() { return state.baseBpm; }, state,
+  return { get disc() { return disc; }, redo: resize, frame, turn, load, learnBeats, now,
+    beats(f) { state.kicks = { pos: Float64Array.from(f.k), str: Float32Array.from(f.s, (v) => v / 99) }; lastHeard = null; state.baseBpm = f.b || null; },
+    free() { if (node) node.port.postMessage({ type: 'free' }); loadedFor = null; },
+    // another song from here: the record lets go at once
+    fresh() { giving++; handed = giving; if (on) { on = false; ramp(deckGain, 0, TAIL); ramp(api.song(), 1, TAIL); node.parameters.get('speed').value = 0; } state.playing = false; state.held = ''; state.letGo = false; state.kicks = null; state.baseBpm = null; lastHeard = null; this.free(); },
+    get on() { return on; }, get playing() { return state.playing; }, get ready() { return !!node && loadedFor === api.name; }, get bpm() { return state.baseBpm; }, state,
     start(ctx, tap) { audioCtx = ctx; analyser = ctx.createAnalyser(); analyser.fftSize = FFT; analyser.smoothingTimeConstant = 0; tap(analyser); },
     cover(img) { coverImg = img; if (img) { try { pickPalette(img); } catch {} } buildArt(); },
     toggle() { if (!on && !take()) return false; state.playing = !state.playing; state.letGo = false; handed = -1; api.changed(); api.draw(); return true; },   // the record slows to a stop, and gets back up to speed

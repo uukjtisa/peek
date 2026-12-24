@@ -75,7 +75,7 @@ private:
     bool held(int i) const { return i >= 0 && (i == dragged_ || i == other()); }
     bool joined(int i) const { if (i < 0 || i >= (int)m_.tabs.size() || i >= (int)l_.tabs.size() || !m_.tabs[i].join || carries) return false; int o = i + (m_.tabs[i].join == 1 ? 1 : -1); return o >= 0 && o < (int)m_.tabs.size() && o < (int)l_.tabs.size() && m_.tabs[o].join && ((l_.fits(i) && l_.fits(o)) || held(i)); }   // drawn as one with its other half
     bool starAt(int i) const { return i == m_.active && i < (int)m_.tabs.size() && m_.tabs[i].canStar && !edit_ && !carries && l_.tabs[i].w >= 170; }
-    float starLeft(int i) const { auto& t = m_.tabs[i]; return closeLeft(i) - (t.sound || t.priv ? 44 : 22); }
+    float starLeft(int i) const { auto& t = m_.tabs[i]; return closeLeft(i) - (t.sound || (t.priv && !t.secret) ? 44 : 22); }
     float soundLeft(int i) const { return closeLeft(i) - 22; }
     bool soundButton(int i) const { return i == m_.active || l_.tabs[i].w >= bar::kSoundMin; }   // narrower (a pinned tab), a small speaker sits on the icon and a click opens the tab
     float closeLeft(int i) const { auto& t = l_.tabs[i]; return t.w - (i == m_.active || t.w >= bar::kCloseMin ? 25 : 20); }

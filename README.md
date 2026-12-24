@@ -64,9 +64,11 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Your home screen elsewhere.** `peek://extras` puts it on the new tabs of your other browsers, and on your phone over your own
   Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
-- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, an arena
-  shooter, a city to wreck and a ragdoll lab. They are paused the moment your page is back.
-- **Private tabs.** Ctrl+Shift+N. Their logins live in memory and go with the last one, and Peek writes nothing about them down.
+- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena,
+  Peek-a-boo, a ragdoll lab and the dinosaur. They are paused the moment your page is back.
+- **Private tabs you can't mistake.** Ctrl+Shift+N. Dark, dashed and with a mask in front, also in a light window. RedDot and the shield work in
+  them, and other extensions when you allow them. When the last one closes, everything from them is deleted. A panic key closes and
+  wipes them all, and they can lock with your PIN, stay out of screenshots, or open by themselves for sites you choose.
 - **Profiles.** School, work and home each get their own logins, tabs, extensions and windows, with their own face in the bar
   and their own shortcut. A profile can ask for your Windows PIN, and a guest window forgets everything when it closes.
 - **A main window and side windows.** Closing a side window closes only its tabs. Closing the main one closes Peek, and every
@@ -100,14 +102,19 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
   diagrams), pictures you can crop and draw on, a video player with instant previews, frame by frame, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
   moves with the beat, shows lyrics, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
+- **The music player** goes from song to song without a gap, or lets them flow into each other. It has a queue, playlists as normal `.m3u8`
+  files, the same loudness for every song, and lyrics that light up word by word. No timed lyrics? Tap them in yourself. Fix a song's title,
+  artist and cover, turn a line into a picture, and share your whole look as a code. Nearly everything about how it looks is a slider.
 - **PDFs** open in a tab too, and web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.
   The instructions Peek gives them update with Peek, unless you changed them yourself.
+- **Call an agent from any page.** Click its name in the bar and write to it, with pictures, a piece you crop from the page, or the very thing
+  you point at. It answers in the same small window, which floats or docks at the side.
 - **Its own pages when something fails.** No internet, a wrong address, a site that is down: a plain reason, what to try, and
   Peek loads the page by itself once it answers.
-- **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
+- **For people who build pages:** phone-size view, stay on top, developer tools with a Peek tab that pretends no internet, a slow PC, another screen, language or date, and a command that opens a file or
   brings its tab forward.
 
 | Right-click a tab | Extensions |
@@ -148,15 +155,18 @@ servers, and tabs that are playing or have something typed in them are never let
 
 ## Installing it
 
-1. Download `peek.exe` from [the latest release](https://github.com/uukjtisa/peek/releases/latest).
-2. Put it where you want it to live, and open it. There is no installer: the first start asks which parts you want.
+1. Download `peek.exe` from [the latest release](https://github.com/uukjtisa/peek/releases/latest) and open it. It is its own installer.
+2. Pick **Needed only**, **Full** or **Custom**. It needs no administrator and no restart. Or choose **Just run it**: then nothing is installed.
 
 | Part | Size | For |
 |---|---|---|
 | Peek itself | under 7 MB | everything not listed here |
 | Document tools | 1.7 MB | the code editor, math and diagrams |
 | RedDot | 0.9 MB | downloading videos and sound |
-| Games | 1.4 MB | the four games |
+| Games | 1.4 MB | the games |
+
+Everything is fetched and checked before anything on your PC changes, so a lost connection never leaves half an install. Opening `peek.exe`
+again offers Update, Change, Repair, Move and Remove. Windows' list of apps has it too.
 
 Add or remove a part any time under **Settings > Storage and parts**. That page also shows what takes room, cleans it, and moves
 Peek's folder to another drive. For a PC without internet, take `Peek-<version>-full.zip`: it holds everything.
@@ -166,11 +176,12 @@ it in when you close Peek. Parts update with it, and one that can't be fetched n
 `peek://about`.
 
 Windows may warn you, because the exe isn't signed: choose **More info**, then **Run anyway**. The release lists its
-SHA-256 if you want to check the file. Peek is built and tested on Windows 11, 64-bit. Windows 10 should work with the
-[WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) installed, but nobody has tried it yet.
+SHA-256 if you want to check the file. Peek is made and tested on Windows 11, 64-bit. **Windows 10 is
+not tested.** If the [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) is missing, setup gets it from Microsoft.
 
-To open web files with Peek, use **⋯ > Open files with Peek…**. To remove Peek, delete the exe and the folder
-`%LOCALAPPDATA%\Peek`.
+To open web files with Peek, use **⋯ > Open files with Peek…**. To remove Peek, use Windows' list of
+apps or open `peek.exe` again. It asks what to do with your data; keeping it is ticked. A Peek you only ran is gone once you delete the exe
+and the folder `%LOCALAPPDATA%\Peek`.
 
 ## From a terminal
 
@@ -186,6 +197,10 @@ peek --guest ...            open it in a guest window, which keeps nothing
 
 The command returns at once; the window stays open.
 
+Setting it up without a window: `peek.exe --install --silent`, with `--preset needed`, `--with NAMES`, `--without NAMES` or `--dir FOLDER`. The names are
+`documents`, `reddot`, `games`, `desktop`, `word`, `open`, `agents` and `start`. `--repair --silent` checks every file, and `--uninstall --silent`
+removes Peek and keeps your data unless you add `--data remove`. Exit codes: 0 done, 1 failed, 2 bad option.
+
 For AI agents there is `peek agent ...`; `peek agent help` lists it all, and `peek agent mcp` serves apps that use MCP.
 Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 
@@ -199,7 +214,7 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+N, Ctrl+O, Ctrl+J | new window, open a file, downloads |
 | Ctrl+D, Ctrl+Shift+B, Ctrl+H | bookmark this page, all bookmarks, history |
 | Ctrl+Shift+S | two pages side by side |
-| Ctrl+Shift+N | new private tab |
+| Ctrl+Shift+N, Ctrl+Shift+Backspace | new private tab, close and wipe all private tabs |
 | Ctrl+Shift+L | search part of the page with Google Lens, when signed in to Google |
 | F7, F8, F9 | stay on top, phone size, hide the bar |
 | F11, F12 | full screen, developer tools |
@@ -227,7 +242,7 @@ program running as you could reach them.
 ## What it keeps, and what it contacts
 
 Your tabs, history, bookmarks, logins and extensions stay in `%LOCALAPPDATA%\Peek` on your PC. Peek has no account and sends
-nothing to its maker. Unsaved writing, and where you stopped in a book or a video, are kept there too. A Markdown file can load pictures from the web, as it does on GitHub. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
+nothing to its maker. Unsaved writing, and where you stopped in a book or a video, are kept there too. The music player asks [LRCLIB](https://lrclib.net) for lyrics, and the video player asks [OpenSubtitles](https://www.opensubtitles.com) for subtitles with your own free key, only when you press the button. A Markdown file can load pictures from the web, as it does on GitHub. The Network part of `peek://monitoring` sends small checks to Cloudflare, and asks Team Cymru's
 public DNS which provider you use, only while you have it open. Your speed is rated on your PC, from a table inside Peek. On its own it contacts the Chrome Web Store, for the shield's engine and for extension updates every
 two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
 [privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
@@ -273,8 +288,9 @@ so Peek declines it. Passkeys you ask for are left alone.
 
 The ad blocker can't catch trackers disguised as part of the site itself.
 
-Extensions don't run in private tabs. Peek blocks about 100,000 ad and tracker servers there by itself, but it doesn't hide the empty
-boxes they leave. An extension set to work "Only when clicked" starts again when you press its button on a new site, and some pages
+Private tabs run in a second page engine, so the first one takes a moment longer to open and they use more memory. Until the last one closes, their
+data lies in a temporary folder on your disk; a helper deletes it even if Peek crashes. With **Strict** on, nothing touches the disk, but no
+extension works there and Peek blocks about 100,000 ad and tracker servers by itself. An extension set to work "Only when clicked" starts again when you press its button on a new site, and some pages
 need a reload after that.
 
 ## Building it

@@ -1,4 +1,6 @@
 #include "net/standards.h"
+#include "setup/plan.h"
+#include "tags/tags.h"
 #include "shield/rules.h"
 #include "shield/hosts.h"
 #include "pilot/rules.h"
@@ -125,11 +127,23 @@ static void zooms() {
     Zooms z; CHECK(z.of(L"https://a.com/") == 1); CHECK(z.set(L"https://a.com/x", 1.25) && !z.set(L"https://www.a.com/y", 1.25)); CHECK(z.of(L"https://a.com/other") == 1.25 && z.of(L"https://b.com/") == 1); CHECK(!z.set(L"about:blank", 2) && !z.set(L"https://a.com/", 99)); Zooms q; q.read(z.text()); CHECK(q.sites == z.sites && z.text() == L"125\ta.com\n"); CHECK(z.set(L"https://a.com/", 1) && z.sites.empty()); q.read(L"junk\n\n900\tx\n100\ty\n"); CHECK(q.sites.empty());
 }
 static void packs() {
+    { std::string big; for (int i = 0; i < 9000; i++) big += "line " + std::to_string(i % 90) + "\n"; auto s = writePack({ { "big.js", big }, { "x", "y" } }); Pack k; CHECK(s.size() < big.size() / 5 && s.compare(0, 10, "PEEKPART2\n") == 0 && k.open(s) && k.read("big.js") == big && k.read("x") == "y"); for (size_t i = 0; i < s.size(); i += 7) { Pack q; CHECK(!q.open(s.substr(0, i))); } }
     auto b = writePack({ { "a.html", "hello" }, { "b.gz", std::string("\n\n\0x", 4) }, { "empty", "" } }); Pack p; CHECK(p.open(b)); CHECK(p.read("a.html") == "hello" && p.read("b.gz").size() == 4 && p.has("empty") && !p.has("c") && p.names().size() == 3);
     for (size_t i = 0; i < b.size(); i++) { Pack k; CHECK(!k.open(b.substr(0, i))); } Pack k; CHECK(!k.open(b + "x")); CHECK(!k.open("PEEKPART1\na\t99999999999\n\nx")); CHECK(printOf("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     const std::string home = "https://github.com/uukjtisa/peek/releases/", d(64, 'a'); auto news = [&](const std::string& parts) { return "{\"tag_name\":\"v9.0.0\",\"html_url\":\"" + home + "tag/v9.0.0\",\"assets\":[{\"name\":\"peek.exe\",\"size\":5000000,\"digest\":\"sha256:" + d + "\",\"browser_download_url\":\"" + home + "download/v9.0.0/peek.exe\"}]" + parts + "}"; };
     auto part = [&](const std::string& n, const std::string& u, const std::string& f) { return "{\"name\":\"" + n + "\",\"size\":4000,\"digest\":\"sha256:" + f + "\",\"url\":\"" + u + "\"}"; };
     Release r; CHECK(readRelease(news(""), r) && r.parts.empty()); CHECK(readRelease(news(",\"parts\":[" + part("games", home + "download/v9.0.0/games.pack", d) + "," + part("../x", home + "x", d) + "," + part("evil", "https://evil.example/x", d) + "," + part("short", home + "x", "aa") + "]"), r) && r.parts.size() == 1 && r.parts[0].name == L"games" && r.parts[0].size == 4000);
+}
+static void setupAndSongs() {
+    {   // setting up: the choices, and which peek.exe is a setup at all
+        std::vector<SetupPart> all = { { L"documents" }, { L"games" }, { L"more", L"", L"", 5, true } }; auto n = wishFor(Preset::Needed, all), f = wishFor(Preset::Full, all); CHECK(n.parts.empty() && !n.desktop && !n.word && f.parts.size() == 2 && f.word && !f.agents && !f.start);
+        SetupWish w; std::wstring bad; CHECK(readSetup({ L"--install", L"--preset", L"needed", L"--with", L"games,word", L"--silent" }, all, w, bad) && w.parts.size() == 1 && w.word && w.silent && !w.desktop); CHECK(!readSetup({ L"--install", L"--with", L"nonsense" }, all, w, bad) && !bad.empty()); bad.clear(); CHECK(!readSetup({ L"--install", L"--dir", L"C:\\Windows\\Peek" }, all, w, bad)); bad.clear(); CHECK(readSetup({ L"--uninstall", L"--data", L"remove" }, all, w, bad) && w.remove && !w.keep); CHECK(readSetup({ L"--uninstall" }, all, w, bad) && w.keep); CHECK(!isSetup({ L"https://example.com" }) && !isSetup({}));
+        Installed no, yes{ L"C:\\P\\peek.exe", L"0.24.1", true }; CHECK(setupCase(true, L"D:\\x\\peek.exe", L"0.25.0", no, false) == SetupCase::New); CHECK(setupCase(true, L"D:\\x\\peek.exe", L"0.25.0", no, true) == SetupCase::Off); CHECK(setupCase(true, L"c:\\p\\PEEK.exe", L"0.25.0", yes, true) == SetupCase::Off); CHECK(setupCase(true, L"D:\\x\\peek.exe", L"0.25.0", yes, true) == SetupCase::Newer); CHECK(setupCase(true, L"D:\\x\\peek.exe", L"0.24.1", yes, true) == SetupCase::Same); CHECK(setupCase(true, L"D:\\x\\peek.exe", L"0.23.0", yes, true) == SetupCase::Off); CHECK(setupCase(false, L"D:\\x\\peek.exe", L"0.25.0", no, false) == SetupCase::Off);
+        CHECK(pathWith(L"%A%\\b;C:\\c", L"D:\\Peek") == L"%A%\\b;C:\\c;D:\\Peek"); CHECK(pathWith(L"d:\\peek\\;C:\\c", L"D:\\Peek") == L"d:\\peek\\;C:\\c"); CHECK(pathWith(L"", L"D:\\Peek") == L"D:\\Peek"); CHECK(pathWithout(L"C:\\a;D:\\Peek\\;;C:\\b", L"D:\\Peek") == L"C:\\a;;C:\\b"); CHECK(pathWithout(L"C:\\a;C:\\b;", L"D:\\Peek") == L"C:\\a;C:\\b;"); CHECK(!dirTrouble(L"Peek").empty() && !dirTrouble(L"C:\\Program Files\\Peek").empty() && dirTrouble(L"D:\\Tools\\Peek").empty()); }
+    {   // a song's details: what isn't changed stays letter for letter, and the sound always does
+        std::string id = "ID3\x03"; id += std::string(2, '\0'); auto frame = [](const std::string& k, const std::string& b) { std::string o = k; for (int i = 3; i >= 0; i--) o += (char)(b.size() >> i * 8); return o + std::string(2, '\0') + b; }; auto body = frame("TIT2", std::string("\0Old", 4)) + frame("TPE1", std::string("\0A\0B", 4)) + frame("TCON", std::string("\0Pop", 4)); std::string size; for (int i = 3; i >= 0; i--) size += (char)(body.size() >> i * 7 & 127); std::string sound = "\xFF\xFB\x90\x64" + std::string(400, 'x'), file = id + size + body + sound, was = file, why;
+        SongTags t; CHECK(readTags(file, t) && t.title == "Old" && t.artist == "A, B"); t.title = "N\xC3\xA9w"; CHECK(writeTags(file, t, why) && why.empty()); SongTags r; CHECK(readTags(file, r) && r.title == t.title && r.artist == "A, B" && soundOf(file) == soundOf(was) && file.find("Pop") != std::string::npos && file.find(std::string("\0A\0B", 4)) != std::string::npos);
+        r.cover = "\x89PNG" + std::string(50, 'c'); CHECK(writeTags(file, r, why)); SongTags c; CHECK(readTags(file, c) && c.cover == r.cover); c.cover.clear(); c.noCover = true; CHECK(writeTags(file, c, why)); SongTags d; CHECK(readTags(file, d) && d.cover.empty()); std::string junk = "not a song"; CHECK(!writeTags(junk, t, why) && junk == "not a song"); }
 }
 int main() { asks(); sessions(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
@@ -317,5 +331,6 @@ int main() { asks(); sessions(); zooms(); packs();
             if (!ok && bad++ < 4) printf("pinned %d, open %d, width %g, step %d, pins %d, shows %d to %d, tab %g+%g, strip %g+%g, group %g\n", pinned, on, w, step, q.pins, q.first, q.last, q.tabs[on].x, q.tabs[on].w, q.strip.x, q.strip.w, q.chips.empty() ? 0.f : q.chips[0].w); } } CHECK(!bad); }
     // an agent's name in the bar covers nothing, at every width
     for (float w = 400; w < 2000; w += 7) for (int n : { 1, 4, 30 }) { bar::Shape s; s.face = true; s.agent = w < 820 ? 24.f : 180; s.stop = 44; auto q = bar::arrange(w, n, n / 2, 3, -1, {}, 0, s); bool ok = q.agent.w > 0 && q.agent.x >= q.add.x + q.add.w - .5f && q.stop.x + q.stop.w <= (q.extensions.empty() ? q.face.x : q.extensions[0].x) + .5f && q.close.x + q.close.w <= w + .5f && q.fits(n / 2); if (!ok) { printf("width %g, %d tabs\n", w, n); CHECK(!"the agent's name overlaps"); w = 9999; break; } }
+    setupAndSongs();
     printf("%d checks, %d failed\n", ran, failed); return failed ? 1 : 0;
 }

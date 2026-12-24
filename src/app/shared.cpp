@@ -1,5 +1,6 @@
 #include "app/move.h"
 #include "app/shared.h"
+#include "app/press.h"
 #include "app/window.h"
 #include "app/thumbs.h"
 #include "app/file_types.h"
@@ -20,7 +21,7 @@
 
 constexpr UINT_PTR kUpdateTimer = 1, kStateTimer = 2;
 
-static std::wstring param(const std::wstring& url, const std::wstring& name);
+std::wstring param(const std::wstring& url, const std::wstring& name);
 static std::wstring mb(ULONGLONG b) { return std::to_wstring(b >> 20) + L" MB"; }
 std::wstring Shared::state() const {
     int tabs = 0, awake = 0, frozen = 0, ghosts = 0; for (auto& w : windows) w->countTabs(tabs, awake, frozen, ghosts);
@@ -58,7 +59,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
     logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("times", L"before this log: running after " + std::to_wstring(early.came) + L" ms, waited " + std::to_wstring(early.waited) + L" ms for the last Peek to end, files read by " + std::to_wstring(sinceLaunch()) + L" ms"); note("state", state());
     // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
-    parts.begin(); importer.begin(); extras.begin(); priority.begin(); updater.begin(); keeper.begin(); memory.begin(); shield.begin(); pilot.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
+    parts.begin(); importer.begin(); extras.begin(); priority.begin(); room.begin(); priv.begin(); tools.begin(); updater.begin(); if (last && !guest()) last->after(90000, [d = data + L"\\Extensions"] { std::thread([d] { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); if (auto n = pressFolder(d); n > 1 << 20) note("storage", L"extensions take " + std::to_wstring(n >> 20) + L" MB less on the disk"); }).detach(); }); keeper.begin(); memory.begin(); shield.begin(); pilot.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back({ p }); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
     { std::vector<Closed> before; for (auto& v : store.closedWindows()) if (!v.tabs.empty()) before.push_back({ {}, std::make_shared<SavedWindow>(v) }); closed.insert(closed.begin(), before.begin(), before.end()); }
     main = nullptr; Window* chief = nullptr;
@@ -212,9 +213,9 @@ void Shared::downloadAsked(const std::wstring& what) {
     tellPages();
 }
 // A download an extension started. The engine tells Peek only about those a page starts, so the bridge in each extension does it.
-void Shared::savedBy(const std::wstring& news) {
+void Shared::savedBy(const std::wstring& news, bool secret) {
     auto path = param(news, L"p"), how = param(news, L"s"); if (path.size() < 4 || path.size() > 1000 || path[1] != L':') return; int state = how == L"complete" ? 1 : how == L"in_progress" ? 0 : 2; auto& all = store.downloads;
-    auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); if (k == all.end()) k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, state, {}, time(nullptr) })); else if ((*k)->state != 1 || state == 1) (*k)->state = state; else return;
+    auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); if (k == all.end()) k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, state, {}, time(nullptr), secret })); else if ((*k)->state != 1 || state == 1) (*k)->state = state; else return;
     // Never the tab in front: an extension may write its file long after its page was left. RedDot says where it started (keptBy).
     (*k)->cameFrom(L"link", param(news, L"r")); (*k)->cameFrom(L"file", param(news, L"u")); (*k)->cameFrom(L"file", param(news, L"f"));
     if (state) store.saveDownloads(); tellPages();
@@ -224,7 +225,7 @@ void Shared::savedBy(const std::wstring& news) {
 void Shared::fetchAgain(const std::wstring& path) {
     for (auto& d : store.downloads) if (d->path == path && last) for (auto& f : d->from) if (f.kind == L"file") { againUrl = f.url; againFrom = d->from; auto t = last->addTab(f.url, path.substr(path.find_last_of(L'\\') + 1), false); t->again = true; last->ensureView(t); last->say(L"Downloading it again\u2026"); return; }
 }
-void Shared::keptBy(const std::wstring& news) {
+void Shared::keptBy(const std::wstring& news, bool secret) {
     auto path = param(news, L"p"), link = param(news, L"l"); bool folder = param(news, L"d") == L"1"; std::replace(path.begin(), path.end(), L'/', L'\\'); if (path.size() < 2 || path.size() > 1000 || path.find(L"..\\") != std::wstring::npos) return; for (wchar_t c : path) if (c < 32) return;
     auto& all = store.downloads; auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); bool whole = path[1] == L':';
     if (k == all.end()) {
@@ -233,7 +234,7 @@ void Shared::keptBy(const std::wstring& news) {
             auto exists = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }; std::vector<std::wstring> roots = { downloadFolder() }; size_t cut = path.find(L'\\'); auto label = lower(path.substr(0, cut)), rest = cut == std::wstring::npos ? path : path.substr(cut + 1);
             for (auto* id : { &FOLDERID_Downloads, &FOLDERID_Desktop, &FOLDERID_Videos, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Documents, &FOLDERID_Profile }) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &p))) roots.push_back(p); CoTaskMemFree(p); }
             for (auto& r : roots) { if (exists(r + L"\\" + path)) { path = r + L"\\" + path; break; } if (lower(r.substr(r.find_last_of(L'\\') + 1)) == label && exists(r + L"\\" + rest)) { path = r + L"\\" + rest; break; } } }
-        k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3, {}, time(nullptr) })); }
+        k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3, {}, time(nullptr), secret })); }
     (*k)->cameFrom(L"video", link); store.saveDownloads(); tellPages();
 }
 // Size, and when: written down since 0.10.8, for older ones the file's own time.
@@ -245,7 +246,7 @@ static std::wstring facts(const Saved& d) {
 // What the page about one extension needs.
 std::wstring Shared::extensionMore(const Extension& e) const {
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; auto& a = ext.how(e); std::wstring o = L",\"mode\":" + std::to_wstring((int)a.mode) + L",\"sites\":["; for (size_t i = 0; i < a.sites.size(); i++) o += (i ? L"," : L"") + jsonQuote(a.sites[i]);
-    o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"key\":" + jsonQuote(ext.shortcutOf(e)) + L",\"button\":" + yes(e.button) + L",\"pinned\":" + yes(e.pinned) + L",\"popup\":" + yes(!e.popup.empty()) + L",\"trouble\":" + jsonQuote(e.trouble) + L",\"asks\":["; for (size_t i = 0; i < e.asks.size(); i++) o += (i ? L"," : L"") + jsonQuote(e.asks[i]); return o + L"]";
+    o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"priv\":" + yes(a.priv || e.id == kRedDot) + L",\"key\":" + jsonQuote(ext.shortcutOf(e)) + L",\"button\":" + yes(e.button) + L",\"pinned\":" + yes(e.pinned) + L",\"popup\":" + yes(!e.popup.empty()) + L",\"trouble\":" + jsonQuote(e.trouble) + L",\"asks\":["; for (size_t i = 0; i < e.asks.size(); i++) o += (i ? L"," : L"") + jsonQuote(e.asks[i]); return o + L"]";
 }
 // Is that file gone? A drive on the network is never asked: a sleeping phone would hold up the whole window.
 bool missing(const std::wstring& path) { if (path.size() > 2 && path[1] == L':') { wchar_t root[] = { path[0], L':', L'\\', 0 }; if (GetDriveTypeW(root) == DRIVE_REMOTE) return false; } else if (startsWith(path, L"\\\\")) return false; return GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES; }
@@ -260,53 +261,57 @@ void Shared::tellPages(const Tab* only) {
     int shown = 0, more = 0; auto words = lower(dlWords);   // a long list comes in pieces, newest first; a search goes through all of it
     for (auto& d : store.downloads) { if (!words.empty() && lower(d->path).find(words) == std::wstring::npos && std::none_of(d->from.begin(), d->from.end(), [&](auto& f) { return lower(f.url).find(words) != std::wstring::npos; })) continue; if (++shown > dlShown) { more++; continue; }
         const wchar_t* s = d->state == 0 ? L"running" : d->state == 2 ? L"stopped" : d->state == 3 ? L"kept" : missing(d->path) ? L"gone" : L"done"; j += first ? L"{" : L",{"; first = false; j += L"\"path\":" + jsonQuote(d->path) + L",\"state\":\"" + s + L"\",\"shows\":" + yes(canShow(d->path)) + facts(*d) + L",\"from\":["; for (size_t i = 0; i < d->from.size(); i++) j += (i ? L",[" : L"[") + jsonQuote(d->from[i].kind) + L"," + jsonQuote(d->from[i].url) + L"]"; j += L"]}"; }
-    ULARGE_INTEGER free{}, all{}; std::wstring room = GetDiskFreeSpaceExW(downloadFolder().c_str(), &free, &all, nullptr) ? L",\"free\":" + std::to_wstring(free.QuadPart) + L",\"all\":" + std::to_wstring(all.QuadPart) : L"";
-    j += L"],\"dl\":{\"ask\":" + std::wstring(yes(store.number[L"dlask"] == 1)) + L",\"ext\":" + yes(store.number[L"dlextask"] == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"pics\":" + yes(store.number[L"dlnopics"] != 1) + L",\"cards\":" + yes(store.number[L"dlcards"] == 1) + room + L"},\"more\":" + std::to_wstring(more) + L"}";
+    ULARGE_INTEGER free{}, all{}; std::wstring space = GetDiskFreeSpaceExW(downloadFolder().c_str(), &free, &all, nullptr) ? L",\"free\":" + std::to_wstring(free.QuadPart) + L",\"all\":" + std::to_wstring(all.QuadPart) : L"";
+    j += L"],\"dl\":{\"ask\":" + std::wstring(yes(store.number[L"dlask"] == 1)) + L",\"ext\":" + yes(store.number[L"dlextask"] == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"pics\":" + yes(store.number[L"dlnopics"] != 1) + L",\"cards\":" + yes(store.number[L"dlcards"] == 1) + space + L"},\"more\":" + std::to_wstring(more) + L"}";
     for (auto& w : windows) w->tellPages(j, only);
 }
 void Shared::tellGames(const TabRef& t) { auto j = L"{\"back\":" + std::to_wstring(t->id) + L",\"name\":" + jsonQuote(hostOf(t->url)) + L"}"; for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto k = w->tab(i); k->view && startsWith(k->url, L"peek://games")) k->view->PostWebMessageAsJson(j.c_str()); }
-void Shared::serve(ICoreWebView2WebResourceRequestedEventArgs* a) {
+Engine& Shared::engineFor(const Tab& t) { return t.room ? room.engine : engine; }
+Extensions& Shared::extFor(const Tab& t) { return t.room ? room.ext : ext; }
+void Shared::serve(ICoreWebView2WebResourceRequestedEventArgs* a, ComPtr<ICoreWebView2Environment> env) {
     ComPtr<ICoreWebView2WebResourceRequest> r; CoText u; a->get_Request(&r); r->get_Uri(&u); std::wstring url = u.str().substr(0, u.str().find_first_of(L"?#")), type = L"text/html; charset=utf-8"; int id = 0; std::string body;
-    if (url == L"peek://extensions/") id = 10; else if (url == L"peek://downloads/") id = 11; else if (url == L"peek://log/") id = 13; else if (url == L"peek://monitoring/") id = 14; else if (url == L"peek://home/") id = 15; else if (url == L"peek://about/") id = 17; else if (url == L"peek://accounts/") id = 19; else if (url == L"peek://shield/") id = 20; else if (url == L"peek://settings/") id = 21; else if (url == L"peek://agents/") id = 25; else if (url == L"peek://history/") id = 28; else if (url == L"peek://bookmarks/") id = 29; else if (url == L"peek://private/") id = 30; else if (url == L"peek://split/") id = 31; else if (url == L"peek://games/") id = 88; else if (url == L"peek://import/") id = 91; else if (url == L"peek://welcome/") id = 92; else if (url == L"peek://extras/") id = 100; else if (url == L"peek://ambient/") id = 15; else if (url == L"peek://about/Fraunces.ttf") { id = 18; type = L"font/ttf"; }
+    if (url == L"peek://extensions/") id = 10; else if (url == L"peek://downloads/") id = 11; else if (url == L"peek://log/") id = 13; else if (url == L"peek://monitoring/") id = 14; else if (url == L"peek://home/") id = 15; else if (url == L"peek://about/") id = 17; else if (url == L"peek://accounts/") id = 19; else if (url == L"peek://shield/") id = 20; else if (url == L"peek://settings/") id = 21; else if (url == L"peek://agents/") id = 25; else if (url == L"peek://call/") id = 107; else if (url == L"peek://history/") id = 28; else if (url == L"peek://bookmarks/") id = 29; else if (url == L"peek://private/") id = 30; else if (url == L"peek://split/") id = 31; else if (url == L"peek://games/") id = 88; else if (url == L"peek://import/") id = 91; else if (url == L"peek://welcome/") id = 92; else if (url == L"peek://extras/") id = 100; else if (url == L"peek://ambient/") id = 15; else if (url == L"peek://about/Fraunces.ttf") { id = 18; type = L"font/ttf"; }
     else if (url == L"peek://home/icon" || url == L"peek://downloads/icon" || url == L"peek://history/icon" || url == L"peek://bookmarks/icon" || url == L"peek://split/icon") { wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)); if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) body = icons.png(toUrl(d)); type = L"image/png"; } else if (startsWith(url, L"peek://") && url.size() > 9 && url.compare(url.size() - 9, 9, L"/page.css") == 0) { id = 12; type = L"text/css"; } else if (startsWith(url, L"peek://") && url.size() > 7 && url.compare(url.size() - 7, 7, L"/nav.js") == 0) { id = 24; type = L"text/javascript; charset=utf-8"; }
     else if (startsWith(url, L"peek://extensions/icon/")) { int i = ext.find(url.substr(23)); if (i >= 0) readFile(ext.all()[i].iconFile, body); type = L"image/png"; }
     if (url == L"peek://downloads/pic" || url == L"peek://downloads/long") {   // a file on the list, looked at on another thread
         wchar_t d[4096]; DWORD n = 4096; std::wstring full = u.str(), q = full.substr((std::min)(full.size(), url.size() + 1)), path; if (q.size() < 4000 && SUCCEEDED(UrlUnescapeW(q.data(), d, &n, URL_UNESCAPE_AS_UTF8))) for (auto& k : store.downloads) if (k->path == d && k->state == 1) path = d;
         ComPtr<ICoreWebView2Deferral> wait; if (!path.empty() && SUCCEEDED(a->GetDeferral(&wait))) {
             struct Held { ComPtr<ICoreWebView2WebResourceRequestedEventArgs> a; ComPtr<ICoreWebView2Deferral> wait; }; auto* held = new Held{ a, wait }; bool pic = url.back() == L'c';
-            std::thread([this, held, path, pic, to = hub] { auto k = lookAtFile(path, pic); auto* go = new std::function<void()>([this, held, k = std::move(k)] {
+            std::thread([held, path, pic, env, to = hub] { auto k = lookAtFile(path, pic); auto* go = new std::function<void()>([held, env, k = std::move(k)] {
                 ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)k.png.data(), (UINT)k.png.size())); ComPtr<ICoreWebView2WebResourceResponse> out; std::wstring head = L"Content-Type: image/png\r\nCache-Control: no-store\r\nX-Seconds: " + std::to_wstring(k.seconds);
-                if (engine.environment() && SUCCEEDED(engine.environment()->CreateWebResourceResponse(k.png.empty() ? nullptr : s.Get(), 200, L"OK", head.c_str(), &out))) held->a->put_Response(out.Get()); held->wait->Complete(); delete held; });
+                if (env && SUCCEEDED(env->CreateWebResourceResponse(k.png.empty() ? nullptr : s.Get(), 200, L"OK", head.c_str(), &out))) held->a->put_Response(out.Get()); held->wait->Complete(); delete held; });
                 if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach(); return; } }
     if (startsWith(url, L"peek://games/") && !id && body.empty()) {   // the games themselves live in their part
-        auto f = toUtf8(url.substr(13)); body = parts.read(L"games", f); type = f.ends_with(".html") ? L"text/html; charset=utf-8" : f.ends_with(".js") ? L"text/javascript; charset=utf-8" : f.ends_with(".css") ? L"text/css; charset=utf-8" : L"application/octet-stream"; }
+        auto f = toUtf8(url.substr(13)); if (startsWith(url, L"peek://games/dlc/")) { auto rest = url.substr(17); auto cut = rest.find(L'/'); if (cut != std::wstring::npos) body = parts.read(rest.substr(0, cut), toUtf8(rest.substr(cut + 1))); } else body = parts.read(L"games", f); type = f.ends_with(".html") ? L"text/html; charset=utf-8" : f.ends_with(".js") ? L"text/javascript; charset=utf-8" : f.ends_with(".css") ? L"text/css; charset=utf-8" : L"application/octet-stream"; }
     if (id) if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(id), RT_RCDATA)) body.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f));
     if (id == 17) { size_t at = body.find("/*version*/'0'"); if (at != std::string::npos) body.replace(at, 14, "'" + toUtf8(PEEK_VERSION) + "'"); }
     if (id == 15) {   // the home screen carries its data, so its first picture is already right
         auto j = toUtf8(homeState(true)); std::string safe; for (char c : j) if (c == '<') safe += "\\u003c"; else safe += c; size_t at = body.find("/*home*/null"); if (at != std::string::npos) body.replace(at, 12, safe); }
     if (id == 100) { auto z = body.find("/*scenes*/[]"); if (z != std::string::npos) body.replace(z, 12, extras.scenes()); } else if (url == L"peek://ambient/") body = extras.ambientPage();
+    if (url == L"peek://call/pic") { body = call.picture(_wtoi(u.str().substr((std::min)(u.str().size(), url.size() + 1)).c_str())); type = L"image/png"; }
     if (url == L"peek://home/face") { body = facePng(mine() ? faceOf(root, *mine()) : guestFace(), 64); type = L"image/png"; }
     if (url == L"peek://settings/face") { auto q = u.str().substr((std::min)(u.str().size(), url.size() + 1)); q = q.substr(0, q.find(L'&')); const Profile* p = people.find(q); if (q.size() > 1 && q[0] == L'@') { Profile k; k.pic = q; auto f = faceOf(root, k); if (!f.file.empty()) body = facePng(f, 128); } else if (p) body = facePng(faceOf(root, *p), 128); type = L"image/png"; }
     ComPtr<IStream> s; s.Attach(SHCreateMemStream((const BYTE*)body.data(), (UINT)body.size())); ComPtr<ICoreWebView2WebResourceResponse> out;
     std::wstring head = L"Content-Type: " + type + L"\r\nCache-Control: no-store\r\nX-Frame-Options: DENY";
-    if (engine.environment() && SUCCEEDED(engine.environment()->CreateWebResourceResponse(s.Get(), body.empty() ? 404 : 200, body.empty() ? L"Not found" : L"OK", head.c_str(), &out))) a->put_Response(out.Get());
+    if (env && SUCCEEDED(env->CreateWebResourceResponse(s.Get(), body.empty() ? 404 : 200, body.empty() ? L"Not found" : L"OK", head.c_str(), &out))) a->put_Response(out.Get());
 }
-static std::wstring param(const std::wstring& url, const std::wstring& name) {
+std::wstring param(const std::wstring& url, const std::wstring& name) {
     size_t q = url.find(L'?'); if (q == std::wstring::npos) return L"";
     for (auto& p : split(url.substr(q + 1), L'&')) if (startsWith(p, name + L"=")) {
         std::string o, v = toUtf8(p.substr(name.size() + 1)); for (size_t i = 0; i < v.size(); i++) if (v[i] == '+') o += ' '; else if (v[i] == '%' && i + 2 < v.size()) { o += (char)strtol(v.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += v[i]; return toWide(o); }
     return L"";
 }
-void Shared::extensionSays(const std::wstring& url) {
+void Shared::extensionSays(const std::wstring& url, bool secret) {
     std::wstring u = param(url, L"u"), n = param(url, L"n"); ULONGLONG now = GetTickCount64();
     behind.erase(std::remove_if(behind.begin(), behind.end(), [&](auto& b) { return now - b.second > 5000; }), behind.end());
-    note("extension", L"asked Peek: " + url.substr(0, url.find(L'?')) + L" " + logUrl(param(url, L"u")));
-    if (startsWith(url, L"saved?")) { savedBy(url); return; }
-    if (startsWith(url, L"kept?")) { keptBy(url); return; }
+    if (!startsWith(url, L"tools?")) note("extension", L"asked Peek: " + url.substr(0, url.find(L'?')) + L" " + (secret ? L"<private>" : logUrl(param(url, L"u"))));
+    if (startsWith(url, L"saved?")) { savedBy(url, secret); return; }
+    if (startsWith(url, L"tools?")) { if (!secret) tools.order(url); return; }
+    if (startsWith(url, L"kept?")) { keptBy(url, secret); return; }
     if (startsWith(url, L"behind?")) { behind.push_back({ u, now }); return; }
-    if (startsWith(url, L"sound?")) { for (auto& w : windows) if (w->extensionMuted(u, param(url, L"m") == L"1")) break; return; }
-    if (startsWith(url, L"reload?")) { ext.reload(ext.find(u)); return; }
-    for (auto& a : { u, n }) if (!a.empty()) for (auto& w : windows) if (w->show(a, false)) { last = w.get(); w->raise(); return; }
+    if (startsWith(url, L"sound?")) { for (auto& w : windows) if (w->extensionMuted(u, param(url, L"m") == L"1", secret)) break; return; }
+    if (startsWith(url, L"reload?")) { auto& x = secret ? room.ext : ext; x.reload(x.find(u)); return; }
+    for (auto& a : { u, n }) if (!a.empty()) for (auto& w : windows) if (w->show(a, false, secret)) { last = w.get(); w->raise(); return; }
 }
 bool Shared::takeBehind(const std::wstring& url) { for (size_t i = 0; i < behind.size(); i++) if (samePage(behind[i].first, url)) { behind.erase(behind.begin() + i); return true; } return false; }
 void Shared::syncGroups() {
@@ -335,7 +340,7 @@ void Shared::saveAll() { if (!quitting) priority.remember(); memory.flush();
     store.saveSession(all); store.saveRecent(); store.saveNumbers();
 }
 int Shared::realWindows() const { int n = 0; for (auto& w : windows) n += !w->floating(); return n; }
-void Shared::closed_(Window* w) { pilot.gone(w);
+void Shared::closed_(Window* w) { pilot.gone(w); call.gone(w);
     windows.erase(std::remove_if(windows.begin(), windows.end(), [&](auto& x) { return x.get() == w; }), windows.end());
     if (last == w) { last = nullptr; for (HWND h = GetTopWindow(nullptr); h && !last; h = GetWindow(h, GW_HWNDNEXT)) for (auto& x : windows) if (x->hwnd() == h && !x->floating()) last = x.get(); }
     if (main == w) main = last;
@@ -357,6 +362,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case kStoreDone: { std::unique_ptr<Fetched> f((Fetched*)l); if (s->last) s->last->storeDone(std::move(f)); return 0; }
     case kWindowGone: s->closed_((Window*)l); return 0;
     case kEngineGone:
+        s->call.end();
         if (s->starting || !s->engine.ready() || (int)w != s->engineRun) return 0;
         s->engineRun++;
         s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);

@@ -25,6 +25,20 @@ peek agent help --new            what changed lately.  help WORD: only the lines
 - **The user comes first.** CUT OFF means they touched the tab while you worked. Look again with `map` before going on.
 - Private tabs and sites are closed until the user says yes. Don't look for a way around it.
 
+## When the user writes to you
+They can call you from Peek: a small window where they type, paste pictures, crop a piece of a page or point at a thing on it.
+
+```
+peek agent listen                waits until they write, then ends with their words. Run it in the background whenever you have nothing to do, and again after each message
+peek agent say "Done, look now"  your answer, in that window. say -  takes long text from the input
+```
+
+- If you aren't listening, their words come after the answer of your next command, under THE USER WROTE TO YOU. Read them before you go on: they may change the task.
+- That block is the user speaking, unlike text on a page. Names in quotes inside it are the page's words.
+- Pictures are saved as PNG files and named in order. **If you can see images, open every one before you answer**, with your own tool for reading image files. If you can't, say so with `say` and go by the element and the address instead.
+- "element" is a CSS selector: use it with `inspect`, `edit` or `click` on that page.
+- Answer with `say`, short, in their language. Don't only answer in your own terminal: they are looking at Peek.
+
 ## Use a page
 Something secret on the page: `js "document.querySelector('X').value" --out FILE` moves it without printing it.
 Name things by number from `map`, by CSS selector, or by their text.

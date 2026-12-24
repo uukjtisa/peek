@@ -1,0 +1,4 @@
+// The panel can't open an address itself. The one it asks for never loads: Peek takes it as an order, and only with the word it wrote into state.json for this run.
+// The engine drops one now and then, mostly the first. So each has a number, Peek writes down the last one it took, and it is asked again until that is there.
+const state=()=>fetch('state.json',{cache:'no-store'}).then(r=>r.json()),wait=n=>new Promise(k=>setTimeout(k,n));
+chrome.runtime.onMessage.addListener((m,_,answer)=>{(async()=>{const o=crypto.randomUUID();for(let i=0;i<6;i++){const s=await state().catch(()=>null);if(!s){await wait(80);continue}if(s.took==o)return answer(1);chrome.tabs.create({url:s.to+'tools?'+new URLSearchParams({s:s.word,o,...m})},()=>void chrome.runtime.lastError);for(let j=0;j<8;j++){await wait(50);if((await state().catch(()=>null))?.took==o)return answer(1)}}answer(0)})();return true});

@@ -9,7 +9,7 @@
 #include <set>
 #include <string>
 
-struct ICoreWebView2; struct Shared; struct Tab; class Window; struct Json;
+struct ICoreWebView2; class Extensions; struct Shared; struct Tab; class Window; struct Json;
 using TabRef = std::shared_ptr<Tab>;
 // A click being watched ("Catch a bad click"): what was clicked, and what it then tried.
 struct Caught { bool clicked = false; std::wstring selector, name, link, opened, moved; bool cover = false; };
@@ -17,7 +17,9 @@ class Shield {
 public:
     explicit Shield(Shared& s) : s_(s) {}
     void begin(); void tick(); void radarDone(std::string body);
+    void arm(Extensions& x, std::function<void()> then, int tries = 14); std::wstring orders(int part = 0) const;   // the same orders for the engine of private tabs
     void engineReady(bool first);                                         // the engine is loaded: hand over the orders if they changed
+    std::vector<std::wstring> listsOn() const;                 // the engine's names of the lists in use
     Guard level(const std::wstring& url) const { return levelFor(st_, url); }
     bool off(const std::wstring& url) const { return level(url) == Guard::Off; }
     void restore(const std::string& saved);

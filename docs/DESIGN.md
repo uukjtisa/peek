@@ -38,3 +38,8 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Marking a part of the page (`ui/snip`): the page freezes under a dim, the box is clear with an accent edge, and its one action sits just below it.
 - Zoom: a pill of 246 by 42 under the bar, right, where the downloads list also opens. Percentage in 14 semibold, smaller, bigger, Reset. It leaves 1.9 s after the last change, stays while pointed at, and never takes the keyboard.
 - Starting: never an empty window. The home screen's last picture, or Peek's mark at 56 px with one dim line under it once it takes longer than about half a second.
+- **Private is a shape and a darkness, never a colour.** Groups own the colours and the solid lines. A private tab is near-black in both themes, has a
+  dashed edge and the mask in front, everywhere a tab is drawn: bar, side tabs, tab list, split. The mask never gives way to a speaker or a spinner.
+- **The call window** (`peek://call`) and the setup window use the same cards, radius 10 to 14, and one filled button at most.
+- **Two small buttons at the end of a menu row** (`Row::side`, `side2`) stand for things to do to what the row names. The row's own click does the main one.
+- **Full screen is one thing** (`restful` in `core.js`): Peek's own, F or F11, the bars leave after 2.8 s of rest, Esc ends it, and the next file stays in it.

@@ -1,4 +1,5 @@
 #include "ui/side_tabs.h"
+#include "common/text.h"
 #include "ui/theme.h"
 #include <algorithm>
 #include <commctrl.h>
@@ -36,16 +37,19 @@ void SideTabs::paint() {
         auto& b = m_.tabs[l.at]; bool on = l.at == m_.active, held = moving_ && (down_ == i || (b.join && down_ >= 0 && down_ < (int)lines_.size() && lines_[down_].kind == Line::Tab && lines_[down_].at == l.at + (b.join == 1 ? 1 : -1))); float o = b.asleep && !on ? .5f : held ? .4f : 1;
         const bool one = b.join && l.kind == Line::Tab; if (one) { bool pairOn = on || b.beside; if (pairOn || h) c.box(l.x, b.join == 1 ? y : y - 3, l.w, l.h + 3, on ? t.tab : t.hover, 7, on ? 1.f : .6f); if (b.join == 2) { c.ring(l.x, y - 35, l.w, l.h + 35, pairOn ? t.strong : t.edge, 7, 1); c.line(l.x + 10, y - 1.5f, l.x + l.w - 10, y - 1.5f, t.edge); } }
         else if (on || b.beside) { c.box(l.x, y, l.w, l.h, t.tab, 7); c.ring(l.x, y, l.w, l.h, on ? t.strong : t.edge, 7, 1); } else if (h || l.kind == Line::Pin) c.box(l.x, y, l.w, l.h, t.hover, 7, h ? 1 : .55f);
+        const int look = b.secret ? privateLook() : 2; const bool night = b.secret && look == 0; const auto& ink = night ? t.privText : t.text; const auto& soft = night ? t.privDim : t.dim; const auto& under = night ? h && !on ? t.privHover : t.priv : on ? t.tab : h ? t.hover : t.bar; const auto& press = night ? t.white : t.line; const float lit = night ? .2f : 1;
+        if (night) c.box(l.x, y, l.w, l.h, under, 7); if (b.secret && look < 2) c.dash(l.x, y, l.w, l.h, look ? t.strong : t.privLine, 7, look ? 1.5f : 1);
         const bool tied = b.apart || (b.join && l.kind == Line::Pin); if (tied && (on || b.beside)) c.ring(l.x, y, l.w, l.h, t.accent, 7, 1.5f);
         for (auto& g : m_.groups) if (l.kind == Line::Tab && !narrow_ && l.at >= g.first && l.at < g.first + g.count) c.box(l.x - 6, y - 2, 2, l.h + 4, groupColor(g.color), 1);
         float x = l.kind == Line::Pin || narrow_ ? l.x + (l.w - 16) / 2 : l.x + 9, m = y + (l.h - 16) / 2;
-        if (b.loading) c.icon(0xF16A, x, m, 16, 16, t.accent, 12); else if (b.icon) c.picture(b.icon, x, m, 16, o); else if (b.url.empty()) c.icon(0xE710, x, m, 16, 16, t.dim, 10); else { auto n = b.title.empty() ? b.address : b.title; c.box(x, m, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, m, 16, 16, t.white, { 10, true, Align::Center }); }
+        const bool thin = l.kind == Line::Pin || narrow_, only = b.secret && (thin || b.url.empty() || startsWith(b.url, L"peek://private")); if (b.secret) { c.mask(x - .5f, m - .5f, 17, ink); if (!only) x += 23; }
+        if (only) { } else if (b.loading) c.icon(0xF16A, x, m, 16, 16, t.accent, 12); else if (b.icon) c.picture(b.icon, x, m, 16, o); else if (b.url.empty()) c.icon(0xE710, x, m, 16, 16, t.dim, 10); else { auto n = b.title.empty() ? b.address : b.title; c.box(x, m, 16, 16, letterColor(b.address), 3, o); c.text(std::wstring(1, n.empty() ? L'?' : (wchar_t)towupper(n[0])), x, m, 16, 16, t.white, { 10, true, Align::Center }); }
         if (b.bolt && l.kind == Line::Tab && !narrow_) { c.box(x + 9, m + 8, 11, 12, on ? t.tab : h ? t.hover : t.bar, 3); c.icon(0xE945, x + 9, m + 8, 11, 12, t.accent, 10); }
         if (tied && !b.sound && !b.priv) { c.box(x + 8, m + 8, 13, 12, t.bar, 3); c.icon(0xE89F, x + 8, m + 8, 13, 12, t.accent, 10); }
-        if (l.kind == Line::Pin || narrow_) { if (b.sound) { c.box(x + 8, m + 8, 13, 12, t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, x + 8, m + 8, 13, 12, t.text, 10); } else if (b.priv) { c.box(x + 8, m + 8, 13, 12, t.bar, 3); c.icon(b.secret ? 0xE727 : 0xE72E, x + 8, m + 8, 13, 12, b.secret ? t.text : agentColor(1), 9); } continue; }
-        float right = l.x + l.w - 8; if (h || on) { bool k = h && part_ == 1; if (k) c.box(l.x + l.w - 26, y + 6, 20, 20, t.line, 4); c.icon(0xE8BB, l.x + l.w - 26, y + 6, 20, 20, k ? t.text : t.dim, 9); } if (h || on || b.sound) right = l.x + l.w - 28;
-        if (b.sound) { bool k = h && part_ == 2; if (k) c.box(l.x + l.w - 49, y + 6, 20, 20, t.line, 4); c.icon(b.sound == 2 ? 0xE74F : 0xE767, l.x + l.w - 49, y + 6, 20, 20, b.sound == 2 ? t.dim : t.text, 12); right -= 22; } else if (b.priv) { c.icon(b.secret ? 0xE727 : 0xE72E, right - 16, y, 14, l.h, b.secret ? t.text : agentColor(1), b.secret ? 13.f : 11.f); right -= 18; }
-        c.text(b.title.empty() ? b.address : b.title, l.x + 34, y, right - l.x - 34, l.h, on ? t.text : t.dim, {}, o);
+        if (l.kind == Line::Pin || narrow_) { if (b.sound) { c.box(x + 8, m + 8, 13, 12, night ? under : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, x + 8, m + 8, 13, 12, ink, 10); } else if (b.priv && !b.secret) { c.box(x + 8, m + 8, 13, 12, t.bar, 3); c.icon(0xE72E, x + 8, m + 8, 13, 12, agentColor(1), 9); } continue; }
+        float right = l.x + l.w - 8; if (h || on) { bool k = h && part_ == 1; if (k) c.box(l.x + l.w - 26, y + 6, 20, 20, press, 4, lit); c.icon(0xE8BB, l.x + l.w - 26, y + 6, 20, 20, k ? ink : soft, 9); } if (h || on || b.sound) right = l.x + l.w - 28;
+        if (b.sound) { bool k = h && part_ == 2; if (k) c.box(l.x + l.w - 49, y + 6, 20, 20, press, 4, lit); c.icon(b.sound == 2 ? 0xE74F : 0xE767, l.x + l.w - 49, y + 6, 20, 20, b.sound == 2 ? soft : ink, 12); right -= 22; } else if (b.priv && !b.secret) { c.icon(0xE72E, right - 16, y, 14, l.h, agentColor(1), 11.f); right -= 18; }
+        c.text(b.title.empty() ? b.address : b.title, x + 25, y, right - x - 25, l.h, on ? ink : soft, {}, o);
     }
     if (moving_ && drop_ >= 0) c.box(10, dropY_ - scroll_ - 1, c.width() - 20, 2, t.accent, 1);
     c.unclip(); c.line(0, foot, c.width(), foot, t.line); if (hot_ == kFootLine) c.box(8, foot + 4, c.width() - 16, 30, t.hover, 7); c.icon(narrow_ ? 0xE76C : 0xE76B, narrow_ ? (c.width() - 16) / 2 : 17, foot + 4, 16, 30, t.dim, 11); if (!narrow_) c.text(L"Make it narrow", 42, foot + 4, c.width() - 50, 30, t.dim); c.line(c.width() - .5f, 0, c.width() - .5f, c.height(), t.line);

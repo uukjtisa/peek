@@ -97,12 +97,26 @@ void Canvas::box(float x, float y, float w, float h, const D2D1_COLOR_F& c, floa
 void Canvas::ring(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r, float t) {
     if (on_) rt()->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + t / 2, y + t / 2, x + w - t / 2, y + h - t / 2), r, r), ink(c), t);
 }
+void Canvas::dash(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r, float t) {
+    if (!on_) return; static ComPtr<ID2D1StrokeStyle> k = [] { ComPtr<ID2D1StrokeStyle> s; float d[] = { 3.4f, 2.6f }; auto p = D2D1::StrokeStyleProperties(); p.dashStyle = D2D1_DASH_STYLE_CUSTOM; d2d()->CreateStrokeStyle(p, d, 2, &s); return s; }();
+    rt()->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(x + t / 2, y + t / 2, x + w - t / 2, y + h - t / 2), r, r), ink(c), t, k.Get());
+}
+void Canvas::mask(float x, float y, float size, const D2D1_COLOR_F& c, float o) {
+    if (!on_) return; static ComPtr<ID2D1PathGeometry> g = [] {   // drawn on a field of 20 by 20, the same shape as in res/pages/private.html
+        ComPtr<ID2D1PathGeometry> p; ComPtr<ID2D1GeometrySink> s; if (FAILED(d2d()->CreatePathGeometry(&p)) || FAILED(p->Open(&s))) return p; s->SetFillMode(D2D1_FILL_MODE_ALTERNATE);
+        auto to = [&](float a, float b, float c, float d, float e, float f) { s->AddBezier({ { a, b }, { c, d }, { e, f } }); };
+        s->BeginFigure({ 1.4f, 6.6f }, D2D1_FIGURE_BEGIN_FILLED); to(3.7f, 4.9f, 7, 4.8f, 10, 6.3f); to(13, 4.8f, 16.3f, 4.9f, 18.6f, 6.6f); to(19.1f, 10.8f, 17.3f, 15, 13.7f, 15); to(11.8f, 15, 11.2f, 13.3f, 10, 13.3f); to(8.8f, 13.3f, 8.2f, 15, 6.3f, 15); to(2.7f, 15, .9f, 10.8f, 1.4f, 6.6f); s->EndFigure(D2D1_FIGURE_END_CLOSED);
+        s->BeginFigure({ 4.3f, 9.3f }, D2D1_FIGURE_BEGIN_FILLED); to(5.1f, 10.8f, 7.2f, 11.3f, 8.6f, 10.2f); to(7.8f, 8.7f, 5.7f, 8.2f, 4.3f, 9.3f); s->EndFigure(D2D1_FIGURE_END_CLOSED);
+        s->BeginFigure({ 11.4f, 10.2f }, D2D1_FIGURE_BEGIN_FILLED); to(12.8f, 11.3f, 14.9f, 10.8f, 15.7f, 9.3f); to(14.3f, 8.2f, 12.2f, 8.7f, 11.4f, 10.2f); s->EndFigure(D2D1_FIGURE_END_CLOSED); s->Close(); return p; }();
+    if (!g) return; D2D1_MATRIX_3X2_F was; rt()->GetTransform(&was); rt()->SetTransform(D2D1::Matrix3x2F::Scale(size / 20, size / 20) * D2D1::Matrix3x2F::Translation(x, y) * was); rt()->FillGeometry(g.Get(), ink(c, o)); rt()->SetTransform(was);
+}
 void Canvas::line(float a, float b, float c, float d, const D2D1_COLOR_F& k) { if (on_) rt()->DrawLine({ a, b }, { c, d }, ink(k), 1); }
 void Canvas::text(const std::wstring& s, float x, float y, float w, float h, const D2D1_COLOR_F& c, TextStyle st, float o) {
     if (!on_ || w <= 0) return;
     if (auto l = shape(s, st, w, h)) rt()->DrawTextLayout({ x, y }, l.Get(), ink(c, o), D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
 }
 void Canvas::icon(wchar_t g, float x, float y, float w, float h, const D2D1_COLOR_F& c, float size) {
+    if (g == 0xE727) { float k = size * 1.22f; mask(x + (w - k) / 2, y + (h - k) / 2, k, c); return; }   // Peek's own sign for private, wherever the engine's hatched square would be
     auto* f = on_ ? format(size, false, true) : nullptr; if (!f) return;
     f->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER); f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
     rt()->DrawText(&g, 1, f, D2D1::RectF(x, y, x + w, y + h), ink(c));

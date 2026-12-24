@@ -11,7 +11,7 @@ void registerOnce(const wchar_t* name, WNDPROC p, UINT style = 0) {
     WNDCLASSW w{}; w.lpszClassName = name; w.lpfnWndProc = p; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.style = style; RegisterClassW(&w);
 }
 struct Menu {
-    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; bool side = false; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;
+    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; int side = 0; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;   // side: 0 the row, 1 its button at the end, 2 the one before that
 } menu;
 int closedTag = 0; ULONGLONG closedAt = 0;
 float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
@@ -20,9 +20,10 @@ int rowAt(float y) {
     for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 && !menu.rows[i].off ? i : -1; y -= k; }
     return -1;
 }
-void choose(int i, bool side = false) {
+int sideAt(int i, float x, float w) { return i < 0 ? 0 : menu.rows[i].side && x > w - 40 ? 1 : menu.rows[i].side2 && x > w - 72 ? 2 : 0; }
+void choose(int i, int side = 0) {
     if (i < 0) return;
-    auto f = menu.pick; int id = menu.rows[i].id + (side && menu.rows[i].side ? kSide : 0); HWND o = menu.owner;
+    auto f = menu.pick; int id = menu.rows[i].id + side * kSide; HWND o = menu.owner;
     closeMenu(); closedTag = 0; SetFocus(o); if (f) f(id);
 }
 LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -30,20 +31,20 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     float s = scaleOf(h);
     switch (m) {
     case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) closeMenu(); return 0;
-    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); RECT r; GetClientRect(h, &r); bool side = i >= 0 && menu.rows[i].side && GET_X_LPARAM(l) / s > r.right / s - 40; if (i != menu.hot || side != menu.side) { menu.hot = i; menu.side = side; InvalidateRect(h, nullptr, FALSE); } return 0; }
-    case WM_LBUTTONUP: { RECT r; GetClientRect(h, &r); choose(rowAt(GET_Y_LPARAM(l) / s), GET_X_LPARAM(l) / s > r.right / s - 40); return 0; }
+    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); RECT r; GetClientRect(h, &r); int side = sideAt(i, GET_X_LPARAM(l) / s, r.right / s); if (i != menu.hot || side != menu.side) { menu.hot = i; menu.side = side; InvalidateRect(h, nullptr, FALSE); } return 0; }
+    case WM_LBUTTONUP: { RECT r; GetClientRect(h, &r); int i = rowAt(GET_Y_LPARAM(l) / s); choose(i, sideAt(i, GET_X_LPARAM(l) / s, r.right / s)); return 0; }
     case WM_MOUSEWHEEL: {
         RECT r; GetClientRect(h, &r); float most = (std::max)(0.f, menu.total - r.bottom / s);
         menu.scroll = std::clamp(menu.scroll - GET_WHEEL_DELTA_WPARAM(w) * .5f, 0.f, most); InvalidateRect(h, nullptr, FALSE); return 0; }
     case WM_KEYDOWN: {
         if (w == VK_ESCAPE) { HWND o = menu.owner; closeMenu(); SetFocus(o); return 0; }
         if (w == VK_RETURN || w == VK_SPACE) { choose(menu.hot, menu.side); return 0; }
-        if ((w == VK_RIGHT || w == VK_LEFT) && menu.hot >= 0 && menu.rows[menu.hot].side) { menu.side = w == VK_RIGHT; InvalidateRect(h, nullptr, FALSE); return 0; }
+        if ((w == VK_RIGHT || w == VK_LEFT) && menu.hot >= 0 && menu.rows[menu.hot].side) { auto& r = menu.rows[menu.hot]; menu.side = w == VK_RIGHT ? (menu.side == 0 && r.side2 ? 2 : 1) : (menu.side == 1 && r.side2 ? 2 : 0); InvalidateRect(h, nullptr, FALSE); return 0; }
         int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)menu.rows.size();
         if (step) for (int k = 0, i = menu.hot; k < n; k++) {
             i = i < 0 && step < 0 ? n - 1 : (i + step + n) % n;
             if (menu.rows[i].id > 0 && !menu.rows[i].off) {
-                menu.hot = i; menu.side = false; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
+                menu.hot = i; menu.side = 0; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
                 RECT r; GetClientRect(h, &r); float view = r.bottom / s - 2 * kPad;
                 menu.scroll = std::clamp(menu.scroll, (std::max)(0.f, y + kRow - view), (std::max)(0.f, y)); break;
             }
@@ -63,10 +64,11 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 else if (r.group >= 0) { c.box(x + 1, y + 9, 14, 14, groupColor(r.group), 7, o); x += 26; }
                 else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
                 else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
-                float cut = r.side ? 30.f : 0.f; if (r.on && !r.off) { c.icon(0xE73E, c.width() - 34 - cut, y, 20, k, t.accent); cut += 26; }   /* what is chosen has a tick, with an icon or without */ if (r.side) { if (i == menu.hot && menu.side) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
-                float rw = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right), c.width() * .4f) + 1;
+                float cut = r.side ? r.side2 ? 62.f : 30.f : 0.f; if (r.on && !r.off) { c.icon(0xE73E, c.width() - 34 - cut, y, 20, k, t.accent); cut += 26; }   /* what is chosen has a tick, with an icon or without */ if (r.side) { if (i == menu.hot && menu.side == 1) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); if (r.side2) { if (i == menu.hot && menu.side == 2) c.box(c.width() - 70, y + 3, 30, k - 6, t.line, 4); c.icon(r.side2, c.width() - 70, y, 30, k, i == menu.hot && menu.side == 2 ? t.text : t.dim); } c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
+                const auto& tail = i == menu.hot && menu.side == 1 && !r.says.empty() ? r.says : i == menu.hot && menu.side == 2 && !r.says2.empty() ? r.says2 : r.right;
+                float rw = tail.empty() ? 0 : (std::min)(Canvas::measure(tail), c.width() * .4f) + 1;
                 c.text(r.text, x, y, c.width() - x - 14 - cut - (rw ? rw + 12 : 0), k, t.text, {}, o);
-                if (rw) c.text(r.right, c.width() - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
+                if (rw) c.text(tail, c.width() - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
             }
             y += k;
         }

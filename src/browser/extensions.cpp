@@ -2,6 +2,7 @@
 #include "browser/address.h"
 #include "browser/crx.h"
 #include "common/log.h"
+#include "net/http.h"
 #include "common/text.h"
 #include "ui/theme.h"
 #include <bcrypt.h>
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <thread>
 static void wipe(std::wstring p);
+static void listFiles(const std::wstring& dir, const std::wstring& rel, std::map<std::wstring, ULONGLONG>& out);
 
 // The tab a page is in. Every WebView2 is its own one-tab window to extensions, so "the current
 // tab" is found by address, the most recently used first.
@@ -29,17 +31,40 @@ void Extensions::load(const std::wstring& data) {
         list_.push_back(std::move(e));
     }
 }
+// The same files under another name, without copying a byte. What the engine makes for itself (_metadata) stays behind.
+static bool linkTree(const std::wstring& from, const std::wstring& to) {
+    std::map<std::wstring, ULONGLONG> files; listFiles(from, L"", files); if (files.empty()) return false; std::wstring last;
+    for (auto& [n, t] : files) { if (startsWith(n, L"\\_metadata\\")) continue; auto at = to + n, dir = at.substr(0, at.find_last_of(L'\\')); if (dir != last) { SHCreateDirectoryExW(nullptr, dir.c_str(), nullptr); last = dir; } if (!CreateHardLinkW(at.c_str(), (from + n).c_str(), nullptr) && !CopyFileW((from + n).c_str(), at.c_str(), TRUE)) return false; } return true;
+}
+// Leaves out the lists that are off. The names here belong to the copy alone: each file is let go of before it is written, or the shared one would change too.
+static void trimLists(const std::wstring& folder, const std::vector<std::wstring>& keep) {
+    auto wanted = [&](const Json& r) { return std::find(keep.begin(), keep.end(), r[L"id"].text) != keep.end(); }; auto path = folder + L"\\manifest.json", about = folder + L"\\rulesets\\ruleset-details.json"; std::string a, b; Json m, d;
+    if (keep.empty() || !readFile(path, a) || !Json::parse(a, m) || !readFile(about, b) || !Json::parse(b, d) || d.kind != Json::Array) return; auto& all = m.fields[L"declarative_net_request"].fields[L"rule_resources"].items; std::vector<std::wstring> off; for (auto& r : all) if (!wanted(r)) off.push_back(r[L"path"].text);
+    std::erase_if(all, [&](auto& r) { return !wanted(r); }); std::erase_if(d.items, [&](auto& r) { return !wanted(r); }); if (all.empty()) return; if (!DeleteFileW(path.c_str()) || !DeleteFileW(about.c_str())) return; writeFile(path, toUtf8(jsonText(m))); writeFile(about, toUtf8(jsonText(d)));
+    for (auto p : off) { for (auto& c : p) if (c == L'/') c = L'\\'; DeleteFileW((folder + (p.empty() || p[0] != L'\\' ? L"\\" : L"") + p).c_str()); }
+}
+// The other set has these ready to run. Only one that asks for a click per site needs a copy of its own, since that rewrites its manifest.
+Extension Extensions::lentOne(const Extensions& from, const Extension& e) {
+    auto a = from.how(e); Extension o = e; o.live.Reset(); o.badge.clear(); o.trouble.clear(); o.enabled = true; o.stale = false; o.lent = e.id == kBlocker || a.mode != SiteAccess::Clicked; if (o.lent) { auto at = e.id == kBlocker ? e.folder : from.runFolder(e.folder); std::string m; Json j; o.folder = readFile(at + L"\\manifest.json", m) && Json::parse(m, j) && !j[L"key"].text.empty() && linkTree(at, data_ + L"\\Extensions\\" + e.id) ? data_ + L"\\Extensions\\" + e.id : at; if (e.id == kBlocker && o.folder != at) trimLists(o.folder, onlyLists); } how_[lower(o.folder)] = a; return o;
+}
+void Extensions::borrow(const std::wstring& data, const Extensions& from, const std::vector<std::wstring>& ids) {
+    lent_ = true; data_ = data; list_.clear(); how_.clear(); bridge_ = from.bridge_; bridgeUrl_ = from.bridgeUrl_; askFirst_ = from.askFirst_; for (auto& e : from.list_) if (e.enabled && !e.missing && std::find(ids.begin(), ids.end(), e.id) != ids.end()) list_.push_back(lentOne(from, e));
+}
+void Extensions::lend(const Extensions& from, const std::wstring& id) { int i = from.find(id); if (i < 0 || find(id) >= 0 || !profile_) return; list_.push_back(lentOne(from, from.list_[i])); addLive(std::wstring(list_.back().folder), false); if (changed) changed(); }
+void Extensions::giveBack(int i) { if (i < 0 || i >= (int)list_.size()) return; if (list_[i].live) list_[i].live->Remove(Callback<ICoreWebView2BrowserExtensionRemoveCompletedHandler>([](HRESULT) { return S_OK; }).Get()); list_.erase(list_.begin() + i); if (changed) changed(); }
 void Extensions::save() {
+    if (lent_) return;
     std::wstring s; for (auto& e : list_) s += e.id + L"\t" + e.folder + L"\t" + (e.enabled ? L"on" : L"off") + (e.pinned ? L"" : L"\tloose") + L"\n";
     writeFile(data_ + L"\\extensions.txt", toUtf8(s));
 }
 // Which sites each may work on. By folder: an extension without a key has another ID in another place.
 void Extensions::loadHow() {
     std::string t; Json j; how_.clear(); if (!readFile(data_ + L"\\extension-access.json", t) || !Json::parse(t, j)) return;
-    for (auto& [k, v] : j.fields) { SiteAccess a; a.mode = (SiteAccess::Mode)std::clamp((int)v[L"mode"].number, 0, 2); for (auto& s : v[L"sites"].items) a.sites.push_back(s.text); a.files = v[L"files"].kind != Json::Bool || v[L"files"].flag; a.guest = v[L"guest"].flag; a.key = v[L"key"].text; how_[k] = a; }
+    for (auto& [k, v] : j.fields) { SiteAccess a; a.mode = (SiteAccess::Mode)std::clamp((int)v[L"mode"].number, 0, 2); for (auto& s : v[L"sites"].items) a.sites.push_back(s.text); a.files = v[L"files"].kind != Json::Bool || v[L"files"].flag; a.guest = v[L"guest"].flag; a.priv = v[L"private"].flag; a.key = v[L"key"].text; how_[k] = a; }
 }
 void Extensions::saveHow() {
-    std::wstring o = L"{"; auto yes = [](bool b) { return b ? L"true" : L"false"; }; for (auto& [k, a] : how_) { o += (o.size() > 1 ? L"," : L"") + jsonQuote(k) + L":{\"mode\":" + std::to_wstring((int)a.mode) + L",\"sites\":["; for (size_t i = 0; i < a.sites.size(); i++) o += (i ? L"," : L"") + jsonQuote(a.sites[i]); o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"key\":" + jsonQuote(a.key) + L"}"; } writeFile(data_ + L"\\extension-access.json", toUtf8(o + L"}"));
+    if (lent_) return;
+    std::wstring o = L"{"; auto yes = [](bool b) { return b ? L"true" : L"false"; }; for (auto& [k, a] : how_) { o += (o.size() > 1 ? L"," : L"") + jsonQuote(k) + L":{\"mode\":" + std::to_wstring((int)a.mode) + L",\"sites\":["; for (size_t i = 0; i < a.sites.size(); i++) o += (i ? L"," : L"") + jsonQuote(a.sites[i]); o += L"],\"files\":" + std::wstring(yes(a.files)) + L",\"guest\":" + yes(a.guest) + L",\"private\":" + yes(a.priv) + L",\"key\":" + jsonQuote(a.key) + L"}"; } writeFile(data_ + L"\\extension-access.json", toUtf8(o + L"}"));
 }
 void Extensions::allow(int i, const SiteAccess& a) {
     if (i < 0 || i >= (int)list_.size() || list_[i].id == kBlocker) return; auto folder = list_[i].folder; auto& now = how_[lower(folder)]; bool other = now.mode != a.mode || now.files != a.files || now.now != a.now || (a.mode == SiteAccess::Sites && now.sites != a.sites); now = a; saveHow(); if (changed) changed();
@@ -95,14 +120,14 @@ void Extensions::nextLoad() { loading_ = false; if (loads_.empty()) return; auto
 void Extensions::addLive(const std::wstring& folder, bool announce, int tries) {
     if (!profile_) return;
     if (loading_) { loads_.push_back([=, this] { addLive(folder, announce, tries); }); return; }
-    loading_ = true; bool fresh; std::wstring run = folder; if (folder.find(kBlocker) != std::wstring::npos) dress(folder, fresh); else if (prepare(folder, fresh)) run = runFolder(folder);
+    loading_ = true; bool fresh; std::wstring run = folder; if (std::any_of(list_.begin(), list_.end(), [&](auto& e) { return e.lent && e.folder == folder; })) { } else if (folder.find(kBlocker) != std::wstring::npos) dress(folder, fresh); else if (prepare(folder, fresh)) run = runFolder(folder);
     HRESULT hr = profile_->AddBrowserExtension(run.c_str(), Callback<ICoreWebView2ProfileAddBrowserExtensionCompletedHandler>([this, folder, announce, tries](HRESULT h, ICoreWebView2BrowserExtension* x) {
         nextLoad(); { wchar_t c[60]; swprintf_s(c, L" try %d (%08lX)", tries + 1, (unsigned long)h); logLine(FAILED(h) ? Level::Warn : Level::Info, "extension", L"load " + logUrl(L"file://" + folder.substr(folder.find_last_of(L'\\'))) + c); }
         if (FAILED(h) || !x) {
             if (tries < 3) after(700, [=, this] { addLive(folder, announce, tries + 1); });
             else if (say) { wchar_t code[16]; swprintf_s(code, L" (%08lX)", (unsigned long)h); for (auto& e : list_) if (lower(e.folder) == lower(folder)) e.trouble = L"The engine refused it" + std::wstring(code); say(L"That extension couldn't be added." + std::wstring(code)); }
             return S_OK; }
-        Extension e; describe(folder, e); CoText id; x->get_Id(&id); e.id = id.str(); e.live = x; std::wstring before = clickless();
+        Extension e; describe(folder, e); CoText id; x->get_Id(&id); e.id = id.str(); e.live = x; if (int k = find(e.id); k >= 0) { e.lent = list_[k].lent; if (lent_) { e.icon = list_[k].icon; e.name = list_[k].name; } } std::wstring before = clickless();
         // One folder is one extension. Without a "key" its ID comes from where it runs, so an older entry may carry another ID.
         for (size_t k = 0; k < list_.size(); k++) if (list_[k].id != e.id && lower(list_[k].folder) == lower(folder)) { if (list_[k].live) list_[k].live->Remove(Callback<ICoreWebView2BrowserExtensionRemoveCompletedHandler>([](HRESULT) { return S_OK; }).Get()); list_.erase(list_.begin() + k--); }
         auto it = std::find_if(list_.begin(), list_.end(), [&](auto& o) { return o.id == e.id; });
@@ -163,7 +188,7 @@ void Extensions::wake(const std::wstring& id) {
         v->Navigate((L"chrome-extension://" + id + L"/manifest.json").c_str());
     };
     wakerUsed_ = GetTickCount64(); if (waker_) { run(); return; }
-    engine_->createView(owner_, [this, run](HRESULT, ICoreWebView2Controller* c) { if (!c) return; waker_ = c; c->put_IsVisible(FALSE); run(); });
+    engine_->createView(owner_, [this, run](HRESULT, ICoreWebView2Controller* c) { if (!c) return; if (waker_) c->Close(); else { waker_ = c; c->put_IsVisible(FALSE); watch(c); } run(); });
 }
 int Extensions::byShortcut(UINT vk) const {
     bool c = GetKeyState(VK_CONTROL) < 0, a = GetKeyState(VK_MENU) < 0, s = GetKeyState(VK_SHIFT) < 0;
@@ -277,7 +302,8 @@ bool Extensions::prepare(const std::wstring& folder, bool& fresh) {
     if (run == folder && (a.narrow() || GetFileAttributesW((run + kAsked).c_str()) != INVALID_FILE_ATTRIBUTES)) {
         if (GetFileAttributesW((run + kAsked).c_str()) == INVALID_FILE_ATTRIBUTES) { Json keep; keep.kind = Json::Object; for (auto k : { L"permissions", L"host_permissions", L"optional_host_permissions", L"content_scripts" }) if (m.fields.count(k)) keep.fields[k] = m.fields[k]; if (!writeFile(run + kAsked, toUtf8(jsonText(keep)))) return false; }
         asItWas(run, m); }
-    limitManifest(m, a); if (a.narrow() || run == folder) writeFile(run + L"\\manifest.json", toUtf8(jsonText(m)));
+    const bool narrowed = run != folder && GetFileAttributesW((folder + kAsked).c_str()) != INVALID_FILE_ATTRIBUTES; if (narrowed) asItWas(folder, m);   // a copy of one that was narrowed in place starts from what it first asked for
+    limitManifest(m, a); if (a.narrow() || narrowed || run == folder) writeFile(run + L"\\manifest.json", toUtf8(jsonText(m)));
     std::wstring worker = m[L"background"][L"service_worker"].text; while (startsWith(worker, L"/") || startsWith(worker, L"./")) worker.erase(0, worker[0] == L'/' ? 1 : 2);
     if (!worker.empty() && worker.find(L"peek-worker.js") == std::wstring::npos) {
         // Beside the original, so a classic worker's relative importScripts still resolve.
@@ -309,8 +335,9 @@ void place(float w, float h) {
 }
 }
 void Extensions::closePopup() { shut(); }
+static long long gTurn = 0;   // never the same twice, also after private tabs started over
 void Extensions::idle() { if (waker_ && !busy_ && GetTickCount64() - wakerUsed_ > 5000) { waker_->Close(); waker_.Reset(); } }
-void Extensions::release() { shut(); queue_.clear(); busy_ = false; if (waker_) waker_->Close(); waker_.Reset(); for (auto& e : list_) e.live.Reset(); profile_.Reset(); }
+void Extensions::release() { shut(); queue_.clear(); busy_ = false; turn_ = ++gTurn; broke_ = nullptr; if (waker_) waker_->Close(); waker_.Reset(); for (auto& e : list_) e.live.Reset(); profile_.Reset(); }
 void Extensions::openPopup(HWND over, const Extension& e, const std::wstring& url, POINT at) {
     static bool once = [] { WNDCLASSW w{}; w.lpszClassName = L"PeekPopup"; w.lpfnWndProc = popupProc; w.hInstance = GetModuleHandleW(nullptr); w.style = CS_DROPSHADOW; w.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH); return RegisterClassW(&w) != 0; }(); (void)once;
     shut(); popup.at = at; HWND h = popup.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekPopup", e.name.c_str(), WS_POPUP, at.x - 40, at.y, 40, 25, over, nullptr, GetModuleHandleW(nullptr), nullptr);
@@ -338,19 +365,30 @@ void Extensions::openPopup(HWND over, const Extension& e, const std::wstring& ur
 void Extensions::helper(std::function<void(ICoreWebView2*)> f) {
     wakerUsed_ = GetTickCount64();
     if (waker_) { ComPtr<ICoreWebView2> v; waker_->get_CoreWebView2(&v); f(v.Get()); return; }
-    engine_->createView(owner_, [this, f](HRESULT, ICoreWebView2Controller* c) { if (!c) return; if (waker_) c->Close(); else { waker_ = c; c->put_IsVisible(FALSE); } ComPtr<ICoreWebView2> v; waker_->get_CoreWebView2(&v); f(v.Get()); });
+    engine_->createView(owner_, [this, f](HRESULT, ICoreWebView2Controller* c) { if (!c) return; if (waker_) c->Close(); else { waker_ = c; c->put_IsVisible(FALSE); watch(c); } ComPtr<ICoreWebView2> v; waker_->get_CoreWebView2(&v); f(v.Get()); });
+}
+// Its process stops now and then (seen in version 159, mostly right after an extension was loaded). Then a new one takes over, and the order that was under way goes again.
+void Extensions::watch(ICoreWebView2Controller* c) {
+    ComPtr<ICoreWebView2> v; if (FAILED(c->get_CoreWebView2(&v)) || !v) return;
+    v->add_ProcessFailed(Callback<ICoreWebView2ProcessFailedEventHandler>([this, c](ICoreWebView2*, ICoreWebView2ProcessFailedEventArgs* a) {
+        COREWEBVIEW2_PROCESS_FAILED_KIND k{}; a->get_ProcessFailedKind(&k); if (k != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED || waker_.Get() != c) return S_OK; logLine(Level::Warn, "extension", L"the page that talks to extensions stopped; a new one takes over");
+        after(1, [this, c] { if (waker_.Get() != c) return; waker_->Close(); waker_.Reset(); if (broke_) { auto f = std::move(broke_); broke_ = nullptr; f(true); } }); return S_OK; }).Get(), nullptr);
 }
 // One at a time: they share the hidden page.
 void Extensions::message(const std::wstring& id, const std::wstring& expression, std::function<void(const Json&)> done) {
     if (!profile_) return;
     queue_.push_back([=, this] {
         auto next = [this, done](const Json& r) { if (!profile_) return; if (done) done(r); if (!queue_.empty()) queue_.erase(queue_.begin()); if (queue_.empty()) busy_ = false; else queue_.front()(); };
+        const auto turn = turn_ = ++gTurn; const bool again = id == kBlocker && !retried_; retried_ = false; auto over = [this, turn, next](const Json& r) { if (turn != turn_) return; turn_ = ++gTurn; broke_ = nullptr; next(r); };   // each order ends once: answered, crashed or given up
+        broke_ = [this, turn, again, over](bool) { if (turn != turn_) return; if (again && !queue_.empty()) { turn_ = ++gTurn; retried_ = true; queue_.front()(); } else over(Json()); };   // only the shield's may go twice: doing them again changes nothing
+        after(90000, [this, turn, over] { if (turn != turn_) return; logLine(Level::Warn, "extension", L"an order got no answer in 90 seconds"); over(Json()); });
         helper([=](ICoreWebView2* raw) {
             ComPtr<ICoreWebView2> v = raw; auto token = std::make_shared<EventRegistrationToken>();
             v->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([=](ICoreWebView2* w, ICoreWebView2NavigationCompletedEventArgs*) {
                 w->remove_NavigationCompleted(*token);
-                Engine::cdp(w, L"", L"Runtime.evaluate", L"{\"awaitPromise\":true,\"returnByValue\":true,\"expression\":" + jsonQuote(expression) + L"}", [=](bool, const std::wstring& o) {
-                    Json e; Json::parse(toUtf8(o), e); v->Navigate(L"about:blank"); next(e[L"result"][L"value"]); });
+                Engine::cdp(w, L"", L"Runtime.evaluate", L"{\"awaitPromise\":true,\"returnByValue\":true,\"expression\":" + jsonQuote(expression) + L"}", [=](bool good, const std::wstring& o) {
+                    if (!good) { after(1500, [this, turn] { if (turn == turn_ && broke_) { auto f = std::move(broke_); broke_ = nullptr; f(true); } }); return; }   // the page is gone: it crashed, or another order took it
+                    Json e; Json::parse(toUtf8(o), e); if (auto& x = e[L"exceptionDetails"]; x.kind == Json::Object) logLine(Level::Warn, "extension", L"an order failed: " + (x[L"exception"][L"description"].text.empty() ? x[L"text"].text : x[L"exception"][L"description"].text).substr(0, 160)); v->Navigate(L"about:blank"); over(e[L"result"][L"value"]); });
                 return S_OK; }).Get(), token.get());
             v->Navigate((L"chrome-extension://" + id + L"/manifest.json").c_str());
         });
@@ -394,10 +432,10 @@ void Extensions::fetchFromStore(HWND notify, UINT message, const std::wstring& i
         std::string bytes, manifest; Crx c; HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED); bool wanted = true;
         if (!have.empty()) {
             DeleteUrlCacheEntryW((base + L"updatecheck").c_str());
-            wanted = SUCCEEDED(URLDownloadToFileW(nullptr, (base + L"updatecheck").c_str(), crx.c_str(), 0, nullptr)) && readFile(crx, bytes) && bytes.find("<updatecheck") != std::string::npos && bytes.find("version=\"" + toUtf8(have) + "\"", bytes.find("<updatecheck")) == std::string::npos;
+            wanted = !pretendOffline && SUCCEEDED(URLDownloadToFileW(nullptr, (base + L"updatecheck").c_str(), crx.c_str(), 0, nullptr)) && readFile(crx, bytes) && bytes.find("<updatecheck") != std::string::npos && bytes.find("version=\"" + toUtf8(have) + "\"", bytes.find("<updatecheck")) == std::string::npos;
         }
         // The package must be signed by the key its own ID is made from, or it is not that extension.
-        if (wanted && SUCCEEDED(URLDownloadToFileW(nullptr, (base + L"redirect").c_str(), crx.c_str(), 0, nullptr)) && readFile(crx, bytes) && readCrx(bytes, c) && c.id == id && writeFile(zip, bytes.substr(c.zipAt))) {
+        if (wanted && !pretendOffline && SUCCEEDED(URLDownloadToFileW(nullptr, (base + L"redirect").c_str(), crx.c_str(), 0, nullptr)) && readFile(crx, bytes) && readCrx(bytes, c) && c.id == id && writeFile(zip, bytes.substr(c.zipAt))) {
             wipe(fresh); CreateDirectoryW(fresh.c_str(), nullptr);
             DWORD code = unpack(zip, fresh);
             wipe(fresh + L"\\_metadata");   // Chromium refuses it in an unpacked folder
