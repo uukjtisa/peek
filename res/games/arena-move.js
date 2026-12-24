@@ -38,6 +38,8 @@ function shift(W, b, dt, step = .74) {
   if (s) { if (b.vy <= 0) { const t = W.top(b.x, b.z); if (t - b.y < 1.2) { if (b.vy < -9) b.landed = -b.vy; b.y = t; b.ground = true; if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } b.vy = 0; } else { b.y = Math.max(b.y, W.bottom() - b.h - .01); b.vy = 0; } }
   else { // stay on a slope going down, but fly off one that ends
     const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 2.4)) { b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
+  // past the high end of a ramp with nothing beyond it: the climb becomes a flight
+  if (b.slope && b.climbV > 2.4) { const q = b.slope; if ((b.x < q[0] || b.x > q[3] || b.z < q[2] || b.z > q[5]) && W.floor(b.x, b.y, b.z, 3) < b.y - .62) { b.vy = Math.min(16, b.climbV * 1.15); b.ground = false; b.slope = null; b.climbV = 0; } }
   if (b.slope) { const q = b.slope, k = q[6], m = (q[4] - q[1]) / (k < 3 ? q[3] - q[0] : q[5] - q[2]); b.sx = k == 1 ? m : k == 2 ? -m : 0; b.sz = k == 3 ? m : k == 4 ? -m : 0; b.climbV = b.vx * b.sx + b.vz * b.sz; } else { if (was && !b.ground && b.climbV > 2.4 && b.vy <= 0) b.vy = Math.min(16, b.climbV * .95); b.climbV = 0; b.sx = b.sz = 0; }
 }
 const MOVE = { run: 10.5, jump: 8.9, g: 24, dash: 25, dashes: 2, dashBack: 1.5, airs: 1, wallTime: 1.7, wallTop: 16.5, slideTop: 18, cap: 38, slam: 1 };
@@ -57,7 +59,7 @@ function you(P, I, dt, W, ev = () => {}) {
       else { v = v < k.wallTop ? Math.min(k.wallTop, v + 15 * dt) : v; P.vx = ax * s * v - q.n[0] * 1.2; P.vz = az * s * v - q.n[2] * 1.2; P.vy -= k.g * (P.wrT < .5 ? .16 : .3) * dt; P.vy = Math.max(P.vy, -3.5); P.air = k.airs; if (P.buf > 0) { P.buf = 0; P.wr = null; P.wrBack = .3; P.wrOff = q.n; P.vx = ax * s * (v + 2) + q.n[0] * 6.4; P.vz = az * s * (v + 2) + q.n[2] * 6.4; P.vy = k.jump; ev('walljump', q.n); } }
     } else if (P.ground) {
       if (P.slide) {
-        if (!I.slide || sp < 4.5) { if (!W.hit(P.x, P.y + .05, P.z, P.r, 1.75)) P.slide = false; } P.vx -= P.sx * k.g * 1.15 * dt; P.vz -= P.sz * k.g * 1.15 * dt; const f = Math.exp(-dt * (P.climbV < -1 ? .05 : .5)); P.vx *= f; P.vz *= f; sp = Math.hypot(P.vx, P.vz); steer(1.5);
+        if (!I.slide || sp < 4.5) { if (!W.hit(P.x, P.y + .05, P.z, P.r, 1.75)) P.slide = false; } const pull = k.g * (P.climbV > 0 ? .4 : 1.15) * dt; P.vx -= P.sx * pull; P.vz -= P.sz * pull; const f = Math.exp(-dt * (P.climbV < -1 ? .05 : .5)); P.vx *= f; P.vz *= f; sp = Math.hypot(P.vx, P.vz); steer(1.5);
       } else if (I.slide && (sp > 6 || P.sx || P.sz) && P.slideT <= 0) { P.slide = true; P.slideT = .55; const e = sp < k.slideTop ? Math.min(k.slideTop, sp + 5.5) / Math.max(sp, .1) : 1; P.vx *= e; P.vz *= e; ev('slide'); }
       else if (sp > k.run + .6) { const e = Math.max(k.run, sp * Math.exp(-dt * (l ? 1.9 : 7))) / sp; P.vx *= e; P.vz *= e; sp *= e; steer(6.5); }
       else { const q = Math.min(1, 12 * dt); P.vx += (wx * k.run - P.vx) * q; P.vz += (wz * k.run - P.vz) * q; }
