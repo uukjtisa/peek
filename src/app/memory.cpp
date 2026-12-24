@@ -53,7 +53,7 @@ std::wstring Memory::marksJson() const {
     std::wstring j = L"{\"bookmarks\":{\"folders\":["; bool first = true; for (auto& f : marks_.folders()) { j += (first ? L"" : L",") + jsonQuote(f); first = false; }
     j += L"],\"marks\":["; first = true; for (auto& m : marks_.all()) { j += (first ? L"[" : L",[") + std::to_wstring(m.id) + L"," + jsonQuote(m.title) + L"," + jsonQuote(m.url) + L"," + jsonQuote(m.folder) + L"]"; first = false; }
     static const auto found = [] { std::vector<std::wstring> o; for (auto& [n, d] : kOthers) if (!marksOf(d).empty()) o.push_back(n); return o; }(); j += L"],\"from\":["; first = true; for (auto& n : found) { j += (first ? L"" : L",") + jsonQuote(n); first = false; }
-    return j + L"],\"bar\":" + yes(bar()) + L"}}";
+    return j + L"],\"name\":" + jsonQuote(name_) + L",\"bar\":" + yes(bar()) + L"}}";
 }
 std::wstring Memory::homeMarks() const { std::wstring j = L"["; bool first = true; for (auto& m : marks_.all()) { j += (first ? L"[" : L",[") + jsonQuote(m.title) + L"," + jsonQuote(m.url) + L"," + jsonQuote(m.folder) + L"]"; first = false; } return j + L"]"; }
 void Memory::tell(const Tab* only) {
@@ -66,10 +66,12 @@ void Memory::import(Window* w, const std::wstring& from) {
 }
 int Memory::bring(std::vector<Visit> v) { auto d = s_.store.number.find(L"histdays"); int days = kDays[std::clamp(d == s_.store.number.end() ? 0 : d->second, 0, 4)]; if (days > 0) { auto oldest = nowIs() - days * 86400LL; std::erase_if(v, [&](auto& k) { return k.at < oldest; }); } int n = past_.put(std::move(v)); past_.flush(); tell(); return n; }
 int Memory::bringMarks(const std::vector<Mark>& m) { int n = marks_.take(m, nowIs()); if (n) changedMarks(); return n; }
+// The page says "naming" once it has the name open; until then every answer carries it, because the page may still be loading
+void Memory::rename(int id, const std::wstring& folder) { name_ = folder.empty() ? std::to_wstring(id) : L"/" + folder; s_.openUrl(L"peek://bookmarks/", false); tell(); }
 void Memory::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
     if (!page) { if (what == L"days") { int k = std::clamp(_wtoi(id.c_str()), 0, 4); past_.setDays(s_.guest() ? -1 : kDays[k], nowIs()); } return; }
     auto* w = page->win; if (!w) return; auto two = id.find(L'\n'); auto a = id.substr(0, two), b = two == std::wstring::npos ? L"" : id.substr(two + 1);
-    if (what == L"page") { s_.monitor.asked(page, L"page", id); return; } if (what == L"hello") { words_.clear(); shown_ = 200; before_ = 0; tell(page); return; }
+    if (what == L"naming") { name_.clear(); return; } if (what == L"page") { s_.monitor.asked(page, L"page", id); return; } if (what == L"hello") { words_.clear(); shown_ = 200; before_ = 0; tell(page); return; }
     if (what == L"find") { words_ = id.substr(0, 200); shown_ = 200; tell(page); return; } if (what == L"more") { shown_ = (std::min)(shown_ + 300, 20000); tell(page); return; }
     if (what == L"open" || what == L"open-new") { if (!worthKeeping(id)) return; if (what == L"open") for (int i = 0; i < w->count(); i++) if (w->tab(i).get() == page) { w->navigate(w->tab(i), id); return; } w->addTab(id, L"", false); return; }
     if (what == L"day") { before_ = _wtoi64(id.c_str()); shown_ = 200; tell(page); return; }
