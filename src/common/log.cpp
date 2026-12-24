@@ -25,7 +25,7 @@ std::string logRead(const std::wstring& n) {
 }
 void logStart(const std::wstring& folder) {
     dir = folder; CreateDirectoryW(dir.c_str(), nullptr); auto old = logRuns();
-    if (!old.empty()) { auto s = logRead(old[0]); bad = !s.empty() && s.find(kBye, s.size() > 400 ? s.size() - 400 : 0) == std::string::npos; }
+    if (!old.empty()) { auto s = logRead(old[0]); bad = !s.empty() && s.find(kBye, s.size() > 40000 ? s.size() - 40000 : 0) == std::string::npos; }
     for (size_t i = kRuns - 1; i < old.size(); i++) DeleteFileW((dir + L"\\" + old[i]).c_str());
     SYSTEMTIME t; GetLocalTime(&t); wchar_t b[64]; swprintf_s(b, L"peek-%04d-%02d-%02d-%02d%02d%02d.log", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); name = b;
     file = CreateFileW((dir + L"\\" + name).c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, 0, nullptr);

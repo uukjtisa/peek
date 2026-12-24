@@ -51,7 +51,7 @@ bool Window::create(const RECT* at, bool floating) {
     SetTimer(h_, kSleep, (UINT)(std::min)((ULONGLONG)30000, s_.sleepMs / 2 + 50), nullptr);
     return true;
 }
-void Window::fill(const SavedWindow& w) { std::map<int, TabPtr> half; for (auto& p : w.tabs) { bool home = p.url == kHome; auto t = addTab(home ? L"" : p.url, home ? L"New tab" : p.title, false); t->priv = p.priv; if (p.pinned) pin(t, true); else if (store_.group(p.group)) t->group = p.group; if (p.beside) { t->right = p.right; t->part = p.part; auto& k = half[p.beside]; if (!k) k = t; else if (k->right != t->right && !k->mate.lock()) { k->mate = t; t->mate = k; } } } fixGroups(); if (!tabs_.empty()) cur_ = std::clamp(w.active, 0, count() - 1); }
+void Window::fill(const SavedWindow& w) { std::map<int, TabPtr> half; std::vector<TabPtr> as; for (auto& p : w.tabs) { bool home = p.url == kHome; auto t = addTab(home ? L"" : p.url, home ? L"New tab" : p.title, false); as.push_back(t); t->priv = p.priv; t->away = p.away; t->awayGroup = p.awayGroup; if (p.pinned) pin(t, true); else if (store_.group(p.group)) t->group = p.group; if (p.beside) { t->right = p.right; t->part = p.part; auto& k = half[p.beside]; if (!k) k = t; else if (k->right != t->right && !k->mate.lock()) { k->mate = t; t->mate = k; } } } fixGroups(); for (auto& t : as) if (mateOf(t)) { if (!t->right) visit(t); } else t->away = -1; if (!as.empty()) cur_ = indexOf(as[std::clamp(w.active, 0, (int)as.size() - 1)].get()); }
 void Window::start(bool front) {
     if (tabs_.empty()) addTab(L"", L"New tab", false);
     select(cur_, false);
@@ -154,7 +154,7 @@ void Window::tellPages(const std::wstring& json, const Tab* only) const { for (a
 // ---- moving tabs ----
 void Window::release(const TabPtr& t) {
     int i = indexOf(t.get()); if (i < 0) return;
-    const bool half = besideNow() == t; unpair(t, false); if (t->ctl) t->ctl->put_IsVisible(FALSE);
+    const bool half = besideNow() == t; unpair(t, false); i = indexOf(t.get()); if (t->ctl) t->ctl->put_IsVisible(FALSE);
     tabs_.erase(tabs_.begin() + i); t->win = nullptr; if (tabs_.empty()) { cur_ = 0; return; }
     if (i < cur_) { cur_--; refresh(); } else if (i == cur_) { cur_ = (std::min)(i, count() - 1); select(cur_, false); } else refresh();
     if (half) { showNow(); layout(); InvalidateRect(h_, nullptr, FALSE); }   // it was the other half of what is on screen: the page that stays gets the whole window
@@ -166,12 +166,12 @@ void Window::adopt(const TabPtr& t, int at) {
     select(at, false); SetWindowPos(bar_.hwnd(), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 int Window::clearOf(const TabPtr& t, int to) const {
-    auto m = mateOf(t); if (m && (t->pinned || m->pinned)) m = nullptr; int add = m && t->right ? 1 : 0, at = to - add; std::vector<TabPtr> rest; for (auto& k : tabs_) if (k != t && k != m) rest.push_back(k);
+    auto m = together(t) ? mateOf(t) : nullptr; int add = m && t->right ? 1 : 0, at = to - add; std::vector<TabPtr> rest; for (auto& k : tabs_) if (k != t && k != m) rest.push_back(k);
     if (at <= 0 || at >= (int)rest.size() || mateOf(rest[at - 1]) != rest[at]) return to; int now = indexOf((add ? m : t).get()); return (now >= 0 && now < at ? at - 1 : at + 1) + add;   // it hops over once it is past both
 }
 std::vector<Window::Tie> Window::ties(const std::vector<TabPtr>& of) const { std::vector<Tie> o; for (auto& t : of) if (auto m = mateOf(t); m && !t->right && std::find(of.begin(), of.end(), m) != of.end()) o.push_back({ t, m, t->part }); return o; }
 void Window::retie(const std::vector<Tie>& all) {
-    for (auto& [l, r, part] : all) if (l->win == this && r->win == this && !float_) { l->mate = r; r->mate = l; l->right = false; r->right = true; l->part = r->part = part; if (!l->pinned && !r->pinned) r->group = l->group; } fixGroups(); refresh(); bar_.relayout();
+    for (auto& [l, r, part] : all) if (l->win == this && r->win == this && !float_) { l->mate = r; r->mate = l; l->right = false; r->right = true; l->part = r->part = part; if (l->pinned != r->pinned) visit(l); else r->group = l->group; } fixGroups(); refresh(); bar_.relayout();
 }
 void Window::reorder(int from, int to) {
     if (from < 0 || from >= count() || to < 0 || to >= count()) return; to = clearOf(tabs_[from], to); if (from == to) return;
@@ -256,7 +256,7 @@ void Window::focusPage() { auto t = current(); if (GetForegroundWindow() != h_) 
 void Window::closeTab(int i) {
     if (i < 0 || i >= (int)tabs_.size()) return;
     auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret && !picker(t)) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
-    auto beside = mateOf(t); unpair(t, false); bar_.stopEdit(); dropView(t); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
+    auto beside = mateOf(t); unpair(t, false); i = indexOf(t.get()); bar_.stopEdit(); dropView(t); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
     if (t->secret) secretGone();
     if (tabs_.empty() && (float_ || side())) { closeEmpty(); return; }
     if (tabs_.empty()) { cur_ = 0; addTab(L"", L"New tab", false); select(0); restFocus(); return; }
@@ -273,11 +273,12 @@ void Window::closeAll(bool sure) {
     tabs_.clear(); cur_ = 0; addTab(L"", L"New tab", false); select(0); bar_.edit(L""); if (n) say((n == 1 ? L"1 tab closed." : std::to_wstring(n) + L" tabs closed.") + std::wstring(L" Ctrl+Shift+T brings them back."));
 }
 // ---- right click on a tab ----
-int Window::pins() const { int n = 0; for (auto& t : tabs_) n += t->pinned; return n; }
-int Window::slotFor(const TabPtr& t, int want) const { int n = pins(); return t->pinned ? (std::min)(want, n - 1) : (std::max)(want, n); }
+int Window::pins() const { int n = 0; for (auto& t : tabs_) n += inPins(t); return n; }
+int Window::slotFor(const TabPtr& t, int want) const { int n = pins(); return inPins(t) ? (std::min)(want, n - 1) : (std::max)(want, n); }
 void Window::pin(const TabPtr& t, bool on) {
     int from = indexOf(t.get()); if (from < 0 || t->pinned == on) return;
-    if (on) t->group = 0; int to = on ? pins() : pins() - 1; t->pinned = on; if (from != to) reorder(from, to); else { refresh(); bar_.relayout(); later(); }
+    auto tied = mateOf(t) ? ties({ t, mateOf(t) }) : std::vector<Tie>{}; if (!tied.empty()) { unpair(t, false); from = indexOf(t.get()); }
+    if (on) t->group = 0; int to = on ? pins() : pins() - 1; t->pinned = on; if (from != to) reorder(from, to); else { refresh(); bar_.relayout(); later(); } if (!tied.empty()) retie(tied);
 }
 // Closes several at once, and ends on `keep`. Ctrl+Shift+T brings them back one by one.
 void Window::closeWhere(const TabPtr& keep, const std::function<bool(int)>& which, bool sure) {
@@ -293,11 +294,11 @@ void Window::closeWhere(const TabPtr& keep, const std::function<bool(int)>& whic
     say(n == 1 ? L"1 tab closed. Ctrl+Shift+T brings it back." : std::to_wstring(n) + L" tabs closed. Ctrl+Shift+T brings them back.");
 }
 void Window::moveTo(const TabPtr& t, Window* w, bool alone) {
-    auto m = alone || t->pinned ? nullptr : mateOf(t); if (m && m->pinned) m = nullptr; if (!w && m && count() == 2) return; std::vector<TabPtr> go; if (m && t->right) go.push_back(m); go.push_back(t); if (m && !t->right) go.push_back(m); auto tied = ties(go); for (auto& k : go) k->group = 0;
+    auto m = alone || !together(t) ? nullptr : mateOf(t); if (!w && m && count() == 2) return; std::vector<TabPtr> go; if (m && t->right) go.push_back(m); go.push_back(t); if (m && !t->right) go.push_back(m); auto tied = ties(go); for (auto& k : go) k->group = 0;
     if (!w) {
         RECT r; WINDOWPLACEMENT p{ sizeof p }; GetWindowPlacement(h_, &p); r = p.rcNormalPosition; int d = (int)(28 * scaleOf(h_)); OffsetRect(&r, d, d);
-        w = s_.open(&r); if (!w) return; for (auto& k : go) release(k); for (int i = 0; i < (int)go.size(); i++) w->adopt(go[i], i); w->retie(tied); w->select(w->indexOf(t.get()), false); ShowWindow(w->hwnd(), s_.quiet ? SW_SHOWNOACTIVATE : SW_SHOW);
-    } else { for (auto& k : go) release(k); for (auto& k : go) w->adopt(k, w->count()); w->retie(tied); w->select(w->indexOf(t.get()), false); }
+        w = s_.open(&r); if (!w) return; for (auto& k : go) release(k); for (auto& k : go) k->group = 0; for (int i = 0; i < (int)go.size(); i++) w->adopt(go[i], i); w->retie(tied); w->select(w->indexOf(t.get()), false); ShowWindow(w->hwnd(), s_.quiet ? SW_SHOWNOACTIVATE : SW_SHOW);
+    } else { for (auto& k : go) release(k); for (auto& k : go) k->group = 0; for (auto& k : go) w->adopt(k, w->count()); w->retie(tied); w->select(w->indexOf(t.get()), false); }
     if (!s_.quiet) SetForegroundWindow(w->hwnd()); w->settle(); closeEmpty();
 }
 void Window::tabActions(int i, POINT at) {
@@ -307,7 +308,7 @@ void Window::tabActions(int i, POINT at) {
     std::vector<Row> r = { row(2, 0xE710, L"New tab to the right"), row(1, 0xE710, L"New tab to the left"), row(3, 0xE8A7, L"Move to new window", L"", n > 1) };
     std::vector<Window*> others; for (auto& w : s_.windows) if (w.get() != this && !w->tabs_.empty() && others.size() < 5) others.push_back(w.get());
     for (size_t k = 0; k < others.size(); k++) { auto& c = *others[k]->current(); r.push_back(row(100 + (int)k, 0xE8A7, L"Move to window: " + (c.url.empty() ? L"New tab" : c.title.empty() ? shortAddress(c.url) : c.title))); }
-    if (!t->pinned) {
+    if (!inPins(t)) {
         r.push_back({}); r.push_back(row(20, 0xF168, L"Add to new group")); int shown = 0;
         for (auto& g : groupsNow_) if (g.id != t->group && shown++ < 5) { Row k = row(200 + g.id, 0, L"Add to " + (g.name.empty() ? L"group of " + std::to_wstring(g.count) : g.name)); k.group = g.color; r.push_back(k); }
         if (t->group) r.push_back(row(21, 0xE711, L"Remove from group"));
@@ -462,7 +463,7 @@ void Window::wire(const TabPtr& t) {
     v->AddWebResourceRequestedFilter(L"file://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT); v->AddWebResourceRequestedFilter(L"https://lib.peekfile/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
     v->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>([shared, weak](ICoreWebView2* w, ICoreWebView2WebResourceRequestedEventArgs* a) {
         ComPtr<ICoreWebView2WebResourceRequest> r; a->get_Request(&r); CoText u; if (r) r->get_Uri(&u); if (startsWith(u.str(), L"http") && !startsWith(u.str(), L"https://lib.peekfile/")) { auto k = weak.lock(); if (!k || !k->secret || !shared->shield.blocks(k, u.str())) return S_OK; ComPtr<ICoreWebView2WebResourceResponse> no; if (SUCCEEDED(shared->engine.environment()->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &no))) a->put_Response(no.Get()); return S_OK; }
-        if (startsWith(u.str(), L"peek:")) shared->serve(a); else shared->viewer.serve(weak.lock(), w, a, u.str()); return S_OK; }).Get(), nullptr);
+        if (startsWith(u.str(), L"peek:")) { if (u.str() == kHome) shared->ownOpen(w); shared->serve(a); } else shared->viewer.serve(weak.lock(), w, a, u.str()); return S_OK; }).Get(), nullptr);
     if (ComPtr<ICoreWebView2_11> v11; SUCCEEDED(t->view.As(&v11))) v11->add_ContextMenuRequested(Callback<ICoreWebView2ContextMenuRequestedEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContextMenuRequestedEventArgs* a) { if (auto k = weak.lock(); k && k->win) k->win->pageMenu(k, a); return S_OK; }).Get(), nullptr);
     s_.permissions.wire(v);
     v->add_WebMessageReceived(Callback<ICoreWebView2WebMessageReceivedEventHandler>([weak](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* a) {
@@ -478,7 +479,11 @@ void Window::wire(const TabPtr& t) {
             auto size = split(m[L"id"].text, L'x'); k->floatW = _wtoi(size[0].c_str()); k->floatH = size.size() > 1 ? _wtoi(size[1].c_str()) : 0; k->floatAsked = GetTickCount64();
             if (auto n = k->child.lock(); n && n->win && !n->win->floating() && k->floatAsked - k->childAt < 1500) { k->floatAsked = 0; n->win->floatOut(n, k->floatW, k->floatH); }   // the window came first
             return S_OK; }
-        Json m; if (Json::parse(toUtf8(j.str()), m)) k->win->pageAsked(k, m[L"do"].text, m[L"id"].text); return S_OK; }).Get(), nullptr);
+        Json m; if (!Json::parse(toUtf8(j.str()), m)) return S_OK;
+        if (m[L"do"].text == L"home-own-drop" && k->home) {   // files dropped on the home screen: only the engine can say where they are
+            ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> a2; ComPtr<ICoreWebView2ObjectCollectionView> all; UINT32 n = 0; std::vector<std::wstring> paths; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2))) && SUCCEEDED(a2->get_AdditionalObjects(&all)) && all) all->get_Count(&n);
+            for (UINT32 i = 0; i < n && i < 50; i++) { ComPtr<IUnknown> o; ComPtr<ICoreWebView2File> f; CoText p; if (SUCCEEDED(all->GetValueAtIndex(i, &o)) && SUCCEEDED(o.As(&f)) && SUCCEEDED(f->get_Path(&p)) && !p.str().empty()) paths.push_back(p.str()); } k->win->s_.ownTake(paths); return S_OK; }
+        k->win->pageAsked(k, m[L"do"].text, m[L"id"].text); return S_OK; }).Get(), nullptr);
     v->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* a) {
         if (auto k = weak.lock(); k && k->win && !k->secret) { k->win->s_.lookForPicture(k); auto h = hostOf(k->url); for (auto e : { L"google.com", L"youtube.com" }) if (h == e || (h.size() > wcslen(e) && h.compare(h.size() - wcslen(e) - 1, std::wstring::npos, L"." + std::wstring(e)) == 0)) { k->win->s_.google.check(); break; } }
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; k->loading = false; if (k->home) return S_OK;
@@ -702,7 +707,7 @@ void Window::layout() {
 void Window::refresh() {
     if (!bar_.hwnd() || tabs_.empty()) return;
     BarModel m; if (!float_ && s_.realWindows() > 1) { m.lead = side() ? 2 : 1; m.mark = s_.mark(); } if (!float_) { m.face = s_.face(); auto* p = s_.mine(); m.who = p ? p->name + (s_.people.many() ? L". Switch profile" : L". Profiles") : L"Guest. Nothing is kept"; if (p && p->line) { m.line = true; m.color = faceColor(p->color); } } s_.pilot.dress(this, m); m.active = cur_; m.phone = phone_; m.pinned = pinned_; m.maximised = IsZoomed(h_);
-    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = t->pinned; b.priv = t->priv; b.secret = t->secret; b.beside = t != current() && shows(t); if (auto o = mateOf(t); o && !float_ && o->pinned == t->pinned && o->group == t->group) { int i = (int)m.tabs.size(); if (!t->right && i + 1 < count() && tabs_[i + 1] == o) b.join = 1; else if (t->right && i > 0 && tabs_[i - 1] == o) b.join = 2; } if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
+    for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = inPins(t); b.priv = t->priv; b.secret = t->secret; b.beside = t != current() && shows(t); if (auto o = mateOf(t); o && !float_ && !together(t)) b.apart = true; else if (o && !float_ && o->group == t->group) { int i = (int)m.tabs.size(); if (!t->right && i + 1 < count() && tabs_[i + 1] == o) b.join = 1; else if (t->right && i > 0 && tabs_[i - 1] == o) b.join = 2; } if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
     for (int i : barExtensions()) {
         if (i == -2) { BarExtension b{ L"Edit this page (Ctrl+E)", L"", nullptr }; b.glyph = 0xE70F; m.extensions.push_back(std::move(b)); continue; }
         if (i < 0) { BarExtension b{ L"Extensions", L"", nullptr }; b.glyph = 0xEA86; m.extensions.push_back(std::move(b)); continue; }
@@ -717,7 +722,7 @@ void Window::refresh() {
 }
 void Window::later() { dirty_ = true; SetTimer(h_, kSave, 2000, nullptr); }
 SavedWindow Window::saved() const {
-    SavedWindow o; for (int i = 0; i < count(); i++) { if (tabs_[i]->secret || picker(tabs_[i])) continue; if (i == cur_ || (picker(tabs_[cur_]) && tabs_[i] == mateOf(tabs_[cur_]))) o.active = (int)o.tabs.size(); o.tabs.push_back({ tabs_[i]->url.empty() ? std::wstring(kHome) : tabs_[i]->url, tabs_[i]->title, tabs_[i]->pinned, tabs_[i]->group, tabs_[i]->priv }); if (auto m = mateOf(tabs_[i]); m && !m->secret) { auto& p = o.tabs.back(); p.beside = (std::min)(i, indexOf(m.get())) + 1; p.right = tabs_[i]->right; p.part = tabs_[i]->part; } }
+    SavedWindow o; for (int i = 0; i < count(); i++) { if (tabs_[i]->secret || picker(tabs_[i])) continue; if (i == cur_ || (picker(tabs_[cur_]) && tabs_[i] == mateOf(tabs_[cur_]))) o.active = (int)o.tabs.size(); o.tabs.push_back({ tabs_[i]->url.empty() ? std::wstring(kHome) : tabs_[i]->url, tabs_[i]->title, tabs_[i]->pinned, tabs_[i]->group, tabs_[i]->priv }); if (auto m = mateOf(tabs_[i]); m && !m->secret) { auto& p = o.tabs.back(); p.beside = (std::min)(i, indexOf(m.get())) + 1; p.right = tabs_[i]->right; p.part = tabs_[i]->part; p.away = tabs_[i]->away; p.awayGroup = tabs_[i]->awayGroup; } }
     WINDOWPLACEMENT w = before_; if (!full_) GetWindowPlacement(h_, &w);
     // rcNormalPosition is in workspace coordinates; convert so a taskbar on top or left doesn't shift the window.
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromWindow(h_, MONITOR_DEFAULTTONEAREST), &mi); RECT r = w.rcNormalPosition; OffsetRect(&r, mi.rcWork.left - mi.rcMonitor.left, mi.rcWork.top - mi.rcMonitor.top);
@@ -818,24 +823,24 @@ void Window::moreMenu() {
 // ---- tab groups ----
 void Window::fixGroups() {
     auto front = tabs_.empty() ? nullptr : tabs_[(std::min)(cur_, count() - 1)];
-    for (int i = 0; i < count(); i++) { auto& t = tabs_[i]; if (t->pinned || !store_.group(t->group)) t->group = 0; if (!t->group && !t->pinned && i > 0 && i + 1 < count() && tabs_[i - 1]->group && tabs_[i - 1]->group == tabs_[i + 1]->group) t->group = tabs_[i - 1]->group; }
+    for (int i = 0; i < count(); i++) { auto& t = tabs_[i]; if (inPins(t) || !store_.group(t->group)) t->group = 0; if (!t->group && !inPins(t) && i > 0 && i + 1 < count() && tabs_[i - 1]->group && tabs_[i - 1]->group == tabs_[i + 1]->group) t->group = tabs_[i - 1]->group; }
     std::vector<TabPtr> out; for (auto& t : tabs_) { auto at = out.end(); if (t->group) for (auto k = out.begin(); k != out.end(); ++k) if ((*k)->group == t->group) at = k + 1; out.insert(at, t); }
     // The two halves of a split stay next to each other, left one first, whatever was put between them.
-    for (size_t i = 0; i < out.size(); i++) { auto l = out[i]; auto r = mateOf(l); if (!r || l->right || l->pinned || r->pinned || l->group != r->group) continue; auto at = std::find(out.begin(), out.end(), r); if (at == out.end() || at - out.begin() == (ptrdiff_t)i + 1) continue; out.erase(at); out.insert(std::find(out.begin(), out.end(), l) + 1, r); }
+    for (size_t i = 0; i < out.size(); i++) { auto l = out[i]; auto r = mateOf(l); if (!r || l->right || !together(l) || l->group != r->group) continue; auto at = std::find(out.begin(), out.end(), r); if (at == out.end() || at - out.begin() == (ptrdiff_t)i + 1) continue; out.erase(at); out.insert(std::find(out.begin(), out.end(), l) + 1, r); }
     tabs_ = std::move(out); if (front) cur_ = indexOf(front.get());
 }
 // `t` was moved: the other half of its split comes along.
 void Window::pairUp(const TabPtr& t) {
-    auto m = mateOf(t); if (!m || t->pinned || m->pinned) return; int i = indexOf(t.get()), k = indexOf(m.get()); if (k == i + (t->right ? -1 : 1) && m->group == t->group) return;
+    auto m = mateOf(t); if (!together(t)) return; int i = indexOf(t.get()), k = indexOf(m.get()); if (k == i + (t->right ? -1 : 1) && m->group == t->group) return;
     bar_.remember(); auto front = current(); m->group = t->group; tabs_.erase(tabs_.begin() + k); tabs_.insert(tabs_.begin() + indexOf(t.get()) + (t->right ? 0 : 1), m); cur_ = indexOf(front.get()); fixGroups(); refresh(); bar_.relayout(); later();
 }
 void Window::carry(const TabPtr& t, int to) {
-    auto m = mateOf(t); if (!m || t->pinned || m->pinned) { reorder(indexOf(t.get()), to); return; } to = clearOf(t, to); if (to == indexOf(t.get()) && indexOf(m.get()) == to + (t->right ? -1 : 1)) return; auto front = current(), l = t->right ? m : t, r = t->right ? t : m; int at = to - (t->right ? 1 : 0); m->group = t->group;
-    tabs_.erase(tabs_.begin() + indexOf(l.get())); tabs_.erase(tabs_.begin() + indexOf(r.get())); at = std::clamp(at, pins(), count()); tabs_.insert(tabs_.begin() + at, r); tabs_.insert(tabs_.begin() + at, l); cur_ = indexOf(front.get()); refresh(); bar_.relayout(); later();
+    auto m = mateOf(t); if (!together(t)) { reorder(indexOf(t.get()), to); return; } to = clearOf(t, to); if (to == indexOf(t.get()) && indexOf(m.get()) == to + (t->right ? -1 : 1)) return; auto front = current(), l = t->right ? m : t, r = t->right ? t : m; int at = to - (t->right ? 1 : 0); m->group = t->group;
+    tabs_.erase(tabs_.begin() + indexOf(l.get())); tabs_.erase(tabs_.begin() + indexOf(r.get())); at = inPins(l) ? std::clamp(at, 0, pins()) : std::clamp(at, pins(), count()); tabs_.insert(tabs_.begin() + at, r); tabs_.insert(tabs_.begin() + at, l); cur_ = indexOf(front.get()); refresh(); bar_.relayout(); later();
 }
-void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; if (auto m = mateOf(t); m && !m->pinned && !t->pinned) m->group = id; refresh(); bar_.relayout(); later(); }
+void Window::regroup(const TabPtr& t, int id) { if (t->group == id) return; t->group = id; if (together(t)) mateOf(t)->group = id; refresh(); bar_.relayout(); later(); }
 void Window::joinGroup(const TabPtr& t, int id) {
-    if (!store_.group(id) || indexOf(t.get()) < 0) return; bar_.remember(); if (t->pinned) pin(t, false);
+    if (!store_.group(id) || indexOf(t.get()) < 0) return; bar_.remember(); if (t->pinned && inPins(t)) pin(t, false);
     int from = indexOf(t.get()), end = -1; for (int i = 0; i < count(); i++) if (tabs_[i]->group == id && i != from) end = i;
     t->group = id; if (end >= 0) reorder(from, from < end ? end : end + 1); fixGroups(); if (t == current()) store_.group(id)->folded = false; refresh(); bar_.relayout(); later(); pairUp(t);
 }
@@ -844,7 +849,7 @@ void Window::leaveGroup(const TabPtr& t) {
     t->group = 0; reorder(from, end); refresh(); bar_.relayout(); later(); pairUp(t);
 }
 void Window::newGroup(const TabPtr& t, POINT) {
-    if (t->pinned) pin(t, false); s_.syncGroups(); int from = indexOf(t.get()); if (t->group) { leaveGroup(t); from = indexOf(t.get()); } if (from < 0) return;
+    if (t->pinned && inPins(t)) pin(t, false); s_.syncGroups(); int from = indexOf(t.get()); if (t->group) { leaveGroup(t); from = indexOf(t.get()); } if (from < 0) return;
     Group* g = store_.addGroup(); t->group = g->id; pairUp(t); refresh(); bar_.relayout(); later(); int k = 0; for (auto& m : groupsNow_) { if (m.id == g->id) break; k++; } groupActions(g->id, bar_.below(Part::Group, k));
 }
 void Window::foldGroup(int id, bool on) {
@@ -913,7 +918,7 @@ void Window::tabMenu() {
     l.corner = [this] { return bar_.below(Part::AllTabs, 0, true); }; l.closed = [this] { bar_.listOpen(false); }; l.pick = [this](int i) { select(i); }; l.close = [this](int i) { closeTab(i); };
     l.fold = [this](int id) { if (Group* g = store_.group(id)) foldGroup(id, !g->folded); }; l.moveGroup = [this](int id, int at) { moveGroupTo(id, at); };
     l.moveTab = [this](int from, int to, int group) {
-        if (from < 0 || from >= count()) return; auto t = tabs_[from]; auto front = current(); to = slotFor(t, std::clamp(to, 0, count() - 1)); tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, t); t->group = t->pinned ? 0 : group;
+        if (from < 0 || from >= count()) return; auto t = tabs_[from]; auto front = current(); to = slotFor(t, std::clamp(to, 0, count() - 1)); tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, t); t->group = inPins(t) ? 0 : group;
         cur_ = indexOf(front.get()); fixGroups(); refresh(); bar_.relayout(false); updateTabList(h_); later(); };
     openTabList(h_, bar_, std::move(l));
 }
@@ -955,6 +960,7 @@ void Window::googleMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventA
     UINT n = 0, at = 0; all->get_Count(&n); for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ContextMenuItem> k; CoText name; if (SUCCEEDED(all->GetValueAtIndex(i, &k)) && SUCCEEDED(k->get_Name(&name)) && (name.str() == L"copy" || name.str() == L"copyImage")) at = i + 1; }
     auto add = [&](const std::wstring& text, std::function<void()> f) { ComPtr<ICoreWebView2ContextMenuItem> k; if (FAILED(e->CreateContextMenuItem(text.c_str(), nullptr, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, &k))) return; k->add_CustomItemSelected(Callback<ICoreWebView2CustomItemSelectedEventHandler>([this, f](ICoreWebView2ContextMenuItem*, IUnknown*) { after(0, f); return S_OK; }).Get(), nullptr); all->InsertValueAtIndex(at++, k.Get()); };
     g->get_HasLinkUri(&link); if (link) { CoText x; g->get_LinkUri(&x); auto to = x.str(); UINT was = at; at = 0; for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ContextMenuItem> k; CoText name; if (SUCCEEDED(all->GetValueAtIndex(i, &k)) && SUCCEEDED(k->get_Name(&name)) && name.str() == L"openLinkInNewWindow") at = i + 1; } UINT put = at; if (startsWith(to, L"http") || startsWith(to, L"file:")) add(L"Open link in split view", [this, w = std::weak_ptr<Tab>(t), to] { if (auto k = w.lock(); k && k->win == this) openBeside(k, to); }); if (!t->secret && startsWith(to, L"http")) add(L"Open link in a private tab", [this, w = std::weak_ptr<Tab>(t), to] { if (auto k = w.lock(); k && k->win == this) addSecret(to, indexOf(k.get()) + 1); }); at = was + (was >= put ? at - put : 0); }
+    if (!from.empty() && !t->secret && (startsWith(from, L"http") || startsWith(from, L"data:"))) add(L"Use as Peek background", [this, w = std::weak_ptr<Tab>(t), from] { if (auto k = w.lock(); k && k->view) s_.google.pictureOf(k, from, [this](const std::string& b) { s_.ownTakeBytes(b); }); });
     if (!s_.google.on()) return;
     if (!picked.empty()) add(L"Translate to " + s_.google.language(), [this, picked] { translateBit(picked); }); if (!from.empty()) add(L"Search with Google Lens", [this, w = std::weak_ptr<Tab>(t), from] { if (auto k = w.lock(); k && k->view) s_.google.lensOf(k, from); });
 }
@@ -1110,10 +1116,10 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
             tabs_.clear(); closeEmpty(); return 0;
         }
         if (s_.downloads > 0) { askThen(L"Stop the download?", L"A download is still running. Closing Peek stops it.", L"Close Peek", [this] { s_.downloads = 0; PostMessageW(h_, WM_CLOSE, 0, 0); }); return 0; }
-        s_.saveAll(); s_.quitting = true; note("state", s_.state()); logGoodbye(); ShowWindow(h, SW_HIDE); for (auto& o : s_.windows) if (o.get() != this) { ShowWindow(o->h_, SW_HIDE); o->dropSpare(); for (auto& t : o->tabs_) o->dropView(t); }
+        s_.saveAll(); s_.quitting = true; note("state", s_.state()); logGoodbye(); early.closing = GetTickCount64(); ShowWindow(h, SW_HIDE); for (auto& o : s_.windows) if (o.get() != this) { ShowWindow(o->h_, SW_HIDE); o->dropSpare(); for (auto& t : o->tabs_) o->dropView(t); }
         { bool again; s_.updater.swapIn(again); if (again) startAfter(GetCurrentProcessId(), s_.root, s_.me); }   // before anything slow: the exe must be whole when the next launch comes
         // Everything is saved. If the engine is busy (compiling ad filters), don't keep the next launch waiting for it.
-        std::thread([] { Sleep(1500); TerminateProcess(GetCurrentProcess(), 0); }).detach();
+        std::thread([] { Sleep(1500); note("times", L"the page engine was still busy after 1500 ms: ended without it"); TerminateProcess(GetCurrentProcess(), 0); }).detach();
         ext_.release(); dropSpare(); for (auto& t : tabs_) dropView(t); engine_.drop(); if (s_.quitting) for (size_t i = 0; i < s_.windows.size(); i++) if (s_.windows[i].get() != this) DestroyWindow(s_.windows[i]->h_); DestroyWindow(h); return 0;
     case WM_QUERYENDSESSION: s_.saveAll(); logGoodbye(); return TRUE;
     case WM_DESTROY: PostMessageW(s_.hub, kWindowGone, 0, (LPARAM)this); return 0;

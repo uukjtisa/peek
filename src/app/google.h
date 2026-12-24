@@ -23,6 +23,7 @@ public:
     std::wstring translatePage(const std::wstring& page) const, translateText(const std::wstring& text) const;
     void lens(const Picture& p);                               // sends this picture and opens the answer in a new tab
     void lensOf(const std::shared_ptr<Tab>& t, const std::wstring& address);   // a picture on that page
+    void pictureOf(const std::shared_ptr<Tab>& t, const std::wstring& address, std::function<void(const std::string&)> done);   // its bytes, empty when they can't be had
     bool suggests() const;
     void suggest(const std::wstring& words, std::function<void(std::vector<std::wstring>)> done);
     void picture(std::function<void(std::wstring)> done);      // the address of the account's picture; empty when there is none. No window opens

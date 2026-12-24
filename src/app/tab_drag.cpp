@@ -13,8 +13,8 @@ void TabDrag::press(Window* w, int i, POINT p, bool was) {
     GetWindowRect(w->hwnd(), &fromRect_); inTab_ = w->bar().insideTab(i, p); SetCapture(w->bar().hwnd());
 }
 void TabDrag::bring(Window* from, Window* to, int at) {
-    auto m = from->mateOf(tab_); if (!m || m->pinned || tab_->pinned) { from->release(tab_); to->adopt(tab_, at); return; }
-    bool right = tab_->right; float part = tab_->part; m->group = tab_->group; from->release(m); from->release(tab_); to->adopt(m, at); to->adopt(tab_, at); to->pair(m, tab_, right); to->setPart(part);
+    auto m = from->mateOf(tab_); if (!from->together(tab_)) { from->release(tab_); to->adopt(tab_, at); return; }
+    bool right = tab_->right; float part = tab_->part; int group = tab_->group; from->release(m); from->release(tab_); m->group = tab_->group = group; to->adopt(m, at); to->adopt(tab_, at); to->pair(m, tab_, right); to->setPart(part);
 }
 void TabDrag::finish() { tab_.reset(); holder_ = from_ = nullptr; moving_ = floating_ = false; }
 
@@ -43,7 +43,7 @@ void TabDrag::tearOff(POINT p) {
 int TabDrag::landing(Window* w, POINT p) {
     auto& m = w->bar().model(); int was = -1; for (int g = 0; g < (int)m.groups.size(); g++) if (tab_->group && m.groups[g].id == tab_->group) was = g;
     if (w->upright()) return w->slotFor(tab_, w->indexOf(tab_.get()) >= 0 ? w->indexOf(tab_.get()) : w->count());
-    auto d = w->bar().dropFor(p, inTab_, w->indexOf(tab_.get()), was); int at = w->slotFor(tab_, d.at); tab_->group = tab_->pinned || d.group < 0 || at != d.at ? 0 : m.groups[d.group].id; return w->clearOf(tab_, at);
+    auto d = w->bar().dropFor(p, inTab_, w->indexOf(tab_.get()), was); int at = w->slotFor(tab_, d.at); tab_->group = w->inPins(tab_) || d.group < 0 || at != d.at ? 0 : m.groups[d.group].id; return w->clearOf(tab_, at);
 }
 void TabDrag::move(POINT p) {
     if (!tab_) return;

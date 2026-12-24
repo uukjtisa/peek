@@ -57,12 +57,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         for (int i = 0; i < 1000 && !up(); i++) if (WaitForSingleObject(pi.hProcess, 10) != WAIT_TIMEOUT) break;
         CloseHandle(pi.hProcess); return up() ? 0 : 1;
     }
-    HANDLE one = CreateMutexW(nullptr, TRUE, (L"Local\\" + cls).c_str());
+    early.came = sinceLaunch(); HANDLE one = CreateMutexW(nullptr, TRUE, (L"Local\\" + cls).c_str());
     if (GetLastError() == ERROR_ALREADY_EXISTS) {   // two launches at once, or the last Peek is still closing
         for (int i = 0; i < 80; i++) { if (HWND h = FindWindowW(cls.c_str(), nullptr)) if (send(h, c)) return 0; if (WaitForSingleObject(one, 100) != WAIT_TIMEOUT) goto own; }
         return 1;
     }
 own:
+    early.waited = sinceLaunch() - early.came;
     SetUnhandledExceptionFilter(crashed);
     OleInitialize(nullptr); int code = 0;
     if (start) { code = runStartWindow(root, c.open, c.phone, c.reload); TerminateProcess(GetCurrentProcess(), code); }
@@ -73,6 +74,7 @@ own:
         MSG m; while (GetMessageW(&m, nullptr, 0, 0) > 0) if (!peek.translate(m)) { TranslateMessage(&m); DispatchMessageW(&m); }
         code = (int)m.wParam;
     }
+    if (early.closing) note("times", L"gone " + std::to_wstring(GetTickCount64() - early.closing) + L" ms after its last window");
     ReleaseMutex(one);
     TerminateProcess(GetCurrentProcess(), code);   // everything is saved and closed; skip the slow library teardown
     return code;

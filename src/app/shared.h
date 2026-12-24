@@ -22,6 +22,7 @@ class Window; struct Tab;
 // Other launches and other profiles send this to the hub window (WM_COPYDATA). Lines: "profiles" (their list changed), "quit", "phone", "reload", "ext <folder>", "open <url>".
 constexpr ULONG_PTR kOpenMessage = 0x5045454B;
 
+struct OwnFile { std::wstring file, kind, name; };   // a background of his: pic, moves (a GIF) or film
 struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
     std::wstring windowClass, data, root, me;   // root: where Peek keeps everything. data: this profile's part of it, `me`
@@ -60,6 +61,7 @@ struct Shared {
     std::map<std::string, ULONGLONG> failedAt;
     void serve(ICoreWebView2WebResourceRequestedEventArgs* a);   // peek:// pages
     std::wstring homeState(bool first) const; void tellHome();       // what the home screen shows
+    std::wstring ownFolder() const; void ownOpen(ICoreWebView2* v) const; void ownPick(); void ownTake(const std::vector<std::wstring>& paths); void ownTakeBytes(const std::string& b); void ownAdded(const std::vector<OwnFile>& got, const std::wstring& why); void ownDrop(const std::wstring& file);   // see backgrounds.cpp
     void updateAsked(const std::wstring& what); void homeAsked(Tab* from, const std::wstring& what, const std::wstring& id); void addToHome(const std::wstring& title, const std::wstring& url);
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring

@@ -55,7 +55,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     if (GetEnvironmentVariableW(L"PEEK_TEST_DROP_MS", env, 32)) dropMs = _wtoi(env);
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
-    logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("state", state());
+    logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("times", L"before this log: running after " + std::to_wstring(early.came) + L" ms, waited " + std::to_wstring(early.waited) + L" ms for the last Peek to end, files read by " + std::to_wstring(sinceLaunch()) + L" ms"); note("state", state());
     // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
     updater.begin(); keeper.begin(); memory.begin(); shield.begin(); pilot.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back({ p }); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
@@ -154,7 +154,7 @@ bool Shared::pageShortcut(const std::wstring& name, const std::wstring& url) {
 }
 bool Shared::opensDark() const {
     static ULONGLONG at = 0; static bool was = false; if (at && GetTickCount64() - at < 1500) return was; at = GetTickCount64(); was = false; std::string t; Json j; if (!readFile(data + L"\\home.json", t) || !Json::parse(t, j)) return false; auto& s = j[L"S"]; auto& sky = s[L"sky"].text; BOOL moves = TRUE; SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &moves, 0);
-    auto& on = s[L"intro"][L"on"]; was = moves && !sky.empty() && sky != L"none" && sky != L"aurora" && !(s[L"move"].kind == Json::Bool && !s[L"move"].flag) && !(on.kind == Json::Bool && !on.flag); return was;
+    auto& on = s[L"intro"][L"on"]; was = moves && !sky.empty() && sky != L"none" && sky != L"aurora" && sky != L"own" && !(s[L"move"].kind == Json::Bool && !s[L"move"].flag) && !(on.kind == Json::Bool && !on.flag); return was;
 }
 std::wstring Shared::startFile() const { return data + (theme().dark ? L"\\start-dark.jpg" : L"\\start-light.jpg"); }
 void Shared::forgetStart() { for (auto f : { L"\\start-dark.jpg", L"\\start-light.jpg" }) DeleteFileW((data + f).c_str()); }   // it can show recent pages
@@ -174,7 +174,7 @@ void Shared::homeAsked(Tab* from, const std::wstring& what, const std::wstring& 
     else if (what == L"tab") { auto u = toUrl(id); if (!u.empty()) w->addTab(u, L"", false, w->indexOf(from) + 1); }
     else if (what == L"customized") customize = false; else if (what == L"clear") { forgetStart(); w->pictureSoon(); store.recent.clear(); saveAll(); tellHome(); }
     else if (what == L"unrecent") { forgetStart(); w->pictureSoon(); auto& all = store.recent; all.erase(std::remove_if(all.begin(), all.end(), [&](auto& p) { return p.url == id; }), all.end()); saveAll(); tellHome(); }
-    else if (what == L"update") updateAsked(id);
+    else if (what == L"update") updateAsked(id); else if (what == L"own-add") w->after(0, [this] { ownPick(); }); else if (what == L"own-del") ownDrop(id);
     else if (what == L"group") openGroup(_wtoi(id.c_str()));
     else if (what == L"shortcut") { size_t n = id.find(L'\n'); if (n == std::wstring::npos) return; auto u = toUrl(id.substr(n + 1)); if (!u.empty() && !pageShortcut(id.substr(0, n), u)) w->say(L"The shortcut couldn't be made."); }
 }
@@ -284,7 +284,7 @@ bool Shared::takeBehind(const std::wstring& url) { for (size_t i = 0; i < behind
 void Shared::syncGroups() {
     for (auto& g : store.groups) {
         std::vector<Page> now; bool open = false;
-        for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->group == g->id) { open = true; if (!t->url.empty() && !t->secret) now.push_back({ t->url, t->title, false, g->id }); }
+        for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->group == g->id && !(t->pinned && t->away >= 0)) { open = true; if (!t->url.empty() && !t->secret) now.push_back({ t->url, t->title, false, g->id }); }
         if (!now.empty()) g->tabs = std::move(now); g->open = open; if (!open) g->folded = false;
     }
     store.groups.erase(std::remove_if(store.groups.begin(), store.groups.end(), [](auto& g) { return !g->open && g->tabs.empty(); }), store.groups.end());   // nothing in it to come back to

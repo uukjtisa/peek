@@ -20,7 +20,8 @@ struct Tab {
       // the shield: the name its watcher answers to, what the page kept before the last click, its script here, and what that click opened
     bool secret = false;                   // a private tab: its own logins, and nothing of it is written down
     bool typed = false; std::wstring kept;   // typed: its address was typed in the bar. kept: the address history has for it last
-    std::weak_ptr<Tab> mate; bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
+    std::weak_ptr<Tab> mate; int away = -1, awayGroup = 0; std::weak_ptr<Tab> after;   // split with a tab from the other side of the pins: the place, group and neighbour it goes back to
+    bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
@@ -60,6 +61,9 @@ public:
     void release(const TabPtr& t);
     void adopt(const TabPtr& t, int at);
     void reorder(int from, int to);
+    bool inPins(const TabPtr& t) const;                    // where it sits, which a split between a pinned tab and another one can change: Settings, "pinsplit"
+    bool together(const TabPtr& t) const;                  // it has another half, and that sits beside it
+    void visit(const TabPtr& t); bool comeBack(const TabPtr& t); static void splitPins(Shared& s, int how);
     int slotFor(const TabPtr& t, int want) const;          // pinned tabs stay together on the left
     void regroup(const TabPtr& t, int group);              // joins it (0: leaves). The tab stays where it is.
     void fixGroups();                                      // a group's tabs stay side by side

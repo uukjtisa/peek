@@ -177,8 +177,8 @@ void Bar::paint() {
         const bool one = joined(i), pairOn = one && (a || i + (b.join == 1 ? 1 : -1) == m_.active);
         if (one) { float x0 = s.x - (b.join == 2 ? bar::kGap / 2 : 0), w0 = tw + bar::kGap / 2; auto k = a ? t.tab : h ? t.hover : t.tab; float o = a || h ? 1.f : pairOn ? .5f : 0.f; if (o > 0) { c.box(x0, ty, w0, th, k, 4, o); if (o == 1) c.box(b.join == 1 ? x0 + w0 - 4 : x0, ty, 4, th, k); } }
         else if (carries) { } else if (a) c.box(s.x, ty, tw, th, t.tab, 4); else if (h) c.box(s.x, ty, tw, th, t.hover, 4);
-        if (!carries && !one) c.ring(s.x, ty, tw, th, h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, 1);   // clear: awake. Soft: asleep
-        if (b.beside && !one) c.box(s.x + 5, ty, tw - 10, 2, t.accent, 1);   // on show beside the open tab
+        if (!carries && !one) c.ring(s.x, ty, tw, th, b.apart && (a || b.beside) ? t.accent : h ? t.text : a || !b.asleep ? t.strong : t.edge, 4, b.apart ? 1.5f : 1);   // clear: awake. Soft: asleep
+        if (b.beside && !one && !b.apart) c.box(s.x + 5, ty, tw - 10, 2, t.accent, 1);   // on show beside the open tab
         bool slim = !a && s.w < bar::kCloseMin; float x = s.x + (b.pinned && !a ? (s.w - 16) / 2 : slim && h && closable(i) ? 4 : 9), o = b.asleep && !a ? .45f : 1;
         bool heard = b.sound && !(a && edit_), beside = heard && soundButton(i);
         if (b.loading) c.spinner(x, y + 6, 16, turn_);
@@ -192,6 +192,7 @@ void Bar::paint() {
             if (right - x > 16) c.text(a && !(carries && !b.title.empty()) ? b.address : b.title.empty() ? b.address : b.title, x, y, right - x, bar::kButtonH, a ? t.text : t.dim, {}, b.asleep && !a ? .6f : 1);
         }
         if (b.priv && !heard && !(a && edit_)) { if (a || s.w >= bar::kCloseMin + 16) c.icon(b.secret ? 0xE727 : 0xE72E, s.x + closeLeft(i) - 18, y + 4, 16, 20, b.secret ? t.text : agentColor(1), b.secret ? 13.f : 11.f); else { c.box(x - 15, y + 14, 13, 12, h ? t.hover : t.bar, 3); c.icon(b.secret ? 0xE727 : 0xE72E, x - 15, y + 14, 13, 12, b.secret ? t.text : agentColor(1), 9); } }
+        if (b.apart && !heard && !b.priv && !(a && edit_)) { c.box(x - 15, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(0xE89F, x - 15, y + 14, 13, 12, t.accent, 10); }
         if (heard && !beside) { float bx = x - 23 + 8; c.box(bx, y + 14, 13, 12, a ? t.tab : h ? t.hover : t.bar, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 14, 13, 12, b.sound == 2 ? t.dim : t.text, 10); }
         if (beside) { float bx = s.x + soundLeft(i); bool on = hot_ == Part::Sound && hotI_ == i; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.sound == 2 ? 0xE74F : 0xE767, bx, y + 4, 21, 20, b.sound == 2 ? t.dim : t.text, 13); }
         if (starAt(i)) { float bx = s.x + starLeft(i); bool on = hot_ == Part::Star; if (on) c.box(bx, y + 4, 21, 20, t.line, 3); c.icon(b.starred ? 0xE735 : 0xE734, bx, y + 4, 21, 20, b.starred ? D2D1_COLOR_F{ 1, .8f, .3f, 1 } : on ? t.text : t.dim, 12); }

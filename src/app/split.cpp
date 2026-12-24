@@ -24,10 +24,29 @@ void Window::showNow() {
 }
 void Window::pair(const TabPtr& a, const TabPtr& b, bool bRight) {
     if (float_ || !a || !b || a == b || a->win != this || b->win != this) return; unpair(a, false); unpair(b, false); a->mate = b; b->mate = a; a->part = b->part = .5f; a->right = !bRight; b->right = bRight;
-    if (!a->pinned && !b->pinned) { b->group = a->group; int from = indexOf(b.get()), to = indexOf(a.get()) + (bRight ? 1 : 0); if (from < to) to--; if (from != to) { auto cur = current(); tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, b); cur_ = indexOf(cur.get()); } fixGroups(); }
+    if (a->pinned != b->pinned) visit(a); else { b->group = a->group; int from = indexOf(b.get()), to = indexOf(a.get()) + (bRight ? 1 : 0); if (from < to) to--; if (from != to) { auto cur = current(); tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, b); cur_ = indexOf(cur.get()); } fixGroups(); }
     if (phone_) setPhone(false); note("split", L"tab " + std::to_wstring(a->id) + L" beside tab " + std::to_wstring(b->id)); select(indexOf(b.get())); handsUntil_ = GetTickCount64() + 3500; bar_.relayout();
 }
-void Window::unpair(const TabPtr& t, bool show) { auto m = t ? t->mate.lock() : nullptr; if (t) t->mate.reset(); if (m && m->mate.lock() == t) m->mate.reset(); if (m && show && !tabs_.empty()) { showNow(); layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); later(); } }
+void Window::unpair(const TabPtr& t, bool show) { auto m = t ? t->mate.lock() : nullptr; if (t) t->mate.reset(); if (m && m->mate.lock() == t) m->mate.reset(); if (m && t->win == this) { bool moved = comeBack(t); if (comeBack(m) || moved) bar_.relayout(); } if (m && show && !tabs_.empty()) { showNow(); layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); later(); } }
+// A pinned tab split with one that isn't: by his choice the pinned one comes over (0), the other one does (1), or both stay (2). The visitor goes back when the split ends.
+bool Window::inPins(const TabPtr& t) const { auto m = t && t->win ? t->win->mateOf(t) : nullptr; int how = store_.number[L"pinsplit"]; return !m || m->pinned == t->pinned || how == 2 ? t->pinned : how == 1; }
+bool Window::together(const TabPtr& t) const { auto m = t && t->win ? t->win->mateOf(t) : nullptr; return m && inPins(m) == inPins(t); }
+void Window::visit(const TabPtr& a) {
+    auto b = mateOf(a); if (!b || a->pinned == b->pinned) return; int how = store_.number[L"pinsplit"]; if (how == 2) { a->away = b->away = -1; return; }
+    auto guest = a->pinned == (how != 1) ? a : b, host = guest == a ? b : a, front = current(); host->away = -1; int i = indexOf(guest.get());
+    if (guest->away < 0) { guest->away = 0; guest->awayGroup = guest->group; guest->after.reset(); for (int k = 0; k < i; k++) if (tabs_[k] != host && tabs_[k]->pinned == guest->pinned && inPins(tabs_[k]) == guest->pinned) { guest->away++; guest->after = tabs_[k]; } }
+    tabs_.erase(tabs_.begin() + i); tabs_.insert(tabs_.begin() + indexOf(host.get()) + (guest->right ? 1 : 0), guest); guest->group = host->group; cur_ = indexOf(front.get()); fixGroups();
+}
+bool Window::comeBack(const TabPtr& t) {
+    int at = t->away, i = indexOf(t.get()); t->away = -1; if (at < 0 || i < 0) return false; auto front = current(); tabs_.erase(tabs_.begin() + i); int n = pins();
+    if (t->pinned) { t->group = 0; at = std::clamp(at, 0, n); }
+    else { auto k = t->after.lock(); auto g = store_.group(t->awayGroup); t->group = g && g->open ? g->id : 0; at = std::clamp(k && indexOf(k.get()) >= 0 ? indexOf(k.get()) + 1 : n + at, n, count()); }
+    tabs_.insert(tabs_.begin() + at, t); cur_ = indexOf(front.get()); fixGroups(); return true;
+}
+void Window::splitPins(Shared& s, int how) {   // splits that are open now follow the new choice
+    std::vector<std::pair<Window*, std::vector<Tie>>> all; for (auto& w : s.windows) { all.push_back({ w.get(), w->ties(w->tabs_) }); for (auto& k : all.back().second) w->unpair(k.left, false); }
+    s.store.number[L"pinsplit"] = how; s.store.saveNumbers(); for (auto& [w, k] : all) if (!k.empty()) { w->retie(k); w->later(); }
+}
 void Window::openBeside(const TabPtr& t, const std::wstring& url) { if (float_ || t->win != this) { s_.openUrl(url, false); return; } int at = (std::max)(indexOf(t.get()) + 1, pins()); auto n = t->secret ? addSecret(url, at, false) : addTab(url, L"", false, at); n->cameFrom = t->url; pair(t, n, true); }
 RECT Window::splitBar() const { auto b = besideNow(); if (!b) return {}; auto l = b->right ? current() : b, r = b->right ? b : current(); RECT x = viewRect(l), y = viewRect(r); return { x.right, x.top, y.left, x.bottom }; }
 void Window::paintSplit(Canvas& c) {
@@ -40,7 +59,7 @@ bool Window::splitMouse(UINT m, POINT p) {
     if (m == WM_MOUSEMOVE) { RECT r = pageRect(); int wide = r.right - r.left - (int)(kGap * scaleOf(h_)); if (wide > 0) setPart((float)(p.x - splitFrom_ - r.left) / wide); return true; } return false;
 }
 void Window::setPart(float k) { auto a = current(), b = besideNow(); if (!b) return; if (std::abs(k - .5f) < .012f) k = .5f; a->part = b->part = std::clamp(k, .2f, .8f); layout(); InvalidateRect(h_, nullptr, FALSE); UpdateWindow(h_); }
-void Window::swapSides() { auto a = current(), b = besideNow(); if (!b) return; std::swap(a->right, b->right); a->part = b->part = 1 - a->part; int i = indexOf(a.get()), k = indexOf(b.get()); if (std::abs(i - k) == 1 && a->pinned == b->pinned && a->group == b->group) { std::swap(tabs_[i], tabs_[k]); cur_ = k; } layout(); refresh(); bar_.relayout(); InvalidateRect(h_, nullptr, FALSE); later(); }
+void Window::swapSides() { auto a = current(), b = besideNow(); if (!b) return; std::swap(a->right, b->right); a->part = b->part = 1 - a->part; int i = indexOf(a.get()), k = indexOf(b.get()); if (std::abs(i - k) == 1 && inPins(a) == inPins(b) && a->group == b->group) { std::swap(tabs_[i], tabs_[k]); cur_ = k; } layout(); refresh(); bar_.relayout(); InvalidateRect(h_, nullptr, FALSE); later(); }
 
 // ---- the three small buttons on each side: swap, take out, close. They show while the mouse is near the top of that side ----
 namespace {
@@ -93,7 +112,7 @@ float Window::rail() const { if (!upright() || full_ || hidden_) return 0; auto 
 void Window::sideSetUp() {
     if (float_) return; side_.create(h_); side_.pick = [this](int i) { if (i < count() && i != cur_) select(i); }; side_.close = [this](int i) { closeTab(i); }; side_.sound = [this](int i) { if (i < count()) mute(tabs_[i], !tabs_[i]->muted); }; side_.menu = [this](int i, POINT p) { if (i < count()) tabActions(i, p); };
     side_.groupMenu = [this](int id, POINT p) { groupActions(id, p); }; side_.fold = [this](int id) { if (auto* g = store_.group(id)) foldGroup(id, !g->folded); }; side_.add = [this] { press(Part::Add, 0); }; side_.resize = [this] { auto& n = store_.number[L"railnarrow"]; n = n == 1 ? 0 : 1; store_.saveNumbers(); for (auto& w : s_.windows) { w->refresh(); w->layout(); InvalidateRect(w->h_, nullptr, FALSE); } };
-    side_.move = [this](int from, int to, int group) { if (from >= count()) return; auto t = tabs_[from]; if (to > from) to--; if (!t->pinned) t->group = group; to = slotFor(t, to); if (to != from) reorder(from, to); pairUp(t); fixGroups(); refresh(); later(); };
+    side_.move = [this](int from, int to, int group) { if (from >= count()) return; auto t = tabs_[from]; if (to > from) to--; if (!inPins(t)) t->group = group; to = slotFor(t, to); if (to != from) reorder(from, to); pairUp(t); fixGroups(); refresh(); later(); };
     side_.away = [this](int i, POINT p, bool drop) { if (i >= count()) return false; auto t = tabs_[i]; if (holdOver(t, p, drop)) return true; if (drop) { RECT r; GetWindowRect(h_, &r); for (auto& w : s_.windows) if (w.get() != this && w->overBar(p, 0) && !w->float_) { moveTo(t, w.get()); return false; } if (count() > 1 && !PtInRect(&r, p)) moveTo(t, nullptr); } return false; };
     side_.cancelled = [this] { if (heldSide_) { holdEnd(); } };
 }

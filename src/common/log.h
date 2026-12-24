@@ -9,6 +9,8 @@ enum class Level { Info, Warn, Fail };
 void logStart(const std::wstring& folder);                // opens this run's file and drops old ones
 void logLine(Level level, const char* area, const std::wstring& text);
 inline void note(const char* area, const std::wstring& text) { logLine(Level::Info, area, text); }
+// What happened before this run had a log, and when its last window was closed: written down once the log is open.
+inline struct Early { int came = 0, waited = 0; unsigned long long closing = 0; } early;
 int sinceLaunch();                                        // ms since this process was made
 std::wstring logFolder();
 std::wstring logName();                                   // this run's file name

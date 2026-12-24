@@ -71,14 +71,16 @@ void Google::lens(const Picture& p) {
     auto t = s_.last->addTab(L"https://lens.google.com/", L"Google Lens", true); auto go = [t, r] { ComPtr<ICoreWebView2_2> v; if (t->view && SUCCEEDED(t->view.As(&v))) v->NavigateWithWebResourceRequest(r.Get()); }; if (t->view) go(); else t->onView.push_back(go);
 }
 bool Google::engineReadyFor(ComPtr<ICoreWebView2Environment2>& e) const { return s_.engine.environment() && SUCCEEDED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&e))); }
-void Google::lensOf(const std::shared_ptr<Tab>& t, const std::wstring& u) {
-    auto use = [this](const std::string& b) { auto p = loadImage(std::vector<BYTE>(b.begin(), b.end())); if (p) lens(p); return p != nullptr; };
-    if (startsWith(u, L"data:")) { size_t c = u.find(L','); if (c == std::wstring::npos || u.substr(0, c).find(L";base64") == std::wstring::npos || !use(plain(u.substr(c + 1)))) lensFailed(); return; }
+void Google::pictureOf(const std::shared_ptr<Tab>& t, const std::wstring& u, std::function<void(const std::string&)> done) {
+    if (startsWith(u, L"data:")) { size_t c = u.find(L','); done(c == std::wstring::npos || u.substr(0, c).find(L";base64") == std::wstring::npos ? std::string() : plain(u.substr(c + 1))); return; }
     // The engine already has the picture: asking the site again could give another one, or none.
-    ComPtr<ICoreWebView2> v = t->view; auto web = [this, u] { if (!startsWith(u, L"http") || isLocalSite(u)) lensFailed(); else s_.openUrl(L"https://lens.google.com/uploadbyurl?url=" + percent(u), false); };
+    ComPtr<ICoreWebView2> v = t->view; if (!v) { done({}); return; }
     Engine::cdp(v.Get(), L"", L"Page.enable", L"{}", [=](bool, const std::wstring&) { Engine::cdp(v.Get(), L"", L"Page.getFrameTree", L"{}", [=](bool ok, const std::wstring& j) {
-        Json f; if (!ok || !Json::parse(toUtf8(j), f)) { web(); return; } auto& id = f[L"frameTree"][L"frame"][L"id"].text;
-        Engine::cdp(v.Get(), L"", L"Page.getResourceContent", L"{\"frameId\":" + jsonQuote(id) + L",\"url\":" + jsonQuote(u) + L"}", [=](bool got, const std::wstring& r) { Engine::cdp(v.Get(), L"", L"Page.disable", L"{}"); Json k; if (!got || !Json::parse(toUtf8(r), k) || !k[L"base64Encoded"].flag || !use(plain(k[L"content"].text))) web(); }); }); });
+        Json f; if (!ok || !Json::parse(toUtf8(j), f)) { done({}); return; } auto& id = f[L"frameTree"][L"frame"][L"id"].text;
+        Engine::cdp(v.Get(), L"", L"Page.getResourceContent", L"{\"frameId\":" + jsonQuote(id) + L",\"url\":" + jsonQuote(u) + L"}", [=](bool got, const std::wstring& r) { Engine::cdp(v.Get(), L"", L"Page.disable", L"{}"); Json k; done(got && Json::parse(toUtf8(r), k) && k[L"base64Encoded"].flag ? plain(k[L"content"].text) : std::string()); }); }); });
+}
+void Google::lensOf(const std::shared_ptr<Tab>& t, const std::wstring& u) {
+    pictureOf(t, u, [this, u](const std::string& b) { auto p = b.empty() ? nullptr : loadImage(std::vector<BYTE>(b.begin(), b.end())); if (p) { lens(p); return; } if (!startsWith(u, L"http") || isLocalSite(u)) lensFailed(); else s_.openUrl(L"https://lens.google.com/uploadbyurl?url=" + percent(u), false); });
 }
 
 // ---- suggestions ----
