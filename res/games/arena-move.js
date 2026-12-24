@@ -37,8 +37,8 @@ function shift(W, b, dt, step = .74) {
   b.slope = null; b.on = null;
   if (s) { if (b.vy <= 0) { const t = W.top(b.x, b.z); if (t - b.y < 1.2) { if (b.vy < -9) b.landed = -b.vy; b.y = t; b.ground = true; if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } b.vy = 0; } else { b.y = Math.max(b.y, W.bottom() - b.h - .01); b.vy = 0; } }
   else { // stay on a slope going down, but fly off one that ends
-    const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 4.5)) { b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
-  if (b.slope) { const q = b.slope, k = q[6], m = (q[4] - q[1]) / (k < 3 ? q[3] - q[0] : q[5] - q[2]); b.sx = k == 1 ? m : k == 2 ? -m : 0; b.sz = k == 3 ? m : k == 4 ? -m : 0; b.climbV = b.vx * b.sx + b.vz * b.sz; } else { if (was && !b.ground && b.climbV > 4.5 && b.vy <= 0) b.vy = Math.min(16, b.climbV * .95); b.climbV = 0; b.sx = b.sz = 0; }
+    const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 2.4)) { b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
+  if (b.slope) { const q = b.slope, k = q[6], m = (q[4] - q[1]) / (k < 3 ? q[3] - q[0] : q[5] - q[2]); b.sx = k == 1 ? m : k == 2 ? -m : 0; b.sz = k == 3 ? m : k == 4 ? -m : 0; b.climbV = b.vx * b.sx + b.vz * b.sz; } else { if (was && !b.ground && b.climbV > 2.4 && b.vy <= 0) b.vy = Math.min(16, b.climbV * .95); b.climbV = 0; b.sx = b.sz = 0; }
 }
 const MOVE = { run: 10.5, jump: 8.9, g: 24, dash: 25, dashes: 2, dashBack: 1.5, airs: 1, wallTime: 1.7, wallTop: 16.5, slideTop: 18, cap: 38, slam: 1 };
 const mover = (x, y, z) => ({ x, y, z, vx: 0, vy: 0, vz: 0, r: .38, h: 1.75, eye: 1.6, lift: 0, ground: false, coy: 0, buf: 0, air: 1, dash: 2, go: 0, slide: false, slideT: 0, wr: null, wrT: 0, wrBack: 0, climb: null, hook: null, k: { ...MOVE } });
