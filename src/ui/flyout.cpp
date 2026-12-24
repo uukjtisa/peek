@@ -63,7 +63,7 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 else if (r.group >= 0) { c.box(x + 1, y + 9, 14, 14, groupColor(r.group), 7, o); x += 26; }
                 else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
                 else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
-                float cut = r.side ? 30.f : 0.f; if (r.side) { if (i == menu.hot && menu.side) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
+                float cut = r.side ? 30.f : 0.f; if (r.on && !r.off) { c.icon(0xE73E, c.width() - 34 - cut, y, 20, k, t.accent); cut += 26; }   /* what is chosen has a tick, with an icon or without */ if (r.side) { if (i == menu.hot && menu.side) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
                 float rw = r.right.empty() ? 0 : (std::min)(Canvas::measure(r.right), c.width() * .4f) + 1;
                 c.text(r.text, x, y, c.width() - x - 14 - cut - (rw ? rw + 12 : 0), k, t.text, {}, o);
                 if (rw) c.text(r.right, c.width() - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
