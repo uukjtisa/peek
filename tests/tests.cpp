@@ -99,7 +99,25 @@ static void agentTests() {
     { std::wstring why; AgentCall c; CHECK(readAgentCall({ L"save", L"--last", L"--new", L"--min", L"400", L"--out", L"a.png" }, c, why) && c.words.size() == 1 && c.has(L"last") && c.has(L"new") && c.number(L"min", 0) == 400 && c.get(L"out") == L"a.png"); AgentCall d; CHECK(readAgentCall({ L"wait", L"--js", L"a && b" }, d, why) && d.get(L"js") == L"a && b" && d.rest(1).empty()); }
     for (bool left : { false, true }) { bar::Shape s; s.agent = 90; s.stop = 28; s.agentLeft = left; for (float w : { 500.f, 700.f, 1100.f, 1900.f }) { auto l = bar::arrange(w, 6, 2, 3, -1, {}, 1, s); CHECK(l.agent.w == 90 && l.stop.x == l.agent.x + l.agent.w && l.close.x + l.close.w <= w + .5f); CHECK(left ? l.agent.x >= l.reload.x + l.reload.w && l.stop.x + l.stop.w <= l.strip.x : l.agent.x >= l.add.x + l.add.w && l.stop.x + l.stop.w <= l.more.x); } }
 }
+#include "extras/ask.h"
+#include "import/snss.h"
 #include "parts/pack.h"
+static void asks() {
+    WebAsk a; std::string g = "GET /icon?u=https%3A%2F%2Fa.b%2F&x=1+2 HTTP/1.1\r\nHost: 192.168.1.5:4790\r\nCookie: a=1; pk=abc\r\nX-Peek: 1\r\n\r\nrest"; CHECK(readAsk(g, a) == (int)g.size() - 4); CHECK(a.path == "/icon" && a.query["u"] == "https://a.b/" && a.query["x"] == "1 2"); CHECK(cookieOf(a, "pk") == "abc" && cookieOf(a, "p") == "" && cookieOf(a, "a") == "1"); CHECK(a.head["x-peek"] == "1");
+    CHECK(readAsk("GET / HTTP/1.1\r\nHost: x\r\n", a) == 0); CHECK(readAsk("OPTIONS / HTTP/1.1\r\n\r\n", a) == -1); CHECK(readAsk("GET /../secret HTTP/1.1\r\n\r\n", a) == -1); CHECK(readAsk("GET /%2e%2e/x HTTP/1.1\r\n\r\n", a) == -1); CHECK(readAsk("GET /a\\b HTTP/1.1\r\n\r\n", a) == -1); CHECK(readAsk("GET http://evil/ HTTP/1.1\r\n\r\n", a) == -1); CHECK(readAsk("hello\r\n\r\n", a) == -1); CHECK(readAsk(std::string(20000, 'a'), a) == -1);
+    CHECK(readAsk("POST /x HTTP/1.1\r\nContent-Length: 12\r\n\r\n", a) > 0 && a.length == 12); CHECK(readAsk("POST /x HTTP/1.1\r\nContent-Length: -1\r\n\r\n", a) == -1); CHECK(readAsk("POST /x HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n", a) == -1); CHECK(readAsk("POST /x HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n", a) == -1); CHECK(readAsk("GET / HTTP/1.1\r\nHost: a\r\nHost: b\r\n\r\n", a) == -1); CHECK(readAsk("GET / HTTP/1.1\r\n folded: a\r\n\r\n", a) == -1);
+    CHECK(goodHost("192.168.1.5:4790", 4790)); CHECK(goodHost("127.0.0.1:4790", 4790) && goodHost("localhost:4790", 4790)); CHECK(!goodHost("evil.com:4790", 4790)); CHECK(!goodHost("192.168.1.5:80", 4790) && !goodHost("192.168.1.5", 4790) && !goodHost("", 4790)); CHECK(!goodHost("1.2.3.4.evil.com:4790", 4790));
+    CHECK(homeNetwork(0x7F000001) && homeNetwork(0xC0A80105) && homeNetwork(0x0A000001) && homeNetwork(0xAC100001) && homeNetwork(0xAC1FFFFF)); CHECK(!homeNetwork(0x08080808) && !homeNetwork(0xAC200001) && !homeNetwork(0xC0A90001));
+    CHECK(safeName("..\\..\\a/b:c?.txt") == "_.._a_b_c_.txt"); CHECK(safeName("con.txt") == "_con.txt" && safeName("COM1") == "_COM1" && safeName("comet.jpg") == "comet.jpg"); CHECK(safeName("") == "file" && safeName("...") == "file"); CHECK(safeName("a.txt . ") == "a.txt"); { auto l = safeName(std::string(300, 'x') + ".jpeg"); CHECK(l.size() == 150 && l.substr(145) == ".jpeg"); }
+    Pairing p{ "482913", 1000, 5 }; CHECK(!p.guess("000000", 500) && p.left == 4); CHECK(p.guess("482 913", 500)); CHECK(!p.guess("482913", 501)); Pairing old{ "482913", 1000, 5 }; CHECK(!old.guess("482913", 1000)); Pairing many{ "482913", 1000, 5 }; for (int i = 0; i < 5; i++) many.guess("111111", 1); CHECK(!many.guess("482913", 2)); Pairing none; CHECK(!none.guess("", 0));
+}
+static void sessions() {
+    auto num = [](int v) { return std::string((char*)&v, 4); }; auto cmd = [](int k, const std::string& d) { unsigned short n = (unsigned short)(d.size() + 1); return std::string((char*)&n, 2) + (char)k + d; }; auto text = [&](const std::string& s, int unit) { auto o = num((int)s.size() / unit) + s; while (o.size() % 4) o += '\0'; return o; };
+    auto page = [&](int tab, int at, const std::string& url, const std::wstring& title) { return cmd(6, num(0) + num(tab) + num(at) + text(url, 1) + text(std::string((const char*)title.data(), title.size() * 2), 2)); };
+    std::string s = std::string("SNSS") + num(3) + cmd(0, num(1) + num(10)) + cmd(0, num(1) + num(11)) + cmd(0, num(2) + num(12)) + cmd(2, num(10) + num(1)) + cmd(2, num(11) + num(0)) + page(10, 0, "https://a.com/", L"A") + page(10, 1, "https://a.com/2", L"A two") + page(11, 0, "https://b.com/", L"B\u00e9") + page(12, 0, "https://c.com/", L"C") + cmd(7, num(10) + num(0)) + cmd(12, num(11) + std::string("\1\0\0\0", 4));
+    auto t = readSession(s); CHECK(t.size() == 3); CHECK(t[0].url == L"https://b.com/" && t[0].title == L"B\u00e9" && t[0].pinned); CHECK(t[1].url == L"https://a.com/" && !t[1].pinned); CHECK(t[2].title == L"C"); CHECK(readSession(s + cmd(16, num(10) + std::string(12, 'x'))).size() == 2); CHECK(readSession(s + cmd(17, num(1) + std::string(12, 'x'))).size() == 1);
+    CHECK(readSession("").empty() && readSession("SNSS").empty() && readSession("nonsense, not a session").empty()); for (size_t i = 0; i < s.size(); i++) readSession(s.substr(0, i)); auto bad = s; for (size_t i = 8; i < bad.size(); i++) { auto k = bad; k[i] = '\xff'; readSession(k); } CHECK(readSession(page(5, 0, "chrome://settings/", L"S")).empty());
+}
 static void packs() {
     auto b = writePack({ { "a.html", "hello" }, { "b.gz", std::string("\n\n\0x", 4) }, { "empty", "" } }); Pack p; CHECK(p.open(b)); CHECK(p.read("a.html") == "hello" && p.read("b.gz").size() == 4 && p.has("empty") && !p.has("c") && p.names().size() == 3);
     for (size_t i = 0; i < b.size(); i++) { Pack k; CHECK(!k.open(b.substr(0, i))); } Pack k; CHECK(!k.open(b + "x")); CHECK(!k.open("PEEKPART1\na\t99999999999\n\nx")); CHECK(printOf("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
@@ -107,7 +125,7 @@ static void packs() {
     auto part = [&](const std::string& n, const std::string& u, const std::string& f) { return "{\"name\":\"" + n + "\",\"size\":4000,\"digest\":\"sha256:" + f + "\",\"url\":\"" + u + "\"}"; };
     Release r; CHECK(readRelease(news(""), r) && r.parts.empty()); CHECK(readRelease(news(",\"parts\":[" + part("games", home + "download/v9.0.0/games.pack", d) + "," + part("../x", home + "x", d) + "," + part("evil", "https://evil.example/x", d) + "," + part("short", home + "x", "aa") + "]"), r) && r.parts.size() == 1 && r.parts[0].name == L"games" && r.parts[0].size == 4000);
 }
-int main() { packs();
+int main() { asks(); sessions(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
     // a save must land while something else keeps opening the file without sharing

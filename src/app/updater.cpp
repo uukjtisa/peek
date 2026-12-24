@@ -90,6 +90,7 @@ void Updater::news(UpdateNews n) {
     s_.tellUpdate(); if (!n.manual) offer();
 }
 void Updater::tick() {
+    s_.importer.tick();
     // Opening Peek again and again asks GitHub once an hour at most.
     if (!looked_) if (long long ago = time(nullptr) - asked_; ago >= 0 && ago < kOnceAn) looked_ = GetTickCount64() - kLookEvery + (kOnceAn - ago) * 1000;   // a clock set back counts as due
     if (!looked_ || GetTickCount64() - looked_ > kLookEvery) look(false); offer(); }

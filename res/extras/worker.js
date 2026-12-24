@@ -1,0 +1,5 @@
+importScripts('key.js');const X=self.PEEKX,api=(p,b)=>fetch(X.base+p,{method:b?'POST':'GET',headers:{Authorization:'Bearer '+X.key,'X-Peek':'1'},body:b&&JSON.stringify(b)});
+const who=self.PEEKWHO;
+const hello=()=>api('/api/hello?b='+encodeURIComponent(who())).then(r=>r.json()).then(d=>{if(d.leave)chrome.management.uninstallSelf()}).catch(()=>{});
+chrome.runtime.onInstalled.addListener(()=>{chrome.contextMenus.create({id:'l',title:'Send this link to Peek',contexts:['link']});chrome.contextMenus.create({id:'p',title:'Send this page to Peek',contexts:['page']});hello()});chrome.runtime.onStartup.addListener(hello);
+chrome.contextMenus.onClicked.addListener(async(i,t)=>{const u=i.menuItemId=='l'?i.linkUrl:i.pageUrl,r=await api('/api/send',{url:u,title:i.menuItemId=='l'?'':t?.title||'',from:who()}).catch(()=>0);if(!r||!r.ok){chrome.action.setBadgeText({text:'!'});chrome.action.setTitle({title:'Peek isn\u2019t open, so nothing was sent'});setTimeout(()=>{chrome.action.setBadgeText({text:''});chrome.action.setTitle({title:'Send to Peek'})},6000)}});

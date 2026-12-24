@@ -72,6 +72,17 @@
 88 RCDATA "pages/games.html"
 89 RCDATA "marks/games.png"
 90 RCDATA "view/words.js"
+91 RCDATA "pages/import.html"
+92 RCDATA "pages/welcome.html"
+93 RCDATA "extras/shim.js"
+94 RCDATA "extras/icon.png"
+95 RCDATA "extras/phone.html"
+96 RCDATA "extras/manifest.json"
+97 RCDATA "extras/popup.html"
+98 RCDATA "extras/popup.js"
+99 RCDATA "extras/worker.js"
+100 RCDATA "pages/extras.html"
+101 RCDATA "marks/extras.png"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

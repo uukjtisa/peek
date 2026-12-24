@@ -64,7 +64,10 @@ void Memory::import(Window* w, const std::wstring& from) {
     if (from == L"file") { wchar_t f[MAX_PATH]{}; OPENFILENAMEW o{ sizeof o }; o.hwndOwner = w->hwnd(); o.lpstrFilter = L"Bookmarks (*.html)\0*.html;*.htm\0"; o.lpstrFile = f; o.nMaxFile = MAX_PATH; o.lpstrTitle = L"Choose the exported bookmarks"; o.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_HIDEREADONLY; if (!GetOpenFileNameW(&o)) return; read = readFile(f, s); got = readMarksPage(s); }
     int n = marks_.take(got, nowIs()); note("bookmarks", L"brought in " + std::to_wstring(n) + L" of " + std::to_wstring(got.size())); if (n) changedMarks(); w->say(!read ? L"Those bookmarks couldn't be read." : n ? std::to_wstring(n) + (n == 1 ? L" bookmark brought in." : L" bookmarks brought in.") : got.empty() ? L"There were no bookmarks in it." : L"Peek has all of those already.");
 }
+int Memory::bring(std::vector<Visit> v) { auto d = s_.store.number.find(L"histdays"); int days = kDays[std::clamp(d == s_.store.number.end() ? 0 : d->second, 0, 4)]; if (days > 0) { auto oldest = nowIs() - days * 86400LL; std::erase_if(v, [&](auto& k) { return k.at < oldest; }); } int n = past_.put(std::move(v)); past_.flush(); tell(); return n; }
+int Memory::bringMarks(const std::vector<Mark>& m) { int n = marks_.take(m, nowIs()); if (n) changedMarks(); return n; }
 void Memory::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
+    if (!page) { if (what == L"days") { int k = std::clamp(_wtoi(id.c_str()), 0, 4); past_.setDays(s_.guest() ? -1 : kDays[k], nowIs()); } return; }
     auto* w = page->win; if (!w) return; auto two = id.find(L'\n'); auto a = id.substr(0, two), b = two == std::wstring::npos ? L"" : id.substr(two + 1);
     if (what == L"page") { s_.monitor.asked(page, L"page", id); return; } if (what == L"hello") { words_.clear(); shown_ = 200; before_ = 0; tell(page); return; }
     if (what == L"find") { words_ = id.substr(0, 200); shown_ = 200; tell(page); return; } if (what == L"more") { shown_ = (std::min)(shown_ + 300, 20000); tell(page); return; }

@@ -52,6 +52,7 @@ CommandLine parseCommandLine(const std::vector<std::wstring>& args, const std::w
         else if (a == L"--guest") c.profile = L"guest";
         else if (a == L"--start") c.start = true; else if (a == L"--behind") c.behind = true; else if (a == L"--seed") c.seed = true; else if (a == L"--forget-guest") c.forgetGuest = true;   // Peek's own helpers
         else if (a == L"--profile" && i + 1 < args.size()) c.profile = args[++i];
+        else if (a == L"--move" && i + 1 < args.size()) c.move = args[++i];
         else if (a == L"--after" && i + 1 < args.size()) c.after = wcstoul(args[++i].c_str(), nullptr, 10);
         else if (a == L"--help" || a == L"-h") c.help = true;
         else if (a == L"--version") c.version = true;

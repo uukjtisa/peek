@@ -64,7 +64,7 @@ void Saved::cameFrom(const std::wstring& kind, const std::wstring& url) {
 std::wstring savedLine(const Saved& d) { auto s = d.path; for (auto& f : d.from) s += L"\t" + f.kind + L"\t" + f.url; if (d.at) s += L"\tat\t" + std::to_wstring(d.at); if (d.state == 2) s += L"\tst\t2"; return s; }
 Saved savedFrom(const std::wstring& line) { auto f = split(line, L'\t'); Saved d; if (f.empty()) return d; d.path = f[0]; d.state = d.path.size() > 1 && d.path[1] == L':' ? 1 : 3; for (size_t i = 1; i + 1 < f.size(); i += 2) if (f[i] == L"at") d.at = _wtoll(f[i + 1].c_str()); else if (f[i] == L"st") d.state = 2; else d.cameFrom(f[i], f[i + 1]); return d; }
 void Store::saveDownloads() {
-    if (downloads.size() > 100) downloads.resize(100);
+    if (downloads.size() > 6000) downloads.resize(6000);
     std::wstring s; for (auto& d : downloads) if (d->state && !d->secret && !d->path.empty()) s += savedLine(*d) + L"\n"; writeFile(folder + L"\\downloads.txt", toUtf8(s));
 }
 void Store::saveRecent() { writeFile(folder + L"\\recent.txt", lines(recent)); }

@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Peek's home",
+  "description": "Peek's home screen on every new tab, and a way to send pages to Peek.",
+  "version": "@VERSION@",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAn5eXP0mQWtdAXHLarzLa7V6fuKOUyjwCYaTK9VZEHBAyKC6woMltkFHLZSB9dmwk8XWQdwIyB8pbQ/3jLGU766sXu58c/m8mwer6Kms8el2KJTPpPOkRCLw9WyYlUosmm8MdLA800mxwXfv/4e1L4cH3rpziDnzY5QXTK+4C71N/EmnBBABUAf2RFXm00A63YRNpWl+mFcAKD5m1sOR+DLlk0HADBJXZIRW0CAvpF0nGL9CCLX/NiEnCJbJ8uOolyL+wshTPJVIBJ4ZoatkGikIeZ4d8pbiwzXFiKwatrKEl+TaRaZ7Iara+VEx9VV+J6oQ9FHYWofJ2LXQUkdrB6wIDAQAB",
+  "icons": { "128": "icon.png" },
+  "action": { "default_title": "Send to Peek", "default_popup": "popup.html" },
+  "chrome_url_overrides": { "newtab": "home.html" },
+  "permissions": ["activeTab", "contextMenus", "favicon", "storage"],
+  "optional_permissions": ["cookies"],
+  "optional_host_permissions": ["<all_urls>"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "worker.js" }
+}

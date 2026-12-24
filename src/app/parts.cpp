@@ -66,6 +66,6 @@ std::wstring Parts::json() {
 }
 bool Parts::fetchFor(const Release& r, const std::wstring& dir, const std::vector<std::wstring>& wanted) {
     bool all = true; CreateDirectoryW(dir.c_str(), nullptr);
-    for (auto& p : r.parts) { if (std::find(wanted.begin(), wanted.end(), p.name) == wanted.end()) continue; auto file = dir + L"\\" + packName(p.name, toUtf8(p.sha256)); if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) continue; std::string print; auto part = file + L".part";
-        if (downloadTo(p.url, part, p.size + 1024, print) && toWide(print) == p.sha256 && MoveFileExW(part.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) continue; DeleteFileW(part.c_str()); all = false; } return all;
+    for (auto& p : r.parts) { if (std::find(wanted.begin(), wanted.end(), p.name) == wanted.end()) continue; auto file = dir + L"\\" + packName(p.name, toUtf8(p.sha256)); if (GetFileAttributesW(file.c_str()) != INVALID_FILE_ATTRIBUTES) continue; std::string print; auto part = file + L".part"; wchar_t at[512]; auto url = GetEnvironmentVariableW(L"PEEK_TEST_PARTS_URL", at, 512) ? at + p.name + L".pack" : p.url;
+        if (downloadTo(url, part, p.size + 1024, print) && toWide(print) == p.sha256 && MoveFileExW(part.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING)) continue; DeleteFileW(part.c_str()); all = false; } return all;
 }

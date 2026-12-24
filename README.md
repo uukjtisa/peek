@@ -47,7 +47,7 @@ paid tier coming. Nothing is locked, and nothing ever will be.
 
 ## What it does
 
-Peek started as a quick way to look at an HTML page without starting a big browser. It is under 8 MB, because it
+Peek started as a quick way to look at an HTML page without starting a big browser. It is under 7 MB, because it
 draws only its own window and uses WebView2, the Chromium engine that Windows 11 already has.
 
 - **One thin bar.** The open tab is the address. F9 hides the bar, and the window's top edge brings it back.
@@ -56,8 +56,15 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Two pages side by side.** Drag a tab to a side of the page, or press Ctrl+Shift+S and pick a tab by its picture. Drag the middle to share the room,
   double-click it for half and half, or right-click it for more. The pair is still there after a restart.
 - **Tabs on the left,** if you like a list with names better than a row. It can shrink to icons.
-- **History and bookmarks.** The address box finds both, and your open tabs, and fills in the page you use most. Bring
-  bookmarks in from Chrome, Edge, Brave, Vivaldi or a file. The bookmarks bar is off until you want it.
+- **History and bookmarks.** The address box finds both, and your open tabs, and fills in the page you use most. Tick as many
+  as you like and open, copy or delete them, by day or by site, and undo it. The bookmarks bar is off until you want it.
+- **Moving in is one page.** `peek://import` brings history, downloads, bookmarks, open tabs, extensions and passwords over from
+  Chrome, Edge, Brave, Vivaldi or Opera, and can keep up while you still use both. It reads those browsers and never changes them.
+- **Your home screen elsewhere.** `peek://extras` puts it on the new tabs of your other browsers, and on your phone over your own
+  Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
+- **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
+- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, an arena
+  shooter, a city to wreck and a ragdoll lab. They are paused the moment your page is back.
 - **Private tabs.** Ctrl+Shift+N. Their logins live in memory and go with the last one, and Peek writes nothing about them down.
 - **Profiles.** School, work and home each get their own logins, tabs, extensions and windows, with their own face in the bar
   and their own shortcut. A profile can ask for your Windows PIN, and a guest window forgets everything when it closes.
@@ -91,12 +98,14 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   and a check that shows whether a bad connection is your PC, router or provider. Its graphs keep the whole session: drag the strip below one to look back.
 - **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
   diagrams), pictures you can crop and draw on, a video player with instant previews, frame by frame, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
-  moves with the beat, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
-- **PDFs** open in a tab too, and web pages on your PC get an Edit button. Downloads are listed at `peek://downloads`, with where each came from and a way to get a deleted one again.
+  moves with the beat, shows lyrics, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
+- **PDFs** open in a tab too, and web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.
   The instructions Peek gives them update with Peek, unless you changed them yourself.
+- **Its own pages when something fails.** No internet, a wrong address, a site that is down: a plain reason, what to try, and
+  Peek loads the page by itself once it answers.
 - **For people who build pages:** phone-size view, developer tools, stay on top, and a command that opens a file or
   brings its tab forward.
 
@@ -139,10 +148,20 @@ servers, and tabs that are playing or have something typed in them are never let
 ## Installing it
 
 1. Download `peek.exe` from [the latest release](https://github.com/uukjtisa/peek/releases/latest).
-2. Put it where you want it to live, and open it. There is no installer.
+2. Put it where you want it to live, and open it. There is no installer: the first start asks which parts you want.
+
+| Part | Size | For |
+|---|---|---|
+| Peek itself | under 7 MB | everything not listed here |
+| Document tools | 1.7 MB | the code editor, math and diagrams |
+| RedDot | 0.9 MB | downloading videos and sound |
+| Games | 1.4 MB | the four games |
+
+Add or remove a part any time under **Settings > Storage and parts**. That page also shows what takes room, cleans it, and moves
+Peek's folder to another drive. For a PC without internet, take `Peek-<version>-full.zip`: it holds everything.
 
 Peek updates itself. It downloads a new version quietly, checks its fingerprint against the one published with it, and puts
-it in when you close Peek. Your tabs, logins and settings stay. You can put it off, skip a version, or turn it off at
+it in when you close Peek. Parts update with it, and one that can't be fetched never holds Peek back. Your tabs, logins and settings stay. You can put it off, skip a version, or turn it off at
 `peek://about`.
 
 Windows may warn you, because the exe isn't signed: choose **More info**, then **Run anyway**. The release lists its
@@ -212,6 +231,15 @@ public DNS which provider you use, only while you have it open. Your speed is ra
 two days, GitHub every six hours for a new version of Peek, and Have I Been Pwned once a day if you have saved accounts. It also downloads DuckDuckGo's list of trackers now and then, unless you turn off More trackers in the shield. Words you type are searched on the engine you pick on the home screen, Google at first. The WebView2 engine is Microsoft's, and has its own
 [privacy terms](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
 
+## Extras, and who can reach Peek
+
+Until you use Extras, nothing can reach Peek from outside. The extension for your other browsers talks to Peek on this PC only, with a
+key of its own. **Share on this Wi-Fi** is a separate switch. With it on, a device needs a 6-digit code that works once, for two
+minutes, and your yes on the PC. It then sees your scene, clock, search and shortcuts, never your history, tabs, bookmarks or
+accounts, and you can remove it at any time. Peek stays silent on networks that Windows calls public, unless you say one is your own.
+The connection isn't encrypted, so someone already inside your Wi-Fi could read along. Sign-ins from another browser come over only
+when you press the button there and say yes in Peek.
+
 ## Agents, and what holds them back
 
 Agent control is off until you turn it on. Then an agent gives its name, and you let each session in, or all of them.
@@ -262,6 +290,7 @@ scripts\build.bat
 - [WebView2](https://developer.microsoft.com/microsoft-edge/webview2/) by Microsoft.
 - [RedDot](https://github.com/uukjtisa/reddot) by Niccc2007 (GPL-3.0).
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) by Raymond Hill (GPL-3.0).
+- [Stockfish](https://github.com/official-stockfish/Stockfish) and [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), in the games part.
 - [Tracker Radar](https://github.com/duckduckgo/tracker-blocklists) by DuckDuckGo (CC BY-NC-SA 4.0), downloaded for Aggressive.
 - [Speedtest open data](https://github.com/teamookla/ookla-open-data) by Ookla (CC BY-NC-SA 4.0), behind the speed ratings.
 
