@@ -36,7 +36,7 @@ public:
     explicit Pilot(Shared& s) : s_(s) {}
     void begin(); void prune(); void changed(); void tick(); const AgentRules& rules() const { return r_; }
     void asked(Tab* page, const std::wstring& what, const std::wstring& id); void tell();       // peek://agents
-    void dress(const Window* w, BarModel& m) const; void menu(Window* w); void menuAt(Window* w, HWND owner, POINT at, bool fromRight); void goTo(const std::wstring& key); void side(bool left); void stop();          // the name in the bar
+    void dress(const Window* w, BarModel& m) const; void menu(Window* w); void menuAt(Window* w, HWND owner, POINT at, bool fromRight); void goTo(const std::wstring& key); void side(bool left); void stop(); void stopOne(const std::wstring& key);          // the name in the bar
     void loaded(const TabRef& t); void leaving(int tab) { ready_.erase(tab); } void gone(const Window* w);                                   // a page is there: changes kept for its site go in
     void input(HRAWINPUT h); bool keepLit(const TabRef& t);
     std::wstring userOf(const Tab* t) const;                                                    // the agent that is using it now, by its key

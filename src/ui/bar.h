@@ -13,7 +13,7 @@ struct BarModel {
     bool canBack = false, canForward = false, phone = false, pinned = false, maximised = false;
     int lead = 0;   // 1: the main window, 2: a side window, 0: the only one
     std::wstring agentShort; bool agentLeft = false;   // the small pill: only a name and a square. agentLeft: beside Reload
-    std::wstring agent; int agentState = 0;   // who is at work, and how: 1 working, 2 waiting, 3 full control
+    std::wstring agent; int agentState = 0, agents = 0;   // who is at work, and how: 1 working, 2 waiting, 3 full control
     Picture mark, face; std::wstring who; bool line = false; D2D1_COLOR_F color{};   // whose window this is
 };
 class Bar {

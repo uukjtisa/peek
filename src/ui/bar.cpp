@@ -129,7 +129,7 @@ std::wstring Bar::tipFor(Part p, int i) const {
     case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
     case Part::Star: return i < (int)m_.tabs.size() && m_.tabs[i].starred ? L"Bookmarked (Ctrl+D)" : L"Bookmark this page (Ctrl+D)";
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
-    case Part::Agent: return m_.agent + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return L"Stop. It has to ask before it can come back";
+    case Part::Agent: return m_.agent + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return m_.agents > 1 ? L"Stop them all. For just one, click the name" : L"Stop. It has to ask before it can come back";
     case Part::Lead: return m_.lead == 1 ? L"Main window. Closing it closes the side windows too" : L"Move these tabs back to the main window"; case Part::Face: return m_.who;
     case Part::Pin: return L"Stay on top (F7)"; case Part::More: return L"More";
     default: break;
