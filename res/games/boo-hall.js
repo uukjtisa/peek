@@ -39,6 +39,6 @@ function drawHall(d, at, look2, turn = 0) {
     const at2 = (k, p) => HALL.spots[k] = hallSpot(v, p); at2('head', S.head[0]); at2('chest', V.add(S.chest[0], [0, 1, 0], .08)); at2('stomach', V.add(S.hips[0], [0, 1, 0], .12)); for (const [e, n] of [[1, 'r'], [-1, 'l']]) { at2('arm' + n, V.mid(S.arm[e].s, S.arm[e].w)); at2('leg' + n, S.leg[e].knee); } }
   // the first time anything is drawn it stops the picture, so every robot is drawn once under the floor before you see the place
   if (HALL.warm > 0 && HALL.warm-- && CREW.on) { const L = Object.keys(KINDS); L.forEach((k, i) => { for (const z of [-3, -13]) { const m = newBot(900 + i, (i - L.length / 2) * .7, z, { kind: k, y: -4, yaw: 0 }); try { k == 'turret' ? partsOfTurret(m) : pose(m); CREW.draw(m, [1, 1, 1], -z); } catch (x) { console.warn('warm', k, x.message); } } }); }
-  if (HALL.warm > 0) for (const k in GOODS) GOODS[k](brush1([0, -4, -5], [0, 0, 0, 1]));   // and asks for the shape of every thing you can find
+  if (HALL.warm > 0) TAB.warm(); if (HALL.warm > 0) for (const k in GOODS) GOODS[k](brush1([0, -4, -5], [0, 0, 0, 1]));   // and asks for the shape of every thing you can find
   const q = QT.mul(QT.yaw(v.yaw), QT.ax(1, 0, 0, v.pitch)); G.draw(HALL.at, QT.rot(q, [0, 0, -1]), [0, 1, 0], HALL.fov, 1, d);
 }

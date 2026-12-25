@@ -1,0 +1,20 @@
+// How far a signal gets inside a building: for the drone, and for hacking a robot from close by.
+// Free-space loss plus every wall on the way. What a wall takes is worked out from its material and thickness with the constants and the formula of
+// ITU-R P.2040-3 (conductivity = c * f^d, permittivity = a, loss = 1636 * conductivity / sqrt(permittivity) dB per metre) and what bounces off
+// its two faces. Steel lets nothing through. A signal also goes round through doorways, and loses a little at each turn.
+'use strict';
+const RADIO = (() => {
+  // a, c, d, and how many metres of it stand in the way
+  const M = { plaster: [2.73, .0085, .9395, .05], glass: [6.31, .0036, 1.3394, .01], wood: [1.99, .0047, 1.0718, .045], brick: [3.91, .0238, .16, .12], concrete: [5.24, .0462, .7822, .2] }, MADE = { office: 'plaster', raid: 'plaster', hotel: 'brick', factory: 'concrete', subway: 'concrete', hospital: 'plaster', ship: 'steel', arctic: 'steel' }, NAMES = { plaster: 'plaster wall', glass: 'glass wall', wood: 'door', brick: 'brick wall', concrete: 'concrete wall', steel: 'steel wall' };
+  const wall = (k, f) => { if (k == 'steel') return 70; const [a, c, d, t] = M[k], n = Math.sqrt(a), r = ((n - 1) / (n + 1)) ** 2; return 1636 * c * f ** d / n * t - 20 * Math.log10(1 - r); }, free = (d, f) => 32.4 + 20 * Math.log10(f) + 20 * Math.log10(Math.max(.5, d)), JUNK = .35;   // JUNK: dB a metre for furniture and shelves, our own guess
+  // the walls between two points, by the rooms the line goes through
+  function through(a, b, y = 1.45) { const L = [], l = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(l / .12); let was = roomAt(...a); for (let i = 1; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n, m = roomAt(x, z); if (m == was || !m) continue; const both = m.hall && was?.hall; was = m; if (both) continue; const u = [(b[0] - a[0]) / l, 0, (b[1] - a[1]) / l], r = W.ray([x - u[0] * .3, y, z - u[2] * .3], u, .6); if (r.t >= .59) continue; const door = doors.find(o => Math.hypot(o.x - x, o.z - z) < o.w * .6); if (door) { L.push(MADE[F.name] == 'steel' ? 'steel' : 'wood'); continue; } L.push(panes.some(g => g.hp > 0 && x > g.b[0] - .2 && x < g.b[3] + .2 && z > g.b[2] - .2 && z < g.b[5] + .2) ? 'glass' : MADE[F.name] || 'plaster'); } return L; }
+  function path(a, b, f) { const d = Math.hypot(b[0] - a[0], b[1] - a[1]), W1 = through(a, b), one = { d, walls: W1, loss: free(d, f) + d * JUNK + W1.reduce((s, k) => s + wall(k, f), 0) }; if (!W1.length) return one; const w = way(...a, ...b); if (!w.length) return one; let l = 0, bends = 0, loss = 0, at = a, u = null; const W2 = []; for (const q of [...w, b]) { const v = [q[0] - at[0], q[1] - at[1]], n = Math.hypot(...v); if (n < .05) continue; const h = [v[0] / n, v[1] / n]; if (u) bends += (1 - clamp(u[0] * h[0] + u[1] * h[1], -1, 1)) * 7; for (const k of through(at, q)) { W2.push(k); loss += wall(k, f); } l += n; at = q; u = h; } loss += free(l, f) + l * JUNK + bends; return loss < one.loss ? { d, walls: W2, loss, round: 1 } : one; }
+  // power in dBm, f in GHz. q: how good it is, from 0 (nothing arrives) to 1
+  function link(a, b, { p = 14, f = 5.2, via = null } = {}) { const q1 = o => ({ ...o, dbm: Math.round(p - o.loss), q: clamp((p - o.loss + 92) / 24, 0, 1) }); let r = q1(path(a, b, f)); if (via) { const x = q1(path(a, via, f)), y = q1(path(via, b, f)), w = x.q < y.q ? x : y; if (w.q > r.q) r = { ...w, d: r.d, relay: 1 }; } return r; }
+  // your drone's sender, with what you built into it
+  const own = k => !RUN || kit().owned.includes(k), sender = () => ({ p: RUN && own('amp') ? 23 : 14, f: RUN && own('low') ? .9 : 5.2 });
+  // the small one on your wrist: weak on purpose, so nobody else hears it
+  const near = m => link([P.x, P.z], [m.x, m.z], { p: -14, f: 5.2 }), why = r => { const c = {}; for (const k of r.walls) c[k] = (c[k] || 0) + 1; const k = Object.keys(c).sort((x, y) => wall(y, 5.2) * c[y] - wall(x, 5.2) * c[x])[0]; return k ? (c[k] > 1 ? c[k] + ' \u00d7 ' : 'a ') + NAMES[k] : ''; };
+  return { wall, free, through, link, sender, near, why, own, MADE };
+})();

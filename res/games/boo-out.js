@@ -31,6 +31,7 @@ const OUT = (() => {
     if (call) { const m = call.m; if (m.dead || m.off > 0 || m.blind > 0 || m.turned > 0 || m.sightless) { call = null; snd('poweroff', m.x, 1.5, m.z, .5, 1.6); } else { if ((call.s -= dt) < 0) { call.s = .55; snd('chatter', m.x, 1.6, m.z, 1.1, 1.25); } if ((call.t -= dt) <= 0) { call = null; raid(rnd(25, 35)); snd('alert', m.x, 1.6, m.z, 1.2, .7); } } }
     if (team && !team.in) { if ((team.w = (team.w || 0) - dt) < 0) { team.w = 1.15; const s = L.find(o => o.k == 'lift') || L[0]; snd('alert', s.x, 2.4, s.z, .55, .55); } if ((team.t -= dt) <= 0) arrive(); }
   }
+  const jam = () => { if (!call) return; snd('poweroff', call.m.x, 1.5, call.m.z, .5, 1.6); call = null; };
   // ---- hiding ----
   function enter(l) { if (hide) return; const seen = B.filter(m => !m.dead && m.hot && Math.hypot(m.x - P.x, m.z - P.z) < 16); hide = l; for (const m of seen) m.knows9 = l; l.back = [P.x, P.z]; l.f = 0; P.x = l.x - l.d[0] * .27; P.z = l.z - l.d[2] * .27; P.vx = P.vz = 0; aimY = camY = Math.atan2(l.d[0], l.d[2]); aimP = camP = 0; P.by = camY; P.lamp = 0; K.play('creak', { v: .3, room: 0 }); K.play('latch', { v: .4, room: 0 }); noise([P.x, P.z], 3); slabs(); }
   function leaveIt(found) { if (!hide) return; const l = hide; hide = null; P.x = l.back[0]; P.z = l.back[1]; for (const m of B) m.knows9 = null; K.play(found ? 'slam' : 'creak', { v: found ? 1 : .3, room: 0 }); slabs(); }
@@ -54,5 +55,5 @@ const OUT = (() => {
       else if (o.k == 'locker' && hide != o) { const c = [.1, .15, .185]; F1.R([0, .98, .24], [.32, .97, .245], c, 42, .006); F1.R([0, .98, .492], [.3, .95, .008], c.map(v => v * 1.15), 42, .004); for (let i = 0; i < 5; i++) F1.B([0, 1.52 + i * .045, .5015], [.13, .009, .0015], [.012, .016, .02], 0); F1.R([.22, .98, .51], [.014, .06, .012], ST, 25, .005); F1.B([0, 1.82, .5015], [.06, .022, .001], [.6, .6, .55], 24); } }
     if (hide) { const e = eyes(), y = Math.atan2(hide.d[0], hide.d[2]), q = QT.yaw(y), at = p => V.add(e, QT.rot(q, p)), c = [.03, .042, .052], z = -.24; G.box(...at([0, .42, z]), .5, .3, .004, q, c, 42); G.box(...at([0, -.5, z]), .5, .38, .004, q, c, 42); for (let i = 0; i < 8; i++) G.round(...at([0, .105 - i * .0305, z - .004]), .5, .0082, .004, QT.mul(q, QT.ax(1, 0, 0, .62)), c.map(v => v * 1.25), 42, .003); for (const s of [-1, 1]) G.box(...at([s * .42, 0, z]), .2, .8, .0045, q, c, 42); }
   }
-  return { name, place, near, use, step, draw, solids, leaveIt, raid, get list() { return L; }, get hidden() { return hide; }, get team() { return team; }, get call() { return call; }, WAYS, enter };
+  return { name, jam, place, near, use, step, draw, solids, leaveIt, raid, get list() { return L; }, get hidden() { return hide; }, get team() { return team; }, get call() { return call; }, WAYS, enter };
 })();
