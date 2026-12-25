@@ -32,7 +32,7 @@ void Memory::star(Window* w, const TabRef& t, POINT at) {
     if (!canMark(t->url)) { w->say(L"This page can't be bookmarked."); return; } bool fresh = !marked(t->url); int id = marks_.add(t->url, t->title, L"", nowIs()); if (fresh) changedMarks(); auto* m = marks_.byId(id); if (!m) return;
     std::vector<Row> r; Row h; h.id = -1; h.text = fresh ? L"Bookmarked. Keep it in" : L"Kept in"; r.push_back(h); auto& f = marks_.folders();
     { Row k; k.id = 1; k.icon = 0xE734; k.text = L"No folder"; k.on = m->folder.empty(); r.push_back(k); } for (int i = 0; i < (int)f.size() && i < 14; i++) { Row k; k.id = 10 + i; k.icon = 0xE8B7; k.text = f[i]; k.on = m->folder == f[i]; r.push_back(k); }
-    r.push_back({}); { Row k; k.id = 2; k.icon = 0xE728; k.text = L"All bookmarks"; k.right = L"Ctrl+Shift+B"; r.push_back(k); } { Row k; k.id = 3; k.icon = 0xE74D; k.text = L"Remove bookmark"; r.push_back(k); }
+    r.push_back({}); { Row k; k.id = 2; k.icon = 0xE728; k.text = L"All bookmarks"; k.right = s_.shortcuts.label(L"bookmarks"); r.push_back(k); } { Row k; k.id = 3; k.icon = 0xE74D; k.text = L"Remove bookmark"; r.push_back(k); }
     showMenu(w->hwnd(), 77, at, true, 250, r, [this, id](int k) { auto* m = marks_.byId(id); if (!m || k < 1) return; if (k == 2) { s_.openUrl(L"peek://bookmarks/", false); return; } if (k == 3) marks_.remove(id); else m->folder = k >= 10 && k - 10 < (int)marks_.folders().size() ? marks_.folders()[k - 10] : L""; changedMarks(); });
 }
 

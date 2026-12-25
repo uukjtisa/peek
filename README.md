@@ -67,6 +67,9 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
 - **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena
   and a ragdoll lab. They are paused the moment your page is back.
+- **Your own shortcuts.** Click any keys on the Shortcuts page and press others. Or make a new one: open a site, a file or a
+  tab group, search a site, type a text, or do several things in a row. Start it with keys, with a word in the address box, from
+  the home screen, or while another program is in front.
 - **Private tabs you can't mistake.** Ctrl+Shift+N. Dark, dashed and with a mask in front, also in a light window. RedDot and the shield work in
   them, and other extensions when you allow them. When the last one closes, everything from them is deleted. A panic key closes and
   wipes them all, and they can lock with your PIN, stay out of screenshots, or open by themselves for sites you choose.
@@ -223,6 +226,8 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+Shift+Del, Ctrl+, | accounts, settings |
 | Ctrl+E, Ctrl+S | edit the open file, save it |
 | Space, ←, → | play or pause, back or forward 5 seconds, turn a page |
+
+Most of them can be changed under **Shortcuts**, in the sidebar of Peek’s own pages.
 
 ## When something fails
 

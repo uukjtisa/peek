@@ -32,6 +32,7 @@ public:
     void stopPicking(const TabRef& t);
     void readHosts(); bool blocks(const TabRef& t, const std::wstring& url);   // for private tabs, where the engine runs no extensions
 private:
+    friend class Shortcuts;
     void remember(const TabRef& t, const Lesson& l); bool knows(const TabRef& t, const wchar_t* kind, const std::wstring& site, const std::wstring& ad = L"") const; void caughtOne(const TabRef& t); std::vector<Lesson> quiet_; std::wstring watcher(const TabRef& t); void offerStop(const TabRef& t, const std::wstring& url, const std::wstring& from); void twins(const TabRef& old, const TabRef& now); void offerIntro(const TabRef& t, int tries = 0); std::wstring pageScript() const; std::set<std::wstring> told_;
 public:
     void dress(const TabRef& t); void dressAll(); void strictness(ICoreWebView2* v) const;   // the lines Peek runs in every page, and the engine's own tracking level
