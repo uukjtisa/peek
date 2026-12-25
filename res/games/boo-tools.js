@@ -66,7 +66,7 @@ function droneStep(dt) {
   const k = Math.min(1, dt * 4); o.vx += (tx - o.vx) * k; o.vy += (ty + Math.sin(T * 2.1) * .04 - o.vy) * k; o.vz += (tz - o.vz) * k; for (const a of ['x', 'y', 'z']) { const p = { x: o.x, y: o.y, z: o.z }; p[a] += o['v' + a] * dt; if (inSolid(p.x, p.y, p.z)) { if (Math.abs(o['v' + a]) > 1.2) { snd('ting', o.x, o.y, o.z, .4, 1.6); noise([o.x, o.z], 4); } o['v' + a] *= -.2; } else o[a] = p[a]; } o.x = clamp(o.x, .16, F.W - .16); o.z = clamp(o.z, .16, F.D - .16); o.y = clamp(o.y, .12, F.H - .12);   // not out of a broken window
 }
 // ---- how they look ----
-function drawTools() {
+function drawTools() { DIG.draw();
   for (const o of TH) { const c = THROWN[o.k].col; G.round(o.x, o.y, o.z, .026, .05, .026, o.q, [.06, .062, .066], 25, .02); const v = QT.rot(o.q, [0, .02, 0]); G.round(o.x + v[0], o.y + v[1], o.z + v[2], .0275, .009, .0275, o.q, o.l > THROWN[o.k].t - .5 && T * 9 % 1 < .5 ? c.map(q => q * 9) : c, o.l > THROWN[o.k].t - .5 ? 6.8 : 25, .02); }
   if (P.dec > .02 && !P.dead) {   // your left hand, the stick and the helmet on it
     const p = fakeAt(), r = right(camY), f = [-Math.sin(camY), 0, -Math.cos(camY)], hs = clamp((P.dside || 0) * 1.6, -1, 1) * .2, h = [P.x + r[0] * hs + f[0] * .36, P.y + P.eye - .3 - (1 - P.dec) * .4, P.z + r[2] * hs + f[2] * .36]; p[1] -= (1 - P.dec) * .8; const v = V.sub(V.add(p, [0, -.09, 0]), h), l = V.len(v), u = G.nrm(v), q = QT.yaw(camY + Math.sin(T * 2) * .06), b = V.add(h, u, -.12), m = V.mid(b, V.add(h, v)); G.cyl(m[0], m[1], m[2], .0125, (l + .12) / 2, .0125, QT.along(...u), [.3, .18, .09], 28);
