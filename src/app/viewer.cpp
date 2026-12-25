@@ -16,6 +16,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <shellapi.h>
 #include <shlobj.h>
@@ -182,15 +183,24 @@ void Viewer::fileAct(Window* w, const std::wstring& what, const std::wstring& pa
     else if (what == L"copyfile") {
         if (OpenClipboard(h)) { EmptyClipboard(); size_t z = sizeof(DROPFILES) + (path.size() + 2) * 2; if (HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, z)) { auto* p = (DROPFILES*)GlobalLock(g); p->pFiles = sizeof(DROPFILES); p->fWide = TRUE; memcpy((BYTE*)p + sizeof(DROPFILES), path.data(), path.size() * 2); GlobalUnlock(g); if (!SetClipboardData(CF_HDROP, g)) GlobalFree(g); } CloseClipboard(); w->say(L"Copied the file. Paste it in a folder."); } }
 }
-// Names, artists and covers for the list of songs. The page asks for the few lines it shows, and gets them all in one answer. What was read is kept for as long as Peek runs.
-static std::string aboutSongs(const std::vector<std::wstring>& paths) {
-    static auto& lock = *new std::mutex; static auto& seen = *new std::map<std::wstring, std::pair<std::wstring, std::string>>;   // never taken down: a thread may still be reading when Peek closes
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)); std::string o;
-    for (auto& p : paths) {
-        auto at = stamp(p); std::string one; { std::lock_guard g(lock); if (auto k = seen.find(p); k != seen.end() && k->second.first == at) one = k->second.second; }
-        if (one.empty()) { SongLook s; if (com) s = lookAtSong(p); one = "{\"t\":" + toUtf8(jsonQuote(toWide(s.title))) + ",\"a\":" + toUtf8(jsonQuote(toWide(s.artist))) + ",\"s\":" + std::to_string(s.seconds) + ",\"p\":\"" + base64(Bytes(s.jpg.begin(), s.jpg.end())) + "\"}"; std::lock_guard g(lock); if (seen.size() >= 400) seen.clear(); seen[p] = { at, one }; }
-        o += (o.empty() ? "{" : ",") + toUtf8(jsonQuote(nameOf(p))) + ":" + one; }
-    if (com) CoUninitialize(); return o.empty() ? "{}" : o + "}";
+// Names, artists and covers for the list of songs. The page asks for the few lines it shows. Each song is told as soon as it is known, so a slow drive or one slow file holds nothing back.
+// What was read is kept in <data>\Songs, one file for a folder, a line for each song (time of the file, name, what was found): the next time it is there at once, also when the phone it lies on is asleep. "keep" is empty in a private tab.
+static void aboutSongs(const std::vector<std::wstring>& paths, const std::wstring& keep, const std::function<void(const std::string&, bool)>& tell) {
+    static auto& lock = *new std::mutex; static auto& seen = *new std::map<std::wstring, std::pair<std::string, std::string>>; static auto& read = *new std::set<std::wstring>;   // never taken down: a thread may still be reading when Peek closes
+    if (paths.empty()) return; auto dir = paths[0].substr(0, paths[0].find_last_of(L'\\') + 1); auto file = keep.empty() ? L"" : keep + L"\\" + toWide(hex(sha256(toUtf8(lower(dir)))).substr(0, 24)) + L".txt";
+    { std::lock_guard g(lock); if (!file.empty() && read.insert(file).second) { std::string all; if (readFile(file, all)) { if (all.size() > 12u << 20) DeleteFileW(file.c_str()); else for (size_t i = 0; i < all.size();) { auto e = all.find('\n', i); if (e == std::string::npos) break; auto x = all.find('\t', i), y = x < e ? all.find('\t', x + 1) : e; if (y < e) seen[dir + toWide(all.substr(x + 1, y - x - 1))] = { all.substr(i, x - i), all.substr(y + 1, e - y - 1) }; i = e + 1; } } } }
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); std::string fresh; std::vector<const std::wstring*> todo;
+    auto say = [&](const std::wstring& p, const std::string& one, bool last) { tell("{" + toUtf8(jsonQuote(nameOf(p))) + ":" + one + "}", last); };
+    // first what is known already, even for a file that can't be reached now; then the rest is looked at
+    for (auto& p : paths) { std::string one; { std::lock_guard g(lock); if (auto k = seen.find(p); k != seen.end()) one = k->second.second; } if (!one.empty()) say(p, one, false); todo.push_back(&p); }
+    bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+    for (size_t n = 0; n < todo.size(); n++) {
+        auto& p = *todo[n]; auto at = toUtf8(stamp(p)); { std::lock_guard g(lock); auto k = seen.find(p); if (at == "0" || (k != seen.end() && k->second.first == at)) continue; }
+        SongLook s; if (com) s = lookAtSong(p); if (s.title.empty() && s.artist.empty() && !s.seconds && s.jpg.empty()) { say(p, "{\"t\":\"\",\"a\":\"\",\"s\":0,\"p\":\"\"}", false); continue; }   // nothing at all is no answer to keep: the drive may only have been busy
+        auto one = "{\"t\":" + toUtf8(jsonQuote(toWide(s.title))) + ",\"a\":" + toUtf8(jsonQuote(toWide(s.artist))) + ",\"s\":" + std::to_string(s.seconds) + ",\"p\":\"" + base64(Bytes(s.jpg.begin(), s.jpg.end())) + "\"}"; say(p, one, false);
+        std::lock_guard g(lock); if (seen.size() >= 3000) { seen.clear(); read.clear(); } seen[p] = { at, one }; fresh += at + "\t" + toUtf8(nameOf(p)) + "\t" + one + "\n"; }
+    if (com) CoUninitialize(); tell("{}", true);
+    if (!file.empty() && !fresh.empty()) { std::lock_guard g(lock); CreateDirectoryW(keep.c_str(), nullptr); HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, 0, nullptr); if (h != INVALID_HANDLE_VALUE) { DWORD w; WriteFile(h, fresh.data(), (DWORD)fresh.size(), &w, nullptr); CloseHandle(h); } }
 }
 void Viewer::asked(const TabRef& t, const Json& m) {
     auto& d = *t->doc; auto& what = m[L"act"].text;
@@ -198,7 +208,7 @@ void Viewer::asked(const TabRef& t, const Json& m) {
     else if (what == L"mend") { bool ok = d.kind == L"video" && relabel(d.path, (long long)m[L"at"].number); note("viewer", ok ? L"corrected the sound's label in a video" : L"couldn't correct the sound's label"); reply(t, L"{\"view\":\"mended\",\"ok\":" + std::wstring(ok ? L"true" : L"false") + L"}"); }
     else if (what == L"stamp") std::thread([this, path = d.path, doc = t->doc, weak = std::weak_ptr<Tab>(t), hub = s_.hub] { auto at = stamp(path); auto* go = new std::function<void()>([this, at, doc, weak] { if (auto k = weak.lock(); k && k->doc == doc) reply(k, L"{\"view\":\"stamp\",\"stamp\":\"" + at + L"\"}"); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
     else if (what == L"songs") { std::vector<std::wstring> p; for (auto& n : m[L"names"].items) if (p.size() < 12 && !n.text.empty() && n.text.find_first_of(L"\\/:") == std::wstring::npos) p.push_back(inFolder(d.dir, n.text));
-        std::thread([this, p, doc = t->doc, weak = std::weak_ptr<Tab>(t), hub = s_.hub] { auto all = toWide(aboutSongs(p)); auto* go = new std::function<void()>([this, all, doc, weak] { if (auto k = weak.lock(); k && k->doc == doc) reply(k, L"{\"view\":\"songs\",\"songs\":" + all + L"}"); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach(); }
+        std::thread([this, p, dir = d.dir, weak = std::weak_ptr<Tab>(t), hub = s_.hub, keep = t->secret ? L"" : s_.data + L"\\Songs"] { aboutSongs(p, keep, [&](const std::string& one, bool last) { auto* go = new std::function<void()>([this, one = toWide(one), last, dir, weak] { if (auto k = weak.lock(); k && k->doc && k->doc->dir == dir) reply(k, L"{\"view\":\"songs\",\"last\":" + std::wstring(last ? L"true" : L"false") + L",\"songs\":" + one + L"}"); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }); }).detach(); }
     else if (what == L"copy" || what == L"copy-picture") { auto& x = m[L"text"].text; bool ok = what == L"copy" ? putClip(t->win->hwnd(), CF_UNICODETEXT, x.c_str(), (x.size() + 1) * 2, true) : copyPicture(t->win->hwnd(), bytes(m[L"data"].text)); reply(t, L"{\"view\":\"copied\",\"ok\":" + std::wstring(ok ? L"true" : L"false") + L"}"); }
     else if (what == L"paste") { std::wstring x; if (OpenClipboard(t->win->hwnd())) { if (HANDLE g = GetClipboardData(CF_UNICODETEXT)) if (auto* p = (const wchar_t*)GlobalLock(g)) { x = p; GlobalUnlock(g); } CloseClipboard(); } reply(t, L"{\"view\":\"pasted\",\"text\":" + jsonQuote(x) + L"}"); }
     else if (what == L"dirty") d.dirty = m[L"on"].flag;
