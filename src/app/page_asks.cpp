@@ -15,7 +15,7 @@ static std::wstring schemeOf(const std::wstring& u) { auto n = u.find(L':'); ret
 bool Window::outside(const std::wstring& u) {   // an address only another program can open
     static const std::set<std::wstring> own = { L"", L"http", L"https", L"file", L"peek", L"about", L"data", L"blob", L"chrome-extension", L"extension", L"chrome", L"edge", L"devtools", L"view-source", L"javascript", L"ftp", L"filesystem", L"ws", L"wss" }; return !own.count(schemeOf(u));
 }
-static std::wstring appFor(const std::wstring& scheme) { wchar_t n[300]; DWORD k = 300; return SUCCEEDED(AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, scheme.c_str(), nullptr, n, &k)) && *n ? n : RegGetValueW(HKEY_CLASSES_ROOT, scheme.c_str(), L"URL Protocol", RRF_RT_ANY, nullptr, nullptr, nullptr) == ERROR_SUCCESS ? L"another app" : L""; }
+static std::wstring appFor(const std::wstring& scheme) { wchar_t n[300], x[MAX_PATH]{}; DWORD k = MAX_PATH; AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE, scheme.c_str(), nullptr, x, &k); const bool any = lower(PathFindFileNameW(x)) == L"openwith.exe"; k = 300; /* any: Windows would ask which one */ return !any && SUCCEEDED(AssocQueryStringW(ASSOCF_IS_PROTOCOL, ASSOCSTR_FRIENDLYAPPNAME, scheme.c_str(), nullptr, n, &k)) && *n ? n : RegGetValueW(HKEY_CLASSES_ROOT, scheme.c_str(), L"URL Protocol", RRF_RT_ANY, nullptr, nullptr, nullptr) == ERROR_SUCCESS ? L"another app" : L""; }
 void Window::placeBoxes() {
     for (auto& t : tabs_) if (t->box) { RECT r = viewRect(t); MapWindowPoints(h_, nullptr, (POINT*)&r, 2); t->box->place(h_, r, shows(t) && !IsIconic(h_) && IsWindowVisible(h_) && !(t->secret && s_.priv.locked())); }
 }
