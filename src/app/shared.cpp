@@ -304,9 +304,8 @@ std::wstring param(const std::wstring& url, const std::wstring& name) {
 void Shared::extensionSays(const std::wstring& url, bool secret) {
     std::wstring u = param(url, L"u"), n = param(url, L"n"); ULONGLONG now = GetTickCount64();
     behind.erase(std::remove_if(behind.begin(), behind.end(), [&](auto& b) { return now - b.second > 5000; }), behind.end());
-    if (!startsWith(url, L"tools?")) note("extension", L"asked Peek: " + url.substr(0, url.find(L'?')) + L" " + (secret ? L"<private>" : logUrl(param(url, L"u"))));
+    note("extension", L"asked Peek: " + url.substr(0, url.find(L'?')) + L" " + (secret ? L"<private>" : logUrl(param(url, L"u"))));
     if (startsWith(url, L"saved?")) { savedBy(url, secret); return; }
-    if (startsWith(url, L"tools?")) { if (!secret) tools.order(url); return; }
     if (startsWith(url, L"kept?")) { keptBy(url, secret); return; }
     if (startsWith(url, L"behind?")) { behind.push_back({ u, now }); return; }
     if (startsWith(url, L"sound?")) { for (auto& w : windows) if (w->extensionMuted(u, param(url, L"m") == L"1", secret)) break; return; }
@@ -365,7 +364,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         s->call.end();
         if (s->starting || !s->engine.ready() || (int)w != s->engineRun) return 0;
         s->engineRun++;
-        s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);
+        s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->tools.lost(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);
         s->refreshAll(); s->failed("engine", L"The page engine stopped", L"Peek restarted it and your tabs are loading again. If you were signing in, please try again.", L""); s->startEngine(); return 0;
     }
     return DefWindowProcW(h, m, w, l);

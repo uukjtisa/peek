@@ -81,7 +81,7 @@
 108 RCDATA "tools/panel.html"
 109 RCDATA "tools/panel.js"
 110 RCDATA "tools/start.js"
-111 RCDATA "tools/worker.js"
+111 RCDATA "tools/ear.js"
 91 RCDATA "pages/import.html"
 92 RCDATA "pages/welcome.html"
 93 RCDATA "extras/shim.js"
