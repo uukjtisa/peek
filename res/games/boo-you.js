@@ -9,6 +9,14 @@ function handId(m, c, point, thumb) { const k = SHAPE1.get(handKey(m, c, point, 
 function hand(o, q, m, c, point, thumb) { const id = handId(m, c, point, thumb); if (id != null) G.cast(id, o[0], o[1], o[2], q, [1, 1, 1], 40); return V.add(o, QT.rot(q, [0, -.002, .052])); }
 function sleeve(a, b, k = 'a') { const id = SHAPE1.get('s,' + k); if (id == null) return; const d = V.sub(b, a); G.cast(id, a[0], a[1], a[2], QT.along(...d), [1, 1, 1], 41, 1, V.len(d)); }
 const dressed = () => RUN ? { vest: !!kit().eq.vest, head: !!kit().eq.head } : { vest: wearing.some(k => /^vest/.test(k)), head: wearing.some(k => /^helm/.test(k)) };
+// ---- an arm: the shoulder belongs to your body, the elbow bends by itself, down and a little out. `m` 1 is the right one ----
+const FORE = .27, UPPER = .29;
+function limb2(w, cam, m) {
+  const y = P.by ?? camY, r = right(y), f = [-Math.sin(y), 0, -Math.cos(y)], long = P.gun != 'pistol' ? 1 : 0; let s = V.add(V.add(V.add(cam, r, m * (.19 - (m < 0 ? .03 : 0) * long)), [0, -.235, 0]), f, m < 0 ? -.02 + .06 * long : -.07); let d = V.sub(w, s), l = V.len(d); const most = FORE + UPPER - .012;
+  if (l > most) { s = V.add(s, d, (l - most) / l); d = V.sub(w, s); l = V.len(d); }   // reaching far, the shoulder goes along
+  const u = d.map(c => c / l), a = (l * l + UPPER * UPPER - FORE * FORE) / (2 * l), h = Math.sqrt(Math.max(.0004, UPPER * UPPER - a * a)), p = [r[0] * m * .62 - f[0] * .12, -1, r[2] * m * .62 - f[2] * .12], n = G.nrm(V.add(p, u, -G.dot(p, u))), e = V.add(V.add(s, u, a), n, h);
+  sleeve(w, e, m > 0 ? 'a' : 'b'); G.round(e[0], e[1], e[2], .044, .044, .044, null, [.1, .108, .076], 24); sleeve(e, s, 'arm'); return e;
+}
 // all of you, on the same bones the robots use. `wears` says whether there is a vest and a helmet
 function drawYou(m, wears) {
   const p = m.p, R = V.sub(p[SHR], p[SHL]), q = QT.basis(R, V.sub(V.mid(p[SHL], p[SHR]), p[PELV])), hq = QT.basis(R, V.add([0, 1, 0], V.sub(p[HEAD], p[CHEST]), .5)), put1 = (k, o, t, s = 41) => { const id = SHAPE1.get('b,' + k); if (id != null) G.cast(id, o[0], o[1], o[2], t, [1, 1, 1], s); }, joint = (o, r, c) => G.round(o[0], o[1], o[2], r, r, r, null, c, 24), OLIVE = [.1, .108, .076], KHAKI = [.085, .088, .069];
