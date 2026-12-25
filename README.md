@@ -57,7 +57,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   double-click it for half and half, or right-click it for more. The pair is still there after a restart.
 - **Tabs on the left,** if you like a list with names better than a row. It can shrink to icons.
 - **History and bookmarks.** The address box finds both, and your open tabs, and fills in the page you use most. Tick as many
-  as you like and open, copy or delete them, by day or by site, and undo it. The bookmarks bar is off until you want it.
+  as you like and open, copy or delete them, by day or by site, and undo it. The bookmarks bar is off until you want it,
+  and a right click on any bookmark moves, hides or removes it.
 - **Moving in is one page.** `peek://import` brings history, downloads, bookmarks, open tabs, extensions and passwords over from
   Chrome, Edge, Brave, Vivaldi or Opera, and can keep up while you still use both. It reads those browsers and never changes them.
 - **Zoom that you can see.** Ctrl with the wheel, + or - shows the percentage under the bar, with Reset beside it. Each site keeps its own size.
@@ -167,7 +168,7 @@ servers, and tabs that are playing or have something typed in them are never let
 | Chess engine | 1.2 MB | chess against the computer |
 
 Everything is fetched and checked before anything on your PC changes, so a lost connection never leaves half an install. Opening `peek.exe`
-again offers Update, Change, Repair, Move and Remove. Windows' list of apps has it too.
+again offers Update, Change, Repair, Move and Remove. Moving can take your data along to the other drive. Windows' list of apps has it too.
 
 Add or remove a part any time under **Settings > Storage and parts**. That page also shows what takes room, cleans it, and moves
 Peek's folder to another drive. For a PC without internet, take `Peek-<version>-full.zip`: it holds everything.
