@@ -318,7 +318,7 @@ scripts\build.bat
 - [RedDot](https://github.com/uukjtisa/reddot) by Niccc2007 (GPL-3.0).
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) by Raymond Hill (GPL-3.0).
 - [Stockfish](https://github.com/official-stockfish/Stockfish) and [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), in the games part.
-- Peek-a-boo's detailed soldier uses models by txyrm70, 00amza, britdawgmasterfunk, neslihancakmak, jungle_jim and liamch (CC BY 4.0), changed for the game.
+- Peek-a-boo's detailed soldier uses models by txyrm70, 00amza, britdawgmasterfunk, neslihancakmak, jungle_jim and liamch (CC BY 4.0), changed for the game. Its detailed robots use models by Scarecrow_original, milinam2002, swan.vd, jw202471 and seangorman (CC BY 4.0), changed as well.
 - [Tracker Radar](https://github.com/duckduckgo/tracker-blocklists) by DuckDuckGo (CC BY-NC-SA 4.0), downloaded for Aggressive.
 - [Speedtest open data](https://github.com/teamookla/ookla-open-data) by Ookla (CC BY-NC-SA 4.0), behind the speed ratings.
 

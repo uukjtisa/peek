@@ -46,6 +46,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.```
 britdawgmasterfunk (CC0). They were scaled, given joints and recoloured. Every model and its address is in `res/dlc/boo_kit/CREDITS.txt`, which
 also ships inside the part.
 
+**Peek-a-boo's detailed robots** (`res/dlc/boo_bots`), made from models by Scarecrow_original, milinam2002, swan.vd, jw202471 and seangorman, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were taken apart into limbs, given joints, repainted and simplified. Every model and its address is in
+`res/dlc/boo_bots/CREDITS.txt`, which also ships inside the part.
+
 **Speed table** (`res/data/speeds.json`), under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
 `scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September
