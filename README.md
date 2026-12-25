@@ -109,7 +109,10 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **The music player** goes from song to song without a gap, or lets them flow into each other. It has a queue, playlists as normal `.m3u8`
   files, the same loudness for every song, and lyrics that light up word by word. When only the start of each line is known, the words dance to it instead. No timed lyrics? Tap them in yourself. Fix a song's title,
   artist and cover, turn a line into a picture, and share your whole look as a code. Nearly everything about how it looks is a slider.
-- **PDFs** open in a tab too, and web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
+- **PDFs**, from your PC or a website, open in Peek's own viewer: pages and contents at the side, search, highlights, drawing, text, notes, your signature,
+  forms, reading aloud and dark paper. Marks are saved in the PDF itself, so other programs see them too, and unsaved ones are kept if something closes.
+- **Printing** shows every page as it will come out. Click a page to leave it out, pick paper, direction and pages per side, or save it as a PDF. It is the same window for websites and PDFs.
+- Web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.

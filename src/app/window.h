@@ -15,7 +15,7 @@ struct Tab {
     ULONGLONG twinAt = 0; std::weak_ptr<Tab> twin;   // it just opened a page of its own site in a new tab: see the click trap in wire()
     bool aside = false;   // a small window of Peek's own, not a page's player
     bool again = false;   // only here to fetch a file once more
-    std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
+    std::wstring pdfAt, plainAt; std::shared_ptr<ViewDoc> doc, next;    // the file Peek's own viewer shows here, and the one on its way in
     std::shared_ptr<Caught> caught; std::wstring picking, clicked, trickSite, staySite; int clickKind = 0; std::set<std::wstring> goOk; ULONGLONG clickedAt = 0; int stopped = 0;   // trickSite: a site that tried something in this tab. staySite: where the user chose to stay. goOk: where that site may lead
    // the shield: a click being watched, the last link clicked, tricks stopped on this page
     std::wstring asks, before, pageScript; std::weak_ptr<Tab> popped; std::wstring thumb; std::weak_ptr<Tab> instead;   // thumb: its picture in the split list. instead: on that list, the page it stands in for

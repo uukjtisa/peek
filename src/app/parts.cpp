@@ -41,7 +41,7 @@ bool Parts::have(const std::wstring& n) {
 bool Parts::here(const std::wstring& n) const {
     if (open_.count(n)) return true; auto* p = find(n); if (!p) return false; for (auto& f : { fileOf(*p), besideExe() + L"\\" + packName(n, p->sha256), besideExe() + L"\\" + n + L".pack" }) { WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW(f.c_str(), GetFileExInfoStandard, &d) && ((long long)d.nFileSizeHigh << 32 | d.nFileSizeLow) == p->size) return true; } return false;
 }
-void Parts::rest() { for (auto i = open_.begin(); i != open_.end();) { auto* p = find(i->first); if (i->first == L"games" || (p && *p->game)) i = open_.erase(i); else ++i; } }
+void Parts::rest() { for (auto i = open_.begin(); i != open_.end();) { auto* p = find(i->first); if (i->first == L"games" || i->first == L"documents" || (p && *p->game)) i = open_.erase(i); else ++i; } }
 std::string Parts::read(const std::wstring& n, const std::string& file) { return have(n) ? open_[n].read(file) : ""; }
 int Parts::done(const std::wstring& n) const { auto k = coming_.find(n); return k == coming_.end() ? -1 : k->second.percent; }
 void Parts::tell() { s_.tellParts(); }
