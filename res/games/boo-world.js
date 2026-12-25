@@ -3,7 +3,7 @@
 'use strict';
 const PLACES = {}, FL = 1, FTALL = 4.5, FC = .5;   // the floor's depth, the height that is lit, the size of one point of light
 class Floor extends Pieces {
-  constructor(seed, p, W, D) { super(); this.r = dice(seed); this.p = p; this.X = this.Z = 0; this.W = W; this.D = D; this.H = p.H || 2.9; this.rooms = []; this.doors = []; this.panes = []; this.lamps = []; this.screens = []; this.corners = []; this.keep = []; }
+  constructor(seed, p, W, D) { super(); this.r = dice(seed); this.p = p; this.X = this.Z = 0; this.W = W; this.D = D; this.H = p.H || 2.9; this.rooms = []; this.doors = []; this.panes = []; this.lamps = []; this.screens = []; this.corners = []; this.spots = []; this.keep = []; }
   // things: boxes with soft edges. What is under the knee doesn't stop you
   soft(x0, y0, z0, x1, y1, z1, s, r = .02, solid = 0) { const big = r >= .02 && Math.max(x1 - x0, y1 - y0, z1 - z0) > .12; this.put(big ? 1 : 0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, s[0], s[1], 0, big ? r : 1); if (solid) this.solids.push([x0, y0, z0, x1, y1, z1, 0, 0]); }
   block(x0, y0, z0, x1, y1, z1) { this.solids.push([x0, y0, z0, x1, y1, z1, 0, 0]); }
@@ -54,7 +54,7 @@ function floor(seed, name, n = 0, again = 0) {
   const GW = Math.round(W / FC), seen = new Uint8Array(N), q = []; for (let i = 0; i < N && !q.length; i++) { const x = (i % GW + .5) * FC, z = ((i / GW | 0) + .5) * FC; if (nav[i] != NONE && x > S.x0 && x < S.x1 && z > S.z0 && z < S.z1) { q.push(i); seen[i] = 1; } } while (q.length) { const i = q.pop(), x = i % GW; for (const j of [x ? i - 1 : -1, x < GW - 1 ? i + 1 : -1, i - GW, i + GW]) if (j >= 0 && j < N && !seen[j] && nav[j] != NONE) { seen[j] = 1; q.push(j); } }
   if (again < 9 && R.some(m => { let ok = 0; for (let z = Math.ceil(m.z0 / FC); z < Math.floor(m.z1 / FC); z++) for (let x = Math.ceil(m.x0 / FC); x < Math.floor(m.x1 / FC); x++) ok += seen[x + z * GW]; return ok < 4; })) return floor(seed, name, n, again + 1); for (let i = 0; i < N; i++) if (!seen[i]) nav[i] = NONE;
   for (const [x, y, z, w, h, t, c] of b.screens) if (w > .2) b.light(x + [0, 1, 0, -1][t] * .4, y, z + [1, 0, -1, 0][t] * .4, 2.6, c, .9);
-  const sol = new Float32Array(b.solids.length * 8); b.solids.forEach((s, i) => sol.set(s, i * 8)); b.holes = false; const out = { seed, name, n, W, D, H: b.H, lists: b.lists.map(l => new Float32Array(l)), solids: sol, nav: nav.slice(0, N), rooms: R.map(({ x0, z0, x1, z1, kind, hall, far, to, i, cx, cz }) => ({ x0, z0, x1, z1, kind, hall: !!hall, far, to, i, cx, cz })), doors: b.doors, panes: b.panes, lamps: b.lamps, screens: b.screens, corners: b.corners, start: S.i, goal: E.i }; floor.b = b; b.base = b.lights.slice(); out.light = lit(b, b.lamps.map(l => l.on)); return out;
+  const sol = new Float32Array(b.solids.length * 8); b.solids.forEach((s, i) => sol.set(s, i * 8)); b.holes = false; const out = { seed, name, n, W, D, H: b.H, lists: b.lists.map(l => new Float32Array(l)), solids: sol, nav: nav.slice(0, N), rooms: R.map(({ x0, z0, x1, z1, kind, hall, far, to, i, cx, cz }) => ({ x0, z0, x1, z1, kind, hall: !!hall, far, to, i, cx, cz })), doors: b.doors, panes: b.panes, lamps: b.lamps, screens: b.screens, corners: b.corners, spots: b.spots, start: S.i, goal: E.i }; floor.b = b; b.base = b.lights.slice(); out.light = lit(b, b.lamps.map(l => l.on)); return out;
 }
 // The light again, after somebody shot at the lamps
 const lit = (b, on) => { b.lights = b.base.concat(b.lamps.filter((l, i) => on[i]).map(l => [l.x, l.y - .12, l.z, l.r, ...l.c])); return bake(b, FL, FTALL, FC); };
@@ -91,7 +91,8 @@ Object.assign(THING, {   // what more than one place has
   bench(b, x, z, t) { const w = b.p.wood || [OAK, 28]; b.set(x, z, t, 1.8, .5, d => { for (let i = 0; i < 4; i++) d.box(-.9, .42, -.22 + i * .115, .9, .455, -.12 + i * .115, w); for (const e of [-1, 1]) d.box(e * .7 - .03, 0, -.2, e * .7 + .03, .42, .2, [GREY(.12), 25]); d.solid(-.9, 0, -.22, .9, .46, .22); }); },
   carpet(b, m, c) { const a = Math.min(1.6, (m.x1 - m.x0) / 2 - .5), k = Math.min(1.2, (m.z1 - m.z0) / 2 - .5); if (a > .5 && k > .4) b.box(m.cx - a, .004, m.cz - k, m.cx + a, .016, m.cz + k, c, { thin: 1 }); },
 });
-const put2 = (b, m, name, w, d, o) => b.fit(m, w, d, (q, x, z, t) => THING[name](q, x, z, t), o);
+// what stands where is written down, because some of it can be searched (boo-loot.js)
+const put2 = (b, m, name, w, d, o) => b.fit(m, w, d, (q, x, z, t) => { q.spots.push([name, x, z, t]); THING[name](q, x, z, t); }, o);
 // ---- the empty office at night, which comes with the game ----
 PLACES.office = {
   title: 'Empty office', wall: [C(.4, .41, .41), 22], frame: [C(.13, .135, .15), 25], skirt: [C(.12, .12, .13), 24], ceil: [C(.3, .3, .3), 22], glass: .5, blinds: .55, blind: [C(.5, .5, .48), 24], floors: { any: [C(.13, .15, .18), 21], hall: [C(.17, .17, .18), 17], kitchen: [C(.42, .42, .4), 7], server: [C(.3, .32, .34), 7], start: [C(.2, .2, .21), 17], goal: [C(.1, .12, .15), 21] },
