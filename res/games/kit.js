@@ -54,5 +54,13 @@ function pause(on, o = {}) {
   m.onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.key || 'keys0' in d) { if (d.key) game.wait = d.key; else { game.now = {}; store('keys:' + game.name, {}); turned(); } game.again = draw; draw(); return; } if (d.i != null || d.do || d.tab) play('click', { v: .4, room: 0 }); if (d.tab) { tab = d.tab; draw(); m.querySelector('[aria-selected=true]').focus(); } else if (d.i != null) acts[d.i][1](); else if (d.do) o.on?.[d.do]?.(d.v, draw); };
   m.oninput = e => { const k = e.target.dataset.o; if (!k) return; opt[k] = e.target.type == 'checkbox' ? e.target.checked : +e.target.value; keep(); if (k == 'sound' && out) out.gain.value = opt.sound; }; m.onchange = e => { const d = e.target.dataset; if (d.set) o.on?.[d.set]?.(d.v, e.target.checked); }; m.querySelector('.main')?.focus();
 }
-return { $, clamp, lerp, rnd, pick, TAU, store, opt, keep, play, loop, ready, room, wake, run, worker, key, binds, keyName, setKey, pause, get paused() { return paused; }, SR, get ac() { return ac; } };
+// The mouse of a shooter. The browser refuses it for about a second after Esc, so it is asked for again until the game has it, and a click
+// on the picture always takes it back. `want` says whether the game is being played right now.
+function grab(cv, want) {
+  let t = 0, n = 0, line = null; const has = () => document.pointerLockElement == cv, ask = () => { const no = () => {}, plain = () => { try { cv.requestPointerLock()?.catch?.(no); } catch {} }; try { cv.requestPointerLock({ unadjustedMovement: true })?.catch?.(e => { if (e?.name == 'NotSupportedError') plain(); }); } catch { plain(); } };
+  const say = on => { if (on && !line) { line = document.createElement('div'); line.className = 'nomouse'; line.textContent = 'Click to aim with the mouse'; document.body.append(line); } else if (!on && line) { line.remove(); line = null; } };
+  const take = () => { wake(); n = 0; clearInterval(t); if (has()) return; ask(); t = setInterval(() => { if (has() || !want() || ++n > 11) { clearInterval(t); say(!has() && want()); } else ask(); }, 250); };
+  cv.addEventListener('mousedown', () => { if (!has() && want()) take(); }); document.addEventListener('pointerlockchange', () => { if (has()) say(false); }); setInterval(() => { if (line && !want()) say(false); }, 400); return take;
+}
+return { $, clamp, lerp, rnd, pick, TAU, store, opt, keep, play, loop, ready, room, wake, run, worker, key, grab, binds, keyName, setKey, pause, get paused() { return paused; }, SR, get ac() { return ac; } };
 })();
