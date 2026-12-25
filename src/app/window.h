@@ -26,7 +26,7 @@ struct Tab {
     bool right = false; float part = .5f;   // split view: the tab beside it, its side, and how much of the window the left one has
     double zoom = 1; std::wstring zoomSite;   // the size it is set to; Ctrl+0 of the engine goes back to that, so Peek does that key itself
     bool returns = false, hushed = false; std::wstring hush, playPath, songFrom, songNow; double playAt = 0;   // returns: Peek itself loads it again (let go, after a restart, reopened), so nothing in it may start playing by itself. playAt: where a song or video of this tab was
-    int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, plays = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
+    int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, stands = false, plays = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
     std::wstring cameFrom;                 // the page that opened it
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows

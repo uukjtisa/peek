@@ -31,7 +31,8 @@ bool Window::behind(const TabPtr& t) const { return t->waking || t->cover == 2 |
 
 // A page is on its way. When there is one to look at already it stays until the new one draws, as in every browser. Otherwise the site's icon shows, unless the page is quick.
 void Window::waits(const TabPtr& t, const std::wstring& url, bool fresh, bool sentOn) {
-    t->failed = false; if (float_ || t == spare_ || !startsWith(url, L"http")) { uncover(t); return; } if (t->cover == 2) { if (!sentOn && !t->checking) { t->since = GetTickCount64(); placeWaits(); } return; }
+    if (!t->stands) t->failed = false;   // the engine tries a failed page again by itself, after 1, 5 and 30 s. When that fails too nothing new comes: Peek's page still stands there, and its buttons have to work
+    if (float_ || t == spare_ || !startsWith(url, L"http")) { uncover(t); return; } if (t->cover == 2) { if (!sentOn && !t->checking) { t->since = GetTickCount64(); placeWaits(); } return; }
     if (!fresh && t->drew) return; if (!t->cover) t->since = GetTickCount64(); t->cover = 1; after(250, [t] { if (t->win && t->cover == 1) t->win->coverUp(t); });
 }
 void Window::coverUp(const TabPtr& t) {
@@ -62,12 +63,12 @@ void Window::placeWaits() {
 // ---- the page didn't come ----
 // Written into the engine's own empty error page, so the address, Back and Refresh go on working as they should.
 void Window::oops(const TabPtr& t, int why, int code) {
-    if (!t->view) return; std::string page; if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(87), RT_RCDATA)) page.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f)); t->failed = true; t->drew = true; auto icon = s_.icons.png(t->url); auto yes = [](bool b) { return b ? L"true" : L"false"; };
+    if (!t->view) return; std::string page; if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(87), RT_RCDATA)) page.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f)); t->failed = true; t->stands = true; t->drew = true; auto icon = s_.icons.png(t->url); auto yes = [](bool b) { return b ? L"true" : L"false"; };
     BOOL back = FALSE; t->view->get_CanGoBack(&back); std::wstring facts = L"{\"url\":" + jsonQuote(t->url) + L",\"host\":" + jsonQuote(siteName(t->url)) + L",\"why\":" + std::to_wstring(why) + L",\"code\":" + std::to_wstring(code) + L",\"tries\":" + std::to_wstring(t->tries++) + L",\"local\":" + yes(isLocalSite(t->url)) + L",\"games\":" + yes(s_.parts.have(L"games")) + L",\"secret\":" + yes(t->secret) + L",\"back\":" + yes(back) + L",\"icon\":\"" + toWide(base64(Bytes(icon.begin(), icon.end()))) + L"\"}";
     auto at = page.find("/*facts*/null"); if (at != std::string::npos) page.replace(at, 13, toUtf8(facts)); t->view->ExecuteScript((L"document.open();document.write(" + jsonQuote(toWide(page)) + L");document.close()").c_str(), nullptr); uncover(t);
 }
 void Window::oopsSaid(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
-    if (!t->failed || !t->view) return; if (what == L"oops-retry") { t->failed = false; t->view->Reload(); } else if (what == L"oops-proceed") { s_.trusted.insert(hostOf(t->url)); note("page", L"let through once, despite its certificate"); t->view->Reload(); }
+    if (!t->failed || !t->view) return; if (what == L"oops-retry") t->view->Reload(); else if (what == L"oops-proceed") { s_.trusted.insert(hostOf(t->url)); note("page", L"let through once, despite its certificate"); t->view->Reload(); }
     else if (what == L"oops-back") { BOOL can = FALSE; t->view->get_CanGoBack(&can); if (can) t->view->GoBack(); else goHome(t); } else if (what == L"oops-old") s_.openUrl(L"https://web.archive.org/web/" + t->url, false);
     else if (what == L"oops-play") { t->plays = true; s_.openUrl(L"peek://games/" + (id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz") == std::wstring::npos ? L"#" + id : L""), false); }
 }

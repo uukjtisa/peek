@@ -36,5 +36,7 @@ const retry=()=>{$('orb').classList.add('busy');$('p').textContent='Trying again
 onclick=e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.g)return say('play',d.g);if('more'in d){const m=$('more');m.hidden=!m.hidden;m.innerHTML='';const t=document.createElement('div');t.textContent=F.url;const s=document.createElement('div');s.textContent=NAME[F.why]+' ('+F.why+(F.code?', '+F.code:'')+')';m.append(t,s);if(cert&&!off){const q=document.createElement('button');q.textContent='Open it anyway, until Peek closes';q.onclick=()=>say('proceed');m.append(q)}return}if(d.d=='retry')return retry();if(d.d)say(d.d)};
 addEventListener('online',()=>{off=false;draw();retry()});addEventListener('offline',()=>{off=true;clearInterval(wait);draw()});draw();
 // It keeps trying by itself, more slowly each time: 5 s, 10 s, up to every minute. A server on this PC every 2 s.
-if(!cert&&F.why!=13&&F.why!=15&&!(F.code>=400&&F.code<500)){left=F.local?2:Math.min(60,5*2**Math.min(4,tries));wait=setInterval(()=>{if(off||!$('more').hidden)return;if(--left<=0){retry()}},1000)}
+function count(){clearInterval(wait);if(cert||F.why==13||F.why==15||(F.code>=400&&F.code<500))return;left=F.local?2:Math.min(60,5*2**Math.min(4,tries));wait=setInterval(()=>{if(off||!$('more').hidden)return;if(--left<=0){retry()}},1000)}count();
+// A try that failed without a new page: this one goes on
+function resume(){tries++;$('orb').classList.remove('busy');draw();count()}
 </script></html>
