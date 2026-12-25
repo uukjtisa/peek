@@ -72,7 +72,7 @@ void Saving::act(SaveAct a, const std::wstring& path) {
     case SaveAct::Open: w->openPath(path, false); return; case SaveAct::Folder: w->openPath(path, true); return;
     case SaveAct::Pause: case SaveAct::Resume: case SaveAct::Cancel: if (l) { l->want = a == SaveAct::Pause ? 1 : a == SaveAct::Cancel ? 2 : 3; l->told = GetTickCount64(); if (l->want == 1) l->op->Pause(); else if (l->want == 2) l->op->Cancel(); else l->op->Resume(); } break;
     case SaveAct::Again: { BOOL can = FALSE; if (l) l->op->get_CanResume(&can); if (can) l->op->Resume(); else s_.fetchAgain(path); break; }
-    case SaveAct::Review: if (l) if (auto t = l->tab.lock(); t && t->win) { t->win->raise(); t->win->showTab(t->win->indexOf(t.get())); ComPtr<ICoreWebView2_9> v; if (t->view && SUCCEEDED(t->view.As(&v))) v->OpenDefaultDownloadDialog(); } return;
+    case SaveAct::Review: if (l) if (auto t = l->tab.lock(); t && t->win) { t->win->raise(); t->win->showTab(t->win->indexOf(t.get())); ComPtr<ICoreWebView2_9> v; if (t->view && SUCCEEDED(t->view.As(&v))) { reviewed = GetTickCount64(); LONG m = (LONG)(8 * scaleOf(t->win->hwnd())); v->put_DefaultDownloadDialogMargin({ m, m }); v->OpenDefaultDownloadDialog(); } } return;
     }
     tick();
 }

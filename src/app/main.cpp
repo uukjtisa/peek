@@ -11,6 +11,8 @@
 #include "common/text.h"
 #include <shellapi.h>
 #include <shlobj.h>
+#include <shlwapi.h>
+#include <algorithm>
 
 // Peek itself crashed: one line with where, as an offset into the exe. No memory dump, which could hold a password.
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
@@ -33,6 +35,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     int n = 0; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); std::vector<std::wstring> args(v + 1, v + n); LocalFree(v);
     wchar_t cwd[4096]; if (!GetCurrentDirectoryW(4096, cwd)) cwd[0] = 0;
+    if (auto to = handOver(); !to.empty()) {   // Peek moved and this copy was left behind, still called by programs that know the old place: the real one answers
+        std::wstring cmd = L"\"" + to + L"\" " + PathGetArgsW(GetCommandLineW()); STARTUPINFOW si{ sizeof si }; si.dwFlags = STARTF_USESTDHANDLES; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = GetStdHandle(STD_ERROR_HANDLE); PROCESS_INFORMATION pi{};
+        HANDLE job = CreateJobObjectW(nullptr, nullptr); JOBOBJECT_EXTENDED_LIMIT_INFORMATION k{}; k.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK; SetInformationJobObject(job, JobObjectExtendedLimitInformation, &k, sizeof k);   // a command that is stopped here stops there too; what it started lives on
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) { bool host = std::find(args.begin(), args.end(), L"--host") != args.end(); if (!host) AssignProcessToJobObject(job, pi.hProcess); AllowSetForegroundWindow(pi.dwProcessId); ResumeThread(pi.hThread); DWORD code = 0; if (!host) { WaitForSingleObject(pi.hProcess, INFINITE); GetExitCodeProcess(pi.hProcess, &code); } return (int)code; } }
     if (!args.empty() && args[0] == L"agent") return runAgentClient({ args.begin() + 1, args.end() }, defaultRoot(), cwd); if (args.size() > 2 && args[0] == L"--data" && args[2] == L"agent") return runAgentClient({ args.begin() + 3, args.end() }, parseCommandLine({ L"--data", args[1] }, cwd).data, cwd);
     {   // Peek is its own setup: asked for by a word, or opened by itself from where it was downloaded
         std::wstring at = defaultRoot(); for (size_t i = 0; i + 1 < args.size(); i++) if (args[i] == L"--root" || (args[0] == L"--wire" && args[i] == L"--data")) at = parseCommandLine({ L"--data", args[i + 1] }, cwd).data;

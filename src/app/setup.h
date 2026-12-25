@@ -16,15 +16,17 @@ bool engineHere(); bool windows10(); bool usedHere(const std::wstring& root);
 int wirePeek(const std::wstring& root, const std::vector<std::wstring>& flags);  // run by the installed peek.exe itself, so everything Windows keeps points at it
 int runSetup(const std::wstring& root, const std::vector<std::wstring>& args, SetupCase as, const std::wstring& cwd);   // the window, or nothing when silent. -1: he only wants to run Peek, so go on as usual
 
+std::wstring handOver();   // the installed peek.exe, when this one is only what a move left behind
+
 class Setup {
 public:
     explicit Setup(std::wstring root) : root_(std::move(root)) {}
     ~Setup();
-    void install(const SetupWish& w); void remove(bool keep); void cancel() { stop_ = true; } SetupView view(); int wait();
+    void install(const SetupWish& w); void remove(bool keep); void bring(const std::wstring& dir); void cancel() { stop_ = true; } SetupView view(); int wait();
     std::wstring exe() const { return exe_; }
 private:
     struct Job { std::wstring name; int weight; bool must; std::function<bool()> run; };
     std::wstring root_, exe_; std::thread* on_ = nullptr; std::mutex m_; SetupView v_; std::atomic<bool> stop_ = false; int base_ = 0, share_ = 0, all_ = 1;
     void go(std::vector<Job> jobs); void part(double k); bool fail(const std::wstring& why, bool offline = false);
-    bool engine(); bool program(const std::wstring& dir); bool parts(const SetupWish& w); bool shield(); bool first(); bool wire(const SetupWish& w); bool list(const SetupWish& w); bool close();
+    bool engine(); bool program(const std::wstring& dir); bool parts(const SetupWish& w); bool shield(); bool first(); bool wire(const SetupWish& w); bool list(const SetupWish& w); bool close(); void takeData(std::vector<Job>& j, const std::wstring& dir);
 };

@@ -8,16 +8,16 @@ SetupWish wishFor(Preset p, const std::vector<SetupPart>& all) {
 }
 bool isSetup(const std::vector<std::wstring>& a) { return !a.empty() && (a[0] == L"--install" || a[0] == L"--uninstall" || a[0] == L"--repair" || a[0] == L"--setup"); }
 bool readSetup(const std::vector<std::wstring>& a, const std::vector<SetupPart>& all, SetupWish& w, std::wstring& bad) {
-    if (!isSetup(a)) return false; bool remove = a[0] == L"--uninstall", repair = a[0] == L"--repair"; auto preset = Preset::Full; std::wstring dir; std::vector<std::pair<std::wstring, bool>> more; bool silent = false, keep = true;
+    if (!isSetup(a)) return false; bool remove = a[0] == L"--uninstall", repair = a[0] == L"--repair"; auto preset = Preset::Full; std::wstring dir; std::vector<std::pair<std::wstring, bool>> more; bool silent = false, keep = true, data = false;
     auto known = [&](const std::wstring& n) { return n == L"desktop" || n == L"word" || n == L"open" || n == L"agents" || n == L"start" || std::any_of(all.begin(), all.end(), [&](auto& p) { return p.id == n; }); };
     for (size_t i = 1; i < a.size(); i++) {
         auto& k = a[i]; auto next = [&](std::wstring& to) { if (i + 1 >= a.size()) { bad = k + L" needs a value"; return false; } to = a[++i]; return true; }; std::wstring v;
-        if (k == L"--silent") silent = true; else if (k == L"--dir") { if (!next(dir)) return false; }
+        if (k == L"--silent") silent = true; else if (k == L"--take-data") data = true; else if (k == L"--dir") { if (!next(dir)) return false; }
         else if (k == L"--preset") { if (!next(v)) return false; if (v == L"needed") preset = Preset::Needed; else if (v == L"full") preset = Preset::Full; else { bad = L"--preset is needed or full, not " + v; return false; } }
         else if (k == L"--data") { if (!next(v)) return false; if (v != L"keep" && v != L"remove") { bad = L"--data is keep or remove, not " + v; return false; } keep = v == L"keep"; }
         else if (k == L"--with" || k == L"--without") { if (!next(v)) return false; for (auto& n : split(v, L',')) if (auto t = trim(n); !t.empty()) { if (!known(t)) { bad = L"There is nothing called " + t + L" to choose"; return false; } more.push_back({ t, k == L"--with" }); } }
         else { bad = L"Unknown option: " + k; return false; } }
-    w = wishFor(preset, all); w.remove = remove; w.repair = repair; w.window = a[0] == L"--setup"; w.silent = silent; w.keep = keep; w.dir = dir;
+    w = wishFor(preset, all); w.remove = remove; w.repair = repair; w.window = a[0] == L"--setup"; w.silent = silent; w.keep = keep; w.data = data; w.dir = dir;
     for (auto& [n, on] : more) { if (n == L"desktop") w.desktop = on; else if (n == L"word") w.word = on; else if (n == L"open") w.open = on; else if (n == L"agents") w.agents = on; else if (n == L"start") w.start = on; else { std::erase(w.parts, n); if (on) w.parts.push_back(n); } }
     if (!dir.empty()) bad = dirTrouble(dir); return bad.empty();
 }

@@ -7,7 +7,7 @@ enum class Preset { Needed, Full, Custom };
 struct SetupPart { std::wstring id, name, about; long long size = 0; bool game = false; };                  // game: more for the games, so not in Full
 struct SetupWish {
     Preset preset = Preset::Full; std::vector<std::wstring> parts; bool desktop = true, word = true, open = true, agents = false, start = false;
-    std::wstring dir; bool silent = false, remove = false, repair = false, keep = true, window = false;     // keep: his data stays when Peek goes. window: show it, whatever is installed
+    std::wstring dir; bool silent = false, remove = false, repair = false, keep = true, window = false, data = false;     // keep: his data stays when Peek goes. window: show it, whatever is installed. data: his data goes to the new place too
 };
 SetupWish wishFor(Preset p, const std::vector<SetupPart>& all);
 bool isSetup(const std::vector<std::wstring>& args);

@@ -125,23 +125,38 @@ bool Setup::list(const SetupWish&) {   // last: from here on Windows can remove 
     regPut(k, L"DisplayName", L"Peek"); regPut(k, L"DisplayVersion", PEEK_VERSION); regPut(k, L"Publisher", L"Niccc2007"); regPut(k, L"DisplayIcon", exe_ + L",0"); regPut(k, L"InstallLocation", dirOf(exe_)); regPut(k, L"UninstallString", exe + L" --uninstall"); regPut(k, L"QuietUninstallString", exe + L" --uninstall --silent"); regPut(k, L"ModifyPath", exe + L" --setup"); regPut(k, L"URLInfoAbout", L"https://github.com/uukjtisa/peek"); regNum(k, L"EstimatedSize", (DWORD)(n / 1024)); regNum(k, L"NoRepair", 1);
     note("setup", L"Peek " PEEK_VERSION L" is installed"); return regText(k, L"InstallLocation") == dirOf(exe_) || fail(L"Windows didn\u2019t take Peek into its list of apps.");
 }
+// The data goes last: the program is in place by then, and what fails here leaves the data where it was.
+void Setup::takeData(std::vector<Job>& j, const std::wstring& dir) {
+    if (dataGoal(root_, dir) == L"-") return; j.push_back({ L"Your data", 60, true, [this, dir] { if (!close()) return false; HRESULT com = OleInitialize(nullptr); auto why = moveNow(root_, dataGoal(root_, dir), [this](double k) { part(k); }); if (SUCCEEDED(com)) OleUninitialize(); if (why.empty()) note("setup", L"the data moved too"); return why.empty() || fail(L"Peek is in its new place, but your data stayed where it was. " + why); } });
+}
+void Setup::bring(const std::wstring& dir) { std::vector<Job> j; exe_ = dir + L"\\peek.exe"; takeData(j, dir); go(std::move(j)); }
+std::wstring handOver() {
+    auto from = regText(appKey(), L"MovedFrom"), dir = regText(appKey(), L"InstallLocation"), self = selfExe(); if (from.empty() || dir.empty() || lower(dirOf(self)) != lower(from) || lower(dir) == lower(from)) return L""; auto to = dir + L"\\peek.exe"; return there(to) ? to : L"";
+}
 void Setup::install(const SetupWish& given) {
     auto w = given; if (std::find(w.parts.begin(), w.parts.end(), L"games") == w.parts.end()) std::erase(w.parts, L"chess_engine"); auto was = installedNow(); if (w.dir.empty()) w.dir = was.exe.empty() ? usualDir() : dirOf(was.exe); auto gone = !was.exe.empty() && lower(dirOf(was.exe)) != lower(w.dir) ? was.exe : std::wstring(); std::vector<Job> j; SHCreateDirectoryExW(nullptr, root_.c_str(), nullptr);
     exe_ = w.dir + L"\\peek.exe";   // everything that comes from the internet first: until it is all here, nothing on this PC changes
     if (!engineHere()) j.push_back({ L"Page engine, from Microsoft", 60, true, [this] { return engine(); } }); j.push_back({ w.parts.empty() ? L"Peek" : L"Parts you picked", w.parts.empty() ? 1 : 30, true, [this, w] { return parts(w); } }); if (!w.parts.empty()) j.push_back({ L"Ad shield", 25, false, [this] { return shield(); } });
     j.push_back({ L"Peek", 10, true, [this, w] { return program(w.dir); } }); if (w.parts.empty()) j.push_back({ L"Ad shield", 25, false, [this] { return shield(); } }); auto last = L"Getting the first start ready"; j.push_back({ last, 25, false, [this] { return first(); } }); j.push_back({ last, 4, true, [this, w] { return wire(w); } }); j.push_back({ last, 1, true, [this, w] { return list(w); } });
-    if (!gone.empty()) j.push_back({ last, 1, false, [gone] { auto d = dirOf(gone); setWord(d, false); std::error_code e; for (auto& f : fs::directory_iterator(d, e)) if (auto n = lower(f.path().filename().wstring()); n == L"peek.exe" || startsWith(n, L"peek.previous")) if (!DeleteFileW(f.path().c_str())) deleteLater(f.path().wstring(), d); RemoveDirectoryW(d.c_str()); return true; } });
-    go(std::move(j));
+    if (!gone.empty()) j.push_back({ last, 1, false, [gone] { auto d = dirOf(gone); regPut(appKey(), L"MovedFrom", d); setWord(d, false); std::error_code e; for (auto& f : fs::directory_iterator(d, e)) if (auto n = lower(f.path().filename().wstring()); n == L"peek.exe" || startsWith(n, L"peek.previous")) if (!DeleteFileW(f.path().c_str())) { auto p = f.path().wstring(), aside = d + L"\\peek.previous-" + std::to_wstring(GetTickCount64()) + L".exe"; if (n == L"peek.exe" && MoveFileW(p.c_str(), aside.c_str())) p = aside; /* one that runs can still be renamed, so nothing starts it by mistake */ deleteLater(p, d); } RemoveDirectoryW(d.c_str()); return true; } });
+    if (w.data) takeData(j, w.dir); go(std::move(j));
 }
 
 // ---- what Windows keeps about Peek ----
+// Buttons on the taskbar and in Start are shortcuts Windows keeps for itself. They follow, or they would go on opening the old place.
+static void turnPins(const std::wstring& exe) {
+    PWSTR p = nullptr; SHGetKnownFolderPath(FOLDERID_UserPinned, 0, nullptr, &p); auto base = test(L"PEEK_TEST_PINS"); if (base.empty() && p) base = p; CoTaskMemFree(p); if (base.empty()) return;
+    for (auto& f : { base + L"\\TaskBar", base + L"\\StartMenu" }) for (auto& [link, to] : peekLinks(f, true)) if (lower(to) != lower(exe)) {
+        ComPtr<IShellLinkW> l; ComPtr<IPersistFile> k; if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&l))) || FAILED(l.As(&k)) || FAILED(k->Load(link.c_str(), STGM_READWRITE))) continue;
+        wchar_t i[MAX_PATH]{}; int n = 0; l->GetIconLocation(i, MAX_PATH, &n); if (lower(i) == lower(to)) l->SetIconLocation(exe.c_str(), n); l->SetPath(exe.c_str()); if (SUCCEEDED(k->Save(nullptr, TRUE))) SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, link.c_str(), nullptr); }
+}
 static void dropLinks(const std::wstring& dir, bool profiles) { for (auto& f : { startFolder(), desktopFolder() }) for (auto& [link, to] : peekLinks(f, profiles)) if (lower(dirOf(to)) == lower(dir) || !there(to)) if (DeleteFileW(link.c_str())) SHChangeNotify(SHCNE_DELETE, SHCNF_PATHW, link.c_str(), nullptr); }
 static void setWord(const std::wstring& dir, bool on) { if (!on && lower(PathFindFileNameW(dir.c_str())) != L"peek") return;   /* a folder other programs live in too stays */ auto was = regText(envKey(), L"Path"), now = on ? pathWith(was, dir) : pathWithout(was, dir); if (now == was) return; regPut(envKey(), L"Path", now, REG_EXPAND_SZ); DWORD_PTR r; if (soft() == L"Software") SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"Environment", SMTO_ABORTIFHUNG, 2000, &r); }
 int wirePeek(const std::wstring& root, const std::vector<std::wstring>& f) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); auto on = [&](const wchar_t* n) { return std::find(f.begin(), f.end(), n) != f.end(); }; auto exe = selfExe(), dir = dirOf(exe); const bool mine = soft() == L"Software" && lower(root) == lower(defaultRoot());
     auto args = lower(root) == lower(defaultRoot()) ? std::wstring() : profileArgs(root, L""); std::vector<std::wstring> old; for (auto& f1 : { startFolder(), desktopFolder() }) for (auto& [link, to] : peekLinks(f1, false, args)) old.push_back(link); for (auto& l : old) DeleteFileW(l.c_str());   // always made new, so there is never a second one, or one that leads to an older place
     Link l{ L"Peek", args, exe, L"A small browser for pages and mockups" }; bool ok = makeShortcut(startFolder(), l); if (on(L"desktop")) ok &= makeShortcut(desktopFolder(), l);
-    if (mine) for (auto& p : loadProfiles(root).all) freshShortcuts(root, p); setWord(dir, on(L"word")); if (mine) { if (on(L"open")) registerFileTypes(); else if (fileTypesOf(exe)) dropFileTypes(); }
+    if (mine) for (auto& p : loadProfiles(root).all) freshShortcuts(root, p); if (mine || !test(L"PEEK_TEST_PINS").empty()) turnPins(exe); setWord(dir, on(L"word")); if (mine) { if (on(L"open")) registerFileTypes(); else if (fileTypesOf(exe)) dropFileTypes(); }
     if (on(L"start")) regPut(runKey(), L"Peek", L"\"" + exe + L"\" --behind"); else RegDeleteKeyValueW(HKEY_CURRENT_USER, runKey().c_str(), L"Peek");
     if (on(L"agents")) { auto r = loadAgentRules(root); if (!r.on) { r.on = true; saveAgentRules(root, r); tellEveryPeek(root, L"agents"); } if (mine) for (auto n : { L"claude", L"codex" }) { PWSTR p = nullptr; SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &p); auto home = std::wstring(p ? p : L"") + L"\\." + n; CoTaskMemFree(p); if (there(home) && skillOf(root, n).is == SkillIs::None) putSkill(root, n); } }
     if (mine) writeFile(root + L"\\exe.txt", toUtf8(exe)); return ok ? 0 : 1;

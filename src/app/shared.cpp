@@ -85,11 +85,14 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
 Window* Shared::open(const RECT* at, bool floating) { auto w = std::make_unique<Window>(*this); if (!w->create(at, floating)) return nullptr; windows.push_back(std::move(w)); auto* n = windows.back().get(); if (!floating) { if (!main) main = n; for (auto& o : windows) o->refresh(); } return n; }
 bool Shared::translate(MSG& m) { for (auto& w : windows) if (w->translate(m)) return true; return false; }
 static void CALLBACK renamed(HWINEVENTHOOK, DWORD, HWND h, LONG object, LONG, DWORD, DWORD) {
-    if (object != OBJID_WINDOW || !h) return; wchar_t t[300]; if (!GetWindowTextW(h, t, 300) || wcsncmp(t, L"DevTools - ", 11)) return;
+    if (object != OBJID_WINDOW || !h) return; wchar_t t[300]; if (!GetWindowTextW(h, t, 300)) return;
+    if (GetAncestor(h, GA_ROOT) == h && wcsstr(t, L"peek.invalid")) { ShowWindow(h, SW_HIDE); PostMessageW(h, WM_CLOSE, 0, 0); note("engine", L"closed a window of the engine's own"); return; }   // nobody should ever see one
+    if (wcsncmp(t, L"DevTools - ", 11)) return;
     SetWindowTextW(h, (std::wstring(L"Developer tools - ") + (t + 11)).c_str()); static HICON icon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(1)); if (icon) { PostMessageW(h, WM_SETICON, ICON_SMALL, (LPARAM)icon); PostMessageW(h, WM_SETICON, ICON_BIG, (LPARAM)icon); }
 }
 void Shared::nameDevTools(ICoreWebView2* v) {
-    static UINT32 watched = 0; UINT32 pid = 0; if (FAILED(v->get_BrowserProcessId(&pid)) || pid == watched) return; watched = pid; static HWINEVENTHOOK hook = nullptr; if (hook) UnhookWinEvent(hook);
+    static UINT32 watched = 0; UINT32 pid = 0; if (FAILED(v->get_BrowserProcessId(&pid)) || pid == watched) return; watched = pid; static HWINEVENTHOOK hook = nullptr, shows = nullptr; if (hook) UnhookWinEvent(hook); if (shows) UnhookWinEvent(shows);
+    shows = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, nullptr, renamed, pid, 0, WINEVENT_OUTOFCONTEXT);
     hook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, nullptr, renamed, pid, 0, WINEVENT_OUTOFCONTEXT);
 }
 void Shared::startEngine() {
@@ -300,6 +303,9 @@ std::wstring param(const std::wstring& url, const std::wstring& name) {
     for (auto& p : split(url.substr(q + 1), L'&')) if (startsWith(p, name + L"=")) {
         std::string o, v = toUtf8(p.substr(name.size() + 1)); for (size_t i = 0; i < v.size(); i++) if (v[i] == '+') o += ' '; else if (v[i] == '%' && i + 2 < v.size()) { o += (char)strtol(v.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += v[i]; return toWide(o); }
     return L"";
+}
+void Shared::extensionTells(const std::wstring& url, bool secret) {
+    static std::vector<std::wstring> had; auto z = param(url, L"z"); if (z.empty() || std::find(had.begin(), had.end(), z) != had.end()) return; had.push_back(z); if (had.size() > 80) had.erase(had.begin()); extensionSays(url, secret);
 }
 void Shared::extensionSays(const std::wstring& url, bool secret) {
     std::wstring u = param(url, L"u"), n = param(url, L"n"); ULONGLONG now = GetTickCount64();

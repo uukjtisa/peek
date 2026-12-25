@@ -231,7 +231,8 @@ void Extensions::refreshBadges(ICoreWebView2* page, const std::wstring& url) {
 // WebView2 ignores an extension that asks for another tab, calls every tab a pop-up window and can't open one
 // behind the current. This wraps those calls. It has to be there before the extension's own first line: a worker is
 // often woken by the very click that wants another tab. So Peek runs its own copy of each extension, with the bridge
-// loaded first (see prepare). News reaches Peek as a request for https://peek.invalid/<secret>/..., which is never
+// loaded first (see prepare). News reaches Peek as a silent request for https://peek.invalid/<secret>/... (never as a
+// tab: with another window in front the engine opened one of its own for that). Every page's view hears it, and it is never
 // loaded (.invalid can't exist). The engine reports an extension's request as if the page made it, so the secret is
 // what stops a website from steering tabs. It is kept, not remade each run: Chromium caches worker scripts.
 void Extensions::makeBridge() {
@@ -240,7 +241,7 @@ void Extensions::makeBridge() {
     bridgeUrl_ = L"https://peek.invalid/" + toWide(s) + L"/";
     bridge_ = L"(()=>{if(self.__peekBridge||!self.location||location.protocol!=='chrome-extension:'||!self.chrome||!chrome.tabs||!chrome.windows)return;self.__peekBridge=1;const PEEK='" + bridgeUrl_ + L"';"
         L"const T=chrome.tabs,W=chrome.windows,up=T.update.bind(T),mk=T.create.bind(T),wu=W.update.bind(W);"
-        L"const tell=(what,o)=>{try{mk({url:PEEK+what+'?'+new URLSearchParams(o)},()=>void chrome.runtime.lastError)}catch(e){}};"
+        L"const tell=(what,o)=>{try{fetch(PEEK+what+'?'+new URLSearchParams({...o,z:Math.random().toString(36).slice(2)}),{mode:'no-cors',cache:'no-store',keepalive:true}).catch(()=>{})}catch(e){}};"
         L"const back=(p,cb)=>{if(cb){p.then(cb,()=>cb());return}return p};const last=a=>typeof a[a.length-1]==='function'?a.pop():null;const set=(o,k,f)=>{try{o[k]=f}catch(e){}if(o[k]!==f)try{Object.defineProperty(o,k,{value:f})}catch(e){}};"
         L"set(T,'update',(...a)=>{const cb=last(a),[id,o]=typeof a[0]==='number'?a:[null,a[0]];return back((async()=>{const was=id!=null&&o&&o.active?(await T.get(id)).url:'';const t=id!=null?await up(id,o):await up(o);if(was)tell('tab',{u:was,n:o.url||''});if(o&&'muted' in o){const g=t||(id!=null?await T.get(id):null);if(g)tell('sound',{u:g.url,m:o.muted?1:0})}return t})(),cb)});"
         L"set(T,'create',(...a)=>{const cb=last(a),o=a[0]||{};return back((async()=>{if(o.active===false&&o.url)tell('behind',{u:new URL(o.url,location.href).href});const had=new Set((await T.query({})).map(t=>t.id));let t=await mk(o);for(let i=0;!t&&i<60;i++){t=(await T.query({})).find(x=>!had.has(x.id)&&!(x.url||'').startsWith('peek://home'));if(!t)await new Promise(r=>setTimeout(r,50))}return t})(),cb)});"

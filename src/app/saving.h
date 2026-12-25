@@ -11,7 +11,8 @@
 struct Shared; struct Tab; class Window; struct SaveRow; enum class SaveAct;
 constexpr UINT_PTR kSavingTimer = 7742;
 class Saving {
-public:
+public: unsigned long long reviewed = 0;   // when the engine's own list was last asked for
+
     explicit Saving(Shared& s) : s_(s) {}
     void add(ICoreWebView2DownloadOperation* op, const std::shared_ptr<Saved>& file, const std::shared_ptr<Tab>& tab, std::function<void()> over);
     bool busy(const std::shared_ptr<Tab>& t) const; bool hold(const std::shared_ptr<Tab>& t);   // busy: a file from this tab is still coming. hold: the tab closes; its page lives on out of sight until then

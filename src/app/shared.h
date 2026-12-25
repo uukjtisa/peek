@@ -86,6 +86,7 @@ struct Shared {
     void tellPages(const Tab* only = nullptr); std::wstring extensionMore(const Extension& e) const;
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
     void extensionSays(const std::wstring& news, bool secret = false);                // "tab?u=..." or "behind?u=...", see Extensions::bridge
+    void extensionTells(const std::wstring& url, bool secret);   // the same news reaches every open view: heard once
     bool takeBehind(const std::wstring& url);                    // should this new tab open behind the current one?
     std::vector<std::pair<std::wstring, ULONGLONG>> behind;
     void saveAll();
