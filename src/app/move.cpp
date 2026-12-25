@@ -2,9 +2,7 @@
 #include "app/launch.h"
 #include "common/text.h"
 #include <algorithm>
-#include <atomic>
 #include <filesystem>
-#include <thread>
 #include <sddl.h>
 #include <shlobj_core.h>
 #include <shellapi.h>
@@ -30,10 +28,20 @@ bool point(const std::wstring& from, const std::wstring& to) {
 }
 struct Count { unsigned long long files = 0, bytes = 0; bool operator==(const Count&) const = default; };
 Count count(const std::wstring& p) { Count c; std::error_code e; for (fs::recursive_directory_iterator i(p, e), end; !e && i != end; i.increment(e)) { std::error_code x; if (i->is_regular_file(x)) { c.files++; c.bytes += i->file_size(x); } } if (e) c.files = 0; return c; }
-bool copyAll(const std::wstring& from, const std::wstring& to, bool quiet = false) {   // with Windows' own progress window, which can also be cancelled
+bool copyAll(const std::wstring& from, const std::wstring& to) {   // with Windows' own progress window, which can also be cancelled
     fs::path t = to; std::error_code e; fs::create_directories(t.parent_path(), e); ComPtr<IFileOperation> op; ComPtr<IShellItem> a, b; if (FAILED(CoCreateInstance(__uuidof(FileOperation), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&op)))) return false;
-    wchar_t test[4]; op->SetOperationFlags(FOF_NOCONFIRMATION | FOF_NOCONFIRMMKDIR | FOF_NOERRORUI | FOFX_EARLYFAILURE | (quiet || GetEnvironmentVariableW(L"PEEK_TEST_QUIET", test, 4) ? FOF_SILENT : 0)); if (FAILED(SHCreateItemFromParsingName(from.c_str(), nullptr, IID_PPV_ARGS(&a))) || FAILED(SHCreateItemFromParsingName(t.parent_path().c_str(), nullptr, IID_PPV_ARGS(&b)))) return false;
+    wchar_t test[4]; op->SetOperationFlags(FOF_NOCONFIRMATION | FOF_NOCONFIRMMKDIR | FOF_NOERRORUI | FOFX_EARLYFAILURE | (GetEnvironmentVariableW(L"PEEK_TEST_QUIET", test, 4) ? FOF_SILENT : 0)); if (FAILED(SHCreateItemFromParsingName(from.c_str(), nullptr, IID_PPV_ARGS(&a))) || FAILED(SHCreateItemFromParsingName(t.parent_path().c_str(), nullptr, IID_PPV_ARGS(&b)))) return false;
     BOOL stopped = FALSE; return SUCCEEDED(op->CopyItem(a.Get(), b.Get(), t.filename().c_str(), nullptr)) && SUCCEEDED(op->PerformOperations()) && SUCCEEDED(op->GetAnyOperationsAborted(&stopped)) && !stopped;
+}
+// File by file, so everybody can see how far it is and stop it
+struct Going { CopyNow now; const CopyTell* tell; unsigned long long before = 0; ULONGLONG told = 0; bool stop = false; };
+DWORD CALLBACK went(LARGE_INTEGER, LARGE_INTEGER done, LARGE_INTEGER, LARGE_INTEGER, DWORD, DWORD, HANDLE, HANDLE, LPVOID p) { auto& g = *(Going*)p; g.now.bytes = g.before + done.QuadPart; if (auto t = GetTickCount64(); t - g.told > 60) { g.told = t; if (!(*g.tell)(g.now)) g.stop = true; } return g.stop ? PROGRESS_CANCEL : PROGRESS_CONTINUE; }
+std::wstring longPath(const std::wstring& p) { return startsWith(p, L"\\\\?\\") ? p : L"\\\\?\\" + p; }
+bool copyTree(const std::wstring& from, const std::wstring& to, const Count& all, const CopyTell& tell) {
+    Going g; g.tell = &tell; g.now.all = all.bytes; g.now.of = (int)all.files; std::error_code e; for (fs::recursive_directory_iterator i(from, e), end; !e && i != end; i.increment(e)) {
+        auto rest = i->path().wstring().substr(from.size() + 1), goal = to + L"\\" + rest; std::error_code x; if (i->is_directory(x)) { if (!CreateDirectoryW(longPath(goal).c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return false; continue; }
+        g.now.file = rest; BOOL no = FALSE; if (!CopyFileExW(longPath(i->path().wstring()).c_str(), longPath(goal).c_str(), went, &g, &no, 0) || g.stop) return false; g.before += i->file_size(x); g.now.bytes = g.before; g.now.files++; }
+    return !e && tell(g.now);
 }
 bool rename(const std::wstring& a, const std::wstring& b) { for (int i = 0; i < 40; i++) { if (MoveFileExW(a.c_str(), b.c_str(), 0)) return true; Sleep(250); } return false; }   // a scanner may still look at it
 // Only the user, Windows and administrators may read it: folders on other drives are often open to everyone who uses the PC
@@ -55,10 +63,11 @@ std::wstring moveProblem(const std::wstring& root, const std::wstring& target) {
 }
 unsigned long long dataSize(const std::wstring& root) { return count(dataHome(root).real).bytes; }
 std::wstring dataGoal(const std::wstring& root, const std::wstring& dir) { auto now = dataHome(root); if (dir.empty() || now.real.empty() || now.lost || towlower(dir[0]) == towlower(now.real[0])) return L"-"; return towlower(dir[0]) == towlower(root[0]) ? std::wstring() : dir + L"\\Data"; }
-std::wstring moveNow(const std::wstring& root, const std::wstring& target, const std::function<void(double)>& tell) {
+std::wstring moveNow(const std::wstring& root, const std::wstring& target, const CopyTell& tell) {
+    { wchar_t w[MAX_PATH]; GetWindowsDirectoryW(w, MAX_PATH); SetCurrentDirectoryW(w); }   // whoever stands in a folder keeps it from being moved, and that may be this program
     auto now = dataHome(root); std::wstring why = moveProblem(root, target), to = target.empty() ? root + L".back" : target; bool ready = false; for (int i = 0; why.empty() && i < 80 && !(ready = idle(now.real)); i++) Sleep(250); if (why.empty() && !ready) why = L"Another program still uses Peek's folder.";
     if (why.empty() && target.empty()) erase(to);
-    if (why.empty()) { auto was = count(now.real); std::atomic<bool> over = false; std::thread eye; if (tell) eye = std::thread([&] { while (!over) { tell((std::min)(.98, (double)count(to).bytes / (double)(std::max)(1ull, was.bytes))); for (int i = 0; i < 6 && !over; i++) Sleep(100); } }); bool whole = was.files && ownFolder(to) && copyAll(now.real, to, !!tell) && count(to) == was; over = true; if (eye.joinable()) eye.join(); if (!whole) { why = L"Copying didn't finish."; erase(to); } }
+    if (why.empty()) { auto was = count(now.real); bool stopped = false; bool whole = was.files && ownFolder(to) && (tell ? copyTree(now.real, to, was, [&](const CopyNow& n) { stopped = !tell(n); return !stopped; }) : copyAll(now.real, to)) && count(to) == was; if (!whole) { why = stopped ? L"Stopped." : L"Copying didn't finish."; erase(to); } }
     if (why.empty()) {   // the copy is whole. The old one is only renamed, so a failure here can be taken back
         auto old = root + L".old-" + std::to_wstring(GetTickCount64()); bool ok = now.moved ? RemoveDirectoryW(root.c_str()) != 0 : rename(root, old);
         if (ok) { ok = target.empty() ? MoveFileExW(to.c_str(), root.c_str(), 0) != 0 : point(root, to); if (!ok) { if (now.moved) point(root, now.real); else MoveFileExW(old.c_str(), root.c_str(), 0); } }

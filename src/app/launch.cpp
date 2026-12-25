@@ -27,9 +27,10 @@ void tellEveryPeek(const std::wstring& root, const std::wstring& m, HWND but) { 
 
 std::wstring quoted(std::wstring s) { std::wstring o; for (auto ch : s) if (ch == L'"') o += L"%22"; else o += ch; if (!o.empty() && o.back() == L'\\') o += L'\\'; return L" \"" + o + L"\""; }
 std::wstring profileArgs(const std::wstring& root, const std::wstring& id) { auto a = id.empty() ? L"" : id == kGuest ? L"--guest" : L"--profile " + id; return lower(root) == lower(defaultRoot()) ? a : a + (a.empty() ? L"--data" : L" --data") + quoted(root); }
-static bool run(const std::wstring& args, DWORD flags, const std::wstring& in) {
+static bool run(const std::wstring& args, DWORD flags, const std::wstring&) {
+    wchar_t away[MAX_PATH]; GetWindowsDirectoryW(away, MAX_PATH);
     auto exe = self(); std::wstring cmd = L"\"" + exe + L"\" " + args; STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, in.c_str(), &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, in.c_str(), &si, &pi)) return false;
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, away, &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, away, &si, &pi)) return false;
     AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); return true;
 }
 bool openPeek(const std::wstring& root, const std::wstring& id, const std::vector<std::wstring>& open, bool phone, bool reload, bool behind) {

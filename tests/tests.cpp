@@ -103,6 +103,7 @@ static void agentTests() {
     for (bool left : { false, true }) { bar::Shape s; s.agent = 90; s.stop = 28; s.agentLeft = left; for (float w : { 500.f, 700.f, 1100.f, 1900.f }) { auto l = bar::arrange(w, 6, 2, 3, -1, {}, 1, s); CHECK(l.agent.w == 90 && l.stop.x == l.agent.x + l.agent.w && l.close.x + l.close.w <= w + .5f); CHECK(left ? l.agent.x >= l.reload.x + l.reload.w && l.stop.x + l.stop.w <= l.strip.x : l.agent.x >= l.add.x + l.add.w && l.stop.x + l.stop.w <= l.more.x); } }
 }
 #include "extras/ask.h"
+#include "import/groups.h"
 #include "import/snss.h"
 #include "parts/pack.h"
 static void asks() {
@@ -120,6 +121,15 @@ static void sessions() {
     std::string s = std::string("SNSS") + num(3) + cmd(0, num(1) + num(10)) + cmd(0, num(1) + num(11)) + cmd(0, num(2) + num(12)) + cmd(2, num(10) + num(1)) + cmd(2, num(11) + num(0)) + page(10, 0, "https://a.com/", L"A") + page(10, 1, "https://a.com/2", L"A two") + page(11, 0, "https://b.com/", L"B\u00e9") + page(12, 0, "https://c.com/", L"C") + cmd(7, num(10) + num(0)) + cmd(12, num(11) + std::string("\1\0\0\0", 4));
     auto t = readSession(s); CHECK(t.size() == 3); CHECK(t[0].url == L"https://b.com/" && t[0].title == L"B\u00e9" && t[0].pinned); CHECK(t[1].url == L"https://a.com/" && !t[1].pinned); CHECK(t[2].title == L"C"); CHECK(readSession(s + cmd(16, num(10) + std::string(12, 'x'))).size() == 2); CHECK(readSession(s + cmd(17, num(1) + std::string(12, 'x'))).size() == 1);
     CHECK(readSession("").empty() && readSession("SNSS").empty() && readSession("nonsense, not a session").empty()); for (size_t i = 0; i < s.size(); i++) readSession(s.substr(0, i)); auto bad = s; for (size_t i = 8; i < bad.size(); i++) { auto k = bad; k[i] = '\xff'; readSession(k); } CHECK(readSession(page(5, 0, "chrome://settings/", L"S")).empty());
+}
+static void otherGroups() {
+    auto var = [](uint64_t v) { std::string s; do { s += (char)((v & 127) | (v > 127 ? 128 : 0)); v >>= 7; } while (v); return s; }; auto txt = [&](int n, const std::string& v) { return var(n << 3 | 2) + var(v.size()) + v; }; auto num = [&](int n, uint64_t v) { return var(n << 3) + var(v); };
+    auto group = [&](const std::string& id, const std::string& t, int c, int at) { return num(1, 1) + txt(2, txt(1, id) + num(2, 5) + num(3, at) + txt(4, txt(2, t) + num(3, c)) + txt(6, "x")); }; auto tab = [&](const std::string& id, const std::string& g, int at, const std::string& u) { return txt(2, txt(1, id) + num(3, 9) + txt(5, txt(1, g) + num(2, at) + txt(3, u) + txt(4, "T"))); };
+    auto put = [&](const std::string& k, const std::string& v) { return std::string(1, '\1') + var(k.size()) + k + var(v.size()) + v; }; auto batch = [](uint64_t at, uint32_t n, const std::string& d) { return std::string((char*)&at, 8) + std::string((char*)&n, 4) + d; }; auto rec = [](int kind, const std::string& d) { unsigned short n = (unsigned short)d.size(); return std::string(4, '\0') + std::string((char*)&n, 2) + (char)kind + d; };
+    const std::string P = "saved_tab_group-dt-"; auto one = batch(10, 5, put(P + "g1", group("g1", "Work", 3, 7)) + put(P + "t1", tab("t1", "g1", 2, "https://b.com/")) + put(P + "t2", tab("t2", "g1", 1, "https://a.com/")) + put(P + "g2", group("g2", "", 1, 9)) + put(P + "t3", tab("t3", "g2", 0, "chrome://settings/")));
+    auto two = batch(20, 3, put(P + "g1", group("g1", "Work 2", 9, 8)) + put("other", "z") + std::string(1, '\0') + var(P.size() + 2) + P + "t3"); auto cut = one.size() / 2; std::string log = rec(2, one.substr(0, cut)) + rec(4, one.substr(cut)) + rec(1, two);
+    auto t = readTable({}, { log }, P); CHECK(t.size() == 4 && !t.count(P + "t3")); auto g = readGroups(t); CHECK(g.size() == 1); CHECK(g[0].title == L"Work 2" && g[0].color == 2 && g[0].tabs.size() == 2 && g[0].tabs[0].url == L"https://a.com/" && g[0].tabs[1].title == L"T");
+    CHECK(readTable({ "", "short", std::string(60, 'x') }, { "", "abc" }, P).empty()); for (size_t i = 0; i < log.size(); i++) { readGroups(readTable({ log.substr(0, i) }, { log.substr(0, i) }, "")); auto bad = log; bad[i] = (char)(bad[i] ^ 0x5B); readGroups(readTable({ bad }, { bad }, "")); }
 }
 static void zooms() {
     CHECK(zoomKey(L"https://www.GitHub.com/a?b#c") == L"github.com"); CHECK(zoomKey(L"http://127.0.0.1:8787/x") == L"127.0.0.1:8787"); CHECK(zoomKey(L"https://me:pw@ex.com/") == L"ex.com"); CHECK(zoomKey(L"file:///D:/a/Mock.html#x") == L"file:///d:/a/mock.html"); CHECK(zoomKey(L"peek://settings/#storage") == L"peek://settings"); CHECK(zoomKey(L"peek://home/").empty() && zoomKey(L"").empty() && zoomKey(L"about:blank").empty() && zoomKey(L"data:text/html,x").empty());
@@ -145,7 +155,7 @@ static void setupAndSongs() {
         SongTags t; CHECK(readTags(file, t) && t.title == "Old" && t.artist == "A, B"); t.title = "N\xC3\xA9w"; CHECK(writeTags(file, t, why) && why.empty()); SongTags r; CHECK(readTags(file, r) && r.title == t.title && r.artist == "A, B" && soundOf(file) == soundOf(was) && file.find("Pop") != std::string::npos && file.find(std::string("\0A\0B", 4)) != std::string::npos);
         r.cover = "\x89PNG" + std::string(50, 'c'); CHECK(writeTags(file, r, why)); SongTags c; CHECK(readTags(file, c) && c.cover == r.cover); c.cover.clear(); c.noCover = true; CHECK(writeTags(file, c, why)); SongTags d; CHECK(readTags(file, d) && d.cover.empty()); std::string junk = "not a song"; CHECK(!writeTags(junk, t, why) && junk == "not a song"); }
 }
-int main() { asks(); sessions(); zooms(); packs();
+int main() { asks(); sessions(); otherGroups(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
     // a save must land while something else keeps opening the file without sharing

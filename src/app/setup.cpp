@@ -64,12 +64,15 @@ Setup::~Setup() { stop_ = true; if (on_) { on_->join(); delete on_; } }
 SetupView Setup::view() { std::lock_guard g(m_); return v_; }
 int Setup::wait() { if (on_) { on_->join(); delete on_; on_ = nullptr; } auto v = view(); return v.done ? 0 : 1; }
 void Setup::part(double k) { std::lock_guard g(m_); v_.percent = (std::max)(v_.percent, (int)((base_ + share_ * std::clamp(k, 0.0, 1.0)) * 100 / all_)); }
+void Setup::going(const CopyNow& n) {   // the speed is that of the last three seconds
+    if (n.all) part((double)n.bytes / (double)n.all); std::lock_guard g(m_); auto t = GetTickCount64(); if (n.bytes < v_.now.bytes || n.all != v_.now.all) pace_.clear(); v_.now = n; pace_.push_back({ t, n.bytes }); while (pace_.size() > 2 && t - pace_.front().first > 3000) pace_.erase(pace_.begin()); auto& f = pace_.front(); if (t - f.first > 400) { v_.speed = (double)(n.bytes - f.second) * 1000 / (double)(t - f.first); v_.left = v_.speed > 1000 ? (int)((double)(n.all - n.bytes) / v_.speed + .9) : -1; }
+}
 bool Setup::fail(const std::wstring& why, bool offline) { std::lock_guard g(m_); if (v_.why.empty()) { v_.why = why; v_.offline = offline; } return false; }
 void Setup::go(std::vector<Job> jobs) {
     if (on_) { on_->join(); delete on_; } stop_ = false; { std::lock_guard g(m_); v_ = {}; v_.running = true; for (auto& j : jobs) if (v_.steps.empty() || v_.steps.back().name != j.name) v_.steps.push_back({ j.name }); } all_ = 0; for (auto& j : jobs) all_ += j.weight; base_ = 0;
     on_ = new std::thread([this, jobs = std::move(jobs)] {
         HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); bool ok = true; size_t step = 0; for (auto& j : jobs) {
-            { std::lock_guard g(m_); while (v_.steps[step].name != j.name) v_.steps[step++].state = 2; v_.steps[step].state = 1; } share_ = j.weight; ok = !stop_ && j.run(); if (stop_) { fail(L"Stopped."); ok = false; }
+            { std::lock_guard g(m_); while (v_.steps[step].name != j.name) v_.steps[step++].state = 2; v_.steps[step].state = 1; } share_ = j.weight; { std::lock_guard g(m_); v_.now = {}; v_.speed = 0; v_.left = -1; pace_.clear(); } ok = !stop_ && j.run(); if (stop_) { fail(L"Stopped."); ok = false; }
             if (!ok && !j.must && !stop_) { logLine(Level::Warn, "setup", j.name + L" didn't come now: " + view().why); std::lock_guard g(m_); v_.why.clear(); v_.offline = false; ok = true; } if (!ok) break; base_ += j.weight; part(0); }
         if (SUCCEEDED(com)) CoUninitialize(); std::lock_guard g(m_); v_.running = false; v_.done = ok; v_.failed = !ok; if (ok) { for (auto& s : v_.steps) s.state = 2; v_.percent = 100; } });
 }
@@ -101,7 +104,7 @@ bool Setup::parts(const SetupWish& w) {
     for (auto& p : kParts) {
         auto file = packFile(root_, p); if (!wanted(p)) { DeleteFileW(file.c_str()); continue; } if (whole(file, p)) { had += p.size; part((double)had / all); continue; } DeleteFileW(file.c_str()); bool got = false;
         for (auto& near_ : { dirOf(selfExe()) + L"\\Parts\\" + p.name + L".pack", dirOf(selfExe()) + L"\\Parts\\" + packFile(L"", p).substr(7) }) if (!got && whole(near_, p)) { std::string b; got = readFile(near_, b) && writeFile(file, b); }
-        std::string print; auto half = file + L".setup"; if (!got && downloadTo(from + p.name + L".pack", half, p.size + 1024, print, [&](long long n) { part((double)(had + n) / all); })) { if (print == p.sha256) got = MoveFileExW(half.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING) != 0; else { DeleteFileW(half.c_str()); return fail(L"What came for \u201c" + std::wstring(p.name) + L"\u201d isn\u2019t what was published, so it was thrown away."); } } DeleteFileW(half.c_str());
+        std::string print; auto half = file + L".setup"; if (!got && downloadTo(from + p.name + L".pack", half, p.size + 1024, print, [&](long long n) { CopyNow c; c.file = p.title && *p.title ? std::wstring(p.title) : p.name; c.bytes = had + n; c.all = all; going(c); })) { if (print == p.sha256) got = MoveFileExW(half.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING) != 0; else { DeleteFileW(half.c_str()); return fail(L"What came for \u201c" + std::wstring(p.name) + L"\u201d isn\u2019t what was published, so it was thrown away."); } } DeleteFileW(half.c_str());
         if (stop_) return false; if (!got) return fail(L"A part couldn\u2019t be fetched.", true); had += p.size; }
     for (auto& p : kParts) choice += std::wstring(p.name) + (wanted(p) ? L"\t1\n" : L"\t0\n"); return writeFile(root_ + L"\\parts.txt", toUtf8(choice)) || fail(L"Peek\u2019s folder can\u2019t be written.");
 }
@@ -127,7 +130,9 @@ bool Setup::list(const SetupWish&) {   // last: from here on Windows can remove 
 }
 // The data goes last: the program is in place by then, and what fails here leaves the data where it was.
 void Setup::takeData(std::vector<Job>& j, const std::wstring& dir) {
-    if (dataGoal(root_, dir) == L"-") return; j.push_back({ L"Your data", 60, true, [this, dir] { if (!close()) return false; HRESULT com = OleInitialize(nullptr); auto why = moveNow(root_, dataGoal(root_, dir), [this](double k) { part(k); }); if (SUCCEEDED(com)) OleUninitialize(); if (why.empty()) note("setup", L"the data moved too"); return why.empty() || fail(L"Peek is in its new place, but your data stayed where it was. " + why); } });
+    if (dataGoal(root_, dir) == L"-") return; j.push_back({ L"Your data", 60, true, [this, dir] { if (!close()) return false; auto real = dataHome(root_).real; std::vector<Holder> held; for (int i = 0; i < 12 && !stop_; i++) { held = holdersOf(real); if (held.empty() || std::any_of(held.begin(), held.end(), [](auto& h) { return h.name != L"Peek\u2019s page engine"; })) break; Sleep(500); }   // the engine needs a moment to end by itself
+        auto locked = [&](std::vector<Holder> h) { std::lock_guard g(m_); v_.why = L"Your data stayed where it was. Still in use by "; for (size_t i = 0; i < h.size() && i < 5; i++) v_.why += (i ? L", " : L"") + h[i].name; v_.why += L"."; v_.held = std::move(h); return false; }; if (!held.empty()) return locked(held); HRESULT com = OleInitialize(nullptr); auto why = moveNow(root_, dataGoal(root_, dir), [this](const CopyNow& n) { going(n); return !stop_; }); if (SUCCEEDED(com)) OleUninitialize(); if (why.empty()) { note("setup", L"the data moved too"); return true; }
+        if (!stop_ && !(held = holdersOf(real)).empty()) return locked(held); return fail(L"Your data stayed where it was, whole. " + why); } });
 }
 void Setup::bring(const std::wstring& dir) { std::vector<Job> j; exe_ = dir + L"\\peek.exe"; takeData(j, dir); go(std::move(j)); }
 std::wstring handOver() {

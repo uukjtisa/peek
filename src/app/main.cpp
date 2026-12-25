@@ -34,7 +34,7 @@ static bool send(HWND h, const CommandLine& c) {
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     int n = 0; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); std::vector<std::wstring> args(v + 1, v + n); LocalFree(v);
-    wchar_t cwd[4096]; if (!GetCurrentDirectoryW(4096, cwd)) cwd[0] = 0;
+    wchar_t cwd[4096]; if (!GetCurrentDirectoryW(4096, cwd)) cwd[0] = 0; if (!args.empty() && args[0] == L"--end") return runEnd(args);
     if (auto to = handOver(); !to.empty()) {   // Peek moved and this copy was left behind, still called by programs that know the old place: the real one answers
         std::wstring cmd = L"\"" + to + L"\" " + PathGetArgsW(GetCommandLineW()); STARTUPINFOW si{ sizeof si }; si.dwFlags = STARTF_USESTDHANDLES; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = GetStdHandle(STD_ERROR_HANDLE); PROCESS_INFORMATION pi{};
         HANDLE job = CreateJobObjectW(nullptr, nullptr); JOBOBJECT_EXTENDED_LIMIT_INFORMATION k{}; k.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK; SetInformationJobObject(job, JobObjectExtendedLimitInformation, &k, sizeof k);   // a command that is stopped here stops there too; what it started lives on
@@ -63,8 +63,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     if (HWND h = start ? nullptr : FindWindowW(lock.c_str(), nullptr)) return send(h, c) ? 0 : 1;
     if (!c.host) {
         std::wstring exe(MAX_PATH, 0); exe.resize(GetModuleFileNameW(nullptr, exe.data(), MAX_PATH)); std::wstring cmd = L"\"" + exe + L"\" --host --data" + quoted(root) + (start ? L" --start" : L" --profile " + id); if (c.phone) cmd += L" --phone"; if (c.behind) cmd += L" --behind"; if (c.reload) cmd += L" --reload"; if (!c.addExtension.empty()) cmd += L" --add-extension" + quoted(c.addExtension); cmd += L" --"; for (auto& u : c.open) cmd += quoted(u);
+        wchar_t away[MAX_PATH]; GetWindowsDirectoryW(away, MAX_PATH);   // never the data folder: a folder somebody stands in can't be moved, and what Peek opens stands where Peek does
         STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; DWORD flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, root.c_str(), &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, root.c_str(), &si, &pi)) return 1;
+        if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags | CREATE_BREAKAWAY_FROM_JOB, nullptr, away, &si, &pi) && !CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags, nullptr, away, &si, &pi)) return 1;
         AllowSetForegroundWindow(pi.dwProcessId); CloseHandle(pi.hThread);
         // 0 means a window is really up: Peek, or the one that asks something first. A copy that exits early may have handed over to another one.
         auto up = [&] { return FindWindowW(cls.c_str(), nullptr) || (!start && FindWindowW(lock.c_str(), nullptr)); };
