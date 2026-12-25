@@ -24,7 +24,7 @@ function hang(m, dt) {
   m.rest = mv < .004 ? m.rest + dt : 0; if (Math.random() < dt * (3 - m.rest * 2)) { const q = m.p[Math.random() < .5 ? HEAD : CHEST]; spark(q[0], q[1], q[2], 5, [1.6, 2.6, 4], 2.4); if (Math.random() < .3) snd('arc', q[0], q[1], q[2], .25, 1.4); }
 }
 // ---- how one looks: pale shells over dark joints, and one line of light for a face ----
-const SHELL = [.52, .54, .56], JOINT = [.045, .047, .055], TRIMS = { calm: [.5, 2.6, 3.4], wary: [3.6, 2.1, .5], angry: [4.2, .5, .25], off: [.05, .05, .05] };
+const SHELL = [.52, .54, .56], JOINT = [.045, .047, .055], TRIMS = { calm: [.5, 2.6, 3.4], wary: [3.6, 2.1, .5], angry: [4.2, .5, .25], ours: [.6, 3.6, .9], off: [.05, .05, .05] };
 function drawBot(m) {
   const p = m.p, sh = m.shell || SHELL, face = m.dead ? (m.rest < .8 && Math.random() < .35 ? TRIMS.angry : TRIMS.off) : TRIMS[m.mood || 'calm'], along = (a, b, t, c, s, k0 = 0, k1 = 1, r = 9) => { const q = V.mid(a, b, k0), e = V.mid(a, b, k1), d = V.sub(e, q), l = V.len(d); G.round((q[0] + e[0]) / 2, (q[1] + e[1]) / 2, (q[2] + e[2]) / 2, t, l / 2, t, QT.along(...d), c, s, r); }, ball = (a, t, c = JOINT, s = 24) => G.round(a[0], a[1], a[2], t, t, t, null, c, s);
   const R = V.sub(p[SHR], p[SHL]), U = V.sub(V.mid(p[SHL], p[SHR]), p[PELV]), q = QT.basis(R, U), B = (o, a, h, c, s, r, t) => { const v = QT.rot(q, a); G.round(o[0] + v[0], o[1] + v[1], o[2] + v[2], h[0], h[1], h[2], t ? QT.mul(q, t) : q, c, s, r); };

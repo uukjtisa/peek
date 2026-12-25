@@ -114,6 +114,7 @@ const LOOP = {
   air: () => mix(6, [filt(N(6), 'lp', 260), 1.4], [filt(N(6), 'bp', t => 480 + 60 * Math.sin(t * TAU / 3), 2), .3]),
   rain: () => mix(5, [filt(N(5), 'hp', 1800), .28], [filt(N(5), 'bp', 600, .4), .35], [grains(4.7, 420, () => env(filt(N(.01), 'bp', rnd(1800, 6500), 1.4), .0002, .0016), 1), .9]),
   heli: () => { const n = 2 * SR, o = noise(n); for (let i = 0; i < n; i++) { const b = i / SR * 11 % 1; o[i] *= Math.exp(-b * 9) + .12; } return mix(2, [filt(o, 'lp', 340), 2.4], [filt(motor(2, () => 52, 21), 'bp', 1100, .8), .3]); },
+  rotor: () => mix(2, [filt(motor(2, () => 163, 5), 'bp', 820, .7), 1], [filt(motor(2, () => 171, 7), 'bp', 1500, .8), .7], [filt(N(2), 'bp', 3800, .5), .14]),   // four small propellers, never quite together
   saw: () => mix(2, [filt(motor(2, () => 74, 24), 'bp', 2100, .7), 1], [scrape(2, () => 900, 3600, 2), .4]),
   lava: () => mix(5, [filt(N(5), 'lp', 130), 2], [grains(4.6, 30, () => { const f = rnd(60, 150); return drop(.22, f * .6, f * 1.6, 12, .06); }, 1), 1.1]),
   surf: () => filt(N(8), 'lp', t => 520 + 380 * Math.sin(t * TAU / 8), .6),
