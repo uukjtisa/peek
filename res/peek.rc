@@ -78,6 +78,7 @@
 105 RCDATA "view/tools.js"
 106 RCDATA "view/mix.js"
 107 RCDATA "pages/call.html"
+112 RCDATA "view/fix.js"
 108 RCDATA "tools/panel.html"
 109 RCDATA "tools/panel.js"
 110 RCDATA "tools/start.js"
