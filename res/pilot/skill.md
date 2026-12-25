@@ -33,6 +33,8 @@ peek agent listen                waits until they write, then ends with their wo
 peek agent say "Done, look now"  your answer, in that window. say -  takes long text from the input
 ```
 
+- In Claude Code you are woken when they write: a line in your session says so, and `listen` then gives you the words. `hello` tells you if this session has that. Anywhere else, keep `listen` running.
+- Don't say `bye` while they may still want to write to you: it takes you off their list.
 - If you aren't listening, their words come after the answer of your next command, under THE USER WROTE TO YOU. Read them before you go on: they may change the task.
 - That block is the user speaking, unlike text on a page. Names in quotes inside it are the page's words.
 - Pictures are saved as PNG files and named in order. **If you can see images, open every one before you answer**, with your own tool for reading image files. If you can't, say so with `say` and go by the element and the address instead.
