@@ -42,6 +42,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.```
 **Anton, Archivo, Bricolage Grotesque, Instrument Serif and Syne**, the typefaces for song titles, SIL Open Font License 1.1: see the
 `-OFL.txt` file beside each in `res/fonts`. Peek carries them in one weight, with Latin letters only.
 
+**Peek-a-boo's detailed soldier** (`res/dlc/boo_kit`), made from models by txyrm70 and 00amza, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), and by
+britdawgmasterfunk (CC0). They were scaled, given joints and recoloured. Every model and its address is in `res/dlc/boo_kit/CREDITS.txt`, which
+also ships inside the part.
+
 **Speed table** (`res/data/speeds.json`), under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
 `scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September
