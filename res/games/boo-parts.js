@@ -44,7 +44,7 @@ function boomAt(p, r = 3.6, k = 1, from = null) {
   snd('boom', ...p, 1.6, .8); snd('slam', ...p, 1.2, .6); glows.push([...p, 16, 40, 24, 9, .28, .28]); for (let i = 0; i < 3; i++) spark(p[0], p[1], p[2], 40, [6, 4, 1.6], 9); for (let i = 0; i < 16; i++) puff(p[0] + rnd(-.3, .3), p[1] + rnd(-.2, .3), p[2] + rnd(-.3, .3), { v: rnd(.6, 2.2), s: rnd(.12, .3), c: i < 6 ? [5, 2.6, .8] : [.08, .08, .085], a: i < 6 ? .8 : .55, m: i < 6 ? .22 : rnd(1, 2), k: i < 6 ? 1 : 0, up: .5 }); shake = 1;
   for (const g of panes) if (g.hp > 0) { const c = [(g.b[0] + g.b[3]) / 2, (g.b[1] + g.b[4]) / 2, (g.b[2] + g.b[5]) / 2], v = V.sub(c, p), l = V.len(v); if (l < r * 1.3) shatter(g, c, G.nrm(v)); }
   for (const m of B) if (m != from && !m.dead) { const c = m.p[CHEST], v = V.sub(c, p), l = V.len(v); if (l < r && seesTo(p, c)) harm(m, PARTS[1], G.nrm(v), c, 2.6 * k * (1 - l / r)); }
-  if (!P.dead) { const e = [P.x, P.y + P.eye * .7, P.z], v = V.sub(e, p), l = V.len(v); if (l < r && seesTo(p, e)) { K.play('ringing', { v: .5, room: 0 }); hurt(2.6 * k * (1 - l / r) ** .8, G.nrm(v), P.body ? 'chest' : null); } } noise([p[0], p[2]], 30);
+  if (!P.dead) { const e = [P.x, P.y + P.eye * .7, P.z], v = V.sub(e, p), l = V.len(v); if (l < r && seesTo(p, e)) { K.play('ringing', { v: .5, room: 0 }); P.shot = null; hurt(2.6 * k * (1 - l / r) ** .8, G.nrm(v), P.body ? 'chest' : null); } } noise([p[0], p[2]], 30);
 }
 // ---- as time goes on ----
 function partsStep(m, dt) {
