@@ -1,0 +1,2 @@
+Every picture here was drawn by the game itself, from its own models. The robots on the model sheets are the ones of the part "boo_bots"; who made
+those stands in that part's CREDITS.txt.
