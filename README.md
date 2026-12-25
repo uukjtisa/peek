@@ -64,8 +64,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Your home screen elsewhere.** `peek://extras` puts it on the new tabs of your other browsers, and on your phone over your own
   Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
-- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena,
-  Peek-a-boo, a ragdoll lab and the dinosaur. They are paused the moment your page is back.
+- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena
+  and a ragdoll lab. They are paused the moment your page is back.
 - **Private tabs you can't mistake.** Ctrl+Shift+N. Dark, dashed and with a mask in front, also in a light window. RedDot and the shield work in
   them, and other extensions when you allow them. When the last one closes, everything from them is deleted. A panic key closes and
   wipes them all, and they can lock with your PIN, stay out of screenshots, or open by themselves for sites you choose.
