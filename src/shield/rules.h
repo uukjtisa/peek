@@ -21,7 +21,7 @@ Guard levelOf(const std::wstring& name, Guard otherwise);
 struct Lesson { std::wstring kind, site, ad; int stopped = 0; bool everywhere = true; std::wstring data = {}; };
 struct ShieldState {
     Guard start = Guard::Strong; std::map<std::wstring, Guard> sites;      // hosts without "www."; a site covers what is below it
-    bool links = true, scam = true, cookies = false, social = false, traps = true, nag = true, notice = true, intro = true, strict = true, gpc = true, hide = true; int twin = 1;   // twin: 1 close the old tab right away, 2 ask first on each site
+    bool links = true, scam = true, cookies = false, social = false, traps = true, nag = true, notice = true, intro = true, stay = true, strict = true, gpc = true, hide = true; int twin = 1;   // twin: 1 close the old tab right away, 2 ask first on each site
     bool ads = true, trackers = true, radar = true, malware = true; std::vector<std::wstring> regions, lists;   // `lists`: addresses of the user's own
     std::vector<Lesson> learned; bool moved = false;                       // `moved`: the old blocker's exceptions were taken over
 };
@@ -43,4 +43,9 @@ std::wstring engineRules(const ShieldState& s, const Radar& r);            // Pe
 constexpr int kFirstRule = 7500000, kLastRule = 7599999;                   // a range the engine leaves alone
 
 // A click opened or went to another site. Sign-in and payment windows are what they look like.
+// What a click landed on, as far as the page shows it. Bare: a video, empty space, a clear layer. Named: something with words on it, or a key.
+enum class ClickOn { Nothing, Link, Named, Bare, Frame };
+ClickOn clickOn(const std::wstring& word);
+// Does this click lead somewhere it never said? user: the engine ties it to something the reader did. ms: since the click. tricked: this page already tried something in this tab.
+bool strays(ClickOn on, const std::wstring& link, const std::wstring& page, const std::wstring& goal, bool user, unsigned long long ms, bool tricked);
 bool trustedWindow(const std::wstring& url);

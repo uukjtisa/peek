@@ -16,7 +16,7 @@ ShieldState readShield(const std::string& text) {
     ShieldState s; s.sites = { { L"localhost", Guard::Off }, { L"127.0.0.1", Guard::Off } }; Json j; if (!Json::parse(text, j) || j.kind != Json::Object) return s;   // a filter must never hide part of a mock
     s.sites.clear(); s.start = levelOf(j[L"start"].text, s.start); for (auto& [h, l] : j[L"sites"].fields) if (hostLike(h)) s.sites[h] = levelOf(l.text, Guard::Strong);
     auto on = [&](const wchar_t* k, bool& b) { if (j[k].kind == Json::Bool) b = j[k].flag; };
-    on(L"links", s.links); on(L"scam", s.scam); on(L"cookies", s.cookies); on(L"social", s.social); on(L"traps", s.traps); on(L"nag", s.nag); on(L"ads", s.ads); on(L"trackers", s.trackers); on(L"radar", s.radar); on(L"malware", s.malware); on(L"moved", s.moved); on(L"notice", s.notice); on(L"intro", s.intro); on(L"strict", s.strict); on(L"gpc", s.gpc); on(L"hide", s.hide); if (j[L"twin"].number == 2) s.twin = 2;
+    on(L"links", s.links); on(L"scam", s.scam); on(L"cookies", s.cookies); on(L"social", s.social); on(L"traps", s.traps); on(L"stay", s.stay); on(L"nag", s.nag); on(L"ads", s.ads); on(L"trackers", s.trackers); on(L"radar", s.radar); on(L"malware", s.malware); on(L"moved", s.moved); on(L"notice", s.notice); on(L"intro", s.intro); on(L"strict", s.strict); on(L"gpc", s.gpc); on(L"hide", s.hide); if (j[L"twin"].number == 2) s.twin = 2;
     for (auto& v : j[L"regions"].items) s.regions.push_back(v.text); for (auto& v : j[L"lists"].items) if (startsWith(v.text, L"https://")) s.lists.push_back(v.text);
     for (auto& v : j[L"learned"].items) { Lesson l{ v[L"kind"].text, v[L"site"].text, v[L"ad"].text, (int)v[L"stopped"].number, v[L"everywhere"].flag, v[L"data"].text }; if (!l.kind.empty() && (l.ad.empty() || hostLike(l.ad))) s.learned.push_back(l); }
     return s;
@@ -24,7 +24,7 @@ ShieldState readShield(const std::string& text) {
 std::string writeShield(const ShieldState& s) {
     auto yes = [](bool b) { return std::wstring(b ? L"true" : L"false"); }; auto list = [](const std::vector<std::wstring>& v) { std::wstring o = L"["; for (auto& x : v) o += (o.size() > 1 ? L"," : L"") + jsonQuote(x); return o + L"]"; };
     std::wstring o = L"{\"start\":" + jsonQuote(levelName(s.start)) + L",\"sites\":{"; bool first = true; for (auto& [h, l] : s.sites) { o += (first ? L"" : L",") + jsonQuote(h) + L":" + jsonQuote(levelName(l)); first = false; }
-    o += L"},\"links\":" + yes(s.links) + L",\"scam\":" + yes(s.scam) + L",\"cookies\":" + yes(s.cookies) + L",\"social\":" + yes(s.social) + L",\"traps\":" + yes(s.traps) + L",\"nag\":" + yes(s.nag) + L",\"ads\":" + yes(s.ads) + L",\"trackers\":" + yes(s.trackers) + L",\"radar\":" + yes(s.radar) + L",\"malware\":" + yes(s.malware) + L",\"moved\":" + yes(s.moved) + L",\"notice\":" + yes(s.notice) + L",\"intro\":" + yes(s.intro) + L",\"strict\":" + yes(s.strict) + L",\"gpc\":" + yes(s.gpc) + L",\"hide\":" + yes(s.hide) + L",\"twin\":" + std::to_wstring(s.twin);
+    o += L"},\"links\":" + yes(s.links) + L",\"scam\":" + yes(s.scam) + L",\"cookies\":" + yes(s.cookies) + L",\"social\":" + yes(s.social) + L",\"traps\":" + yes(s.traps) + L",\"stay\":" + yes(s.stay) + L",\"nag\":" + yes(s.nag) + L",\"ads\":" + yes(s.ads) + L",\"trackers\":" + yes(s.trackers) + L",\"radar\":" + yes(s.radar) + L",\"malware\":" + yes(s.malware) + L",\"moved\":" + yes(s.moved) + L",\"notice\":" + yes(s.notice) + L",\"intro\":" + yes(s.intro) + L",\"strict\":" + yes(s.strict) + L",\"gpc\":" + yes(s.gpc) + L",\"hide\":" + yes(s.hide) + L",\"twin\":" + std::to_wstring(s.twin);
     o += L",\"regions\":" + list(s.regions) + L",\"lists\":" + list(s.lists) + L",\"learned\":["; first = true;
     for (auto& l : s.learned) { o += (first ? L"" : L",") + std::wstring(L"{\"kind\":") + jsonQuote(l.kind) + L",\"site\":" + jsonQuote(l.site) + L",\"ad\":" + jsonQuote(l.ad) + L",\"stopped\":" + std::to_wstring(l.stopped) + L",\"everywhere\":" + yes(l.everywhere) + (l.data.empty() ? L"" : L",\"data\":" + jsonQuote(l.data)) + L"}"; first = false; }
     return toUtf8(o + L"]}");
@@ -95,4 +95,12 @@ bool trustedWindow(const std::wstring& url) {
     static const wchar_t* const ok[] = { L"google.com", L"microsoftonline.com", L"live.com", L"microsoft.com", L"apple.com", L"facebook.com", L"github.com", L"gitlab.com", L"discord.com", L"twitter.com", L"x.com", L"linkedin.com", L"amazon.com", L"yahoo.com", L"okta.com", L"auth0.com", L"steamcommunity.com", L"steampowered.com", L"twitch.tv", L"spotify.com", L"reddit.com", L"tiktok.com",
         L"paypal.com", L"stripe.com", L"klarna.com", L"adyen.com", L"checkout.com", L"braintreegateway.com", L"shopify.com", L"gcash.com", L"maya.ph", L"paymongo.com", L"xendit.co", L"dragonpay.ph" };
     for (auto h : ok) if (sameSite(std::wstring(L"https://") + h, url)) return true; return url.empty() || startsWith(url, L"about:") || startsWith(url, L"blob:");
+}
+ClickOn clickOn(const std::wstring& w) { return w == L"link" ? ClickOn::Link : w == L"named" || w == L"key" ? ClickOn::Named : w == L"bare" ? ClickOn::Bare : w == L"frame" ? ClickOn::Frame : ClickOn::Nothing; }
+bool strays(ClickOn on, const std::wstring& link, const std::wstring& page, const std::wstring& goal, bool user, unsigned long long ms, bool tricked) {
+    if (!startsWith(page, L"http") || !startsWith(goal, L"http") || sameOwner(page, goal) || trustedWindow(goal)) return false;
+    const bool now = ms < 4000 || (on == ClickOn::Frame && user);   // inside an embedded page only the first click is seen
+    if (!now || on == ClickOn::Nothing) return tricked;
+    if (on == ClickOn::Link) return !sameOwner(link, goal) && !sameOwner(link, page);   // a site's own link may lead out through its own redirect
+    return on == ClickOn::Named ? tricked : true;
 }

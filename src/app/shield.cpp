@@ -88,7 +88,7 @@ void Shield::asked(Tab* page, const std::wstring& what, const std::wstring& id) 
     if (what == L"hello") {
         page->view->PostWebMessageAsJson(json().c_str()); std::weak_ptr<Tab> me; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (w->tab(i).get() == page) me = w->tab(i);
         s_.ext.message(kBlocker, L"(async()=>{const d=(await chrome.storage.local.get('peekDays')).peekDays||{},R=await chrome.runtime.sendMessage({what:'getRulesetDetails'}),f=await chrome.runtime.sendMessage({what:'getAllCustomFilters'});return {days:d,regions:R.filter(r=>r.group==='regions').map(r=>[r.id,r.name]),hidden:f||[]}})()", [me](const Json& r) { if (auto t = me.lock(); t && t->view && r.kind == Json::Object) t->view->PostWebMessageAsJson((L"{\"more\":" + jsonText(r) + L"}").c_str()); }); return; }
-    static const std::map<std::wstring, bool ShieldState::*> on = { { L"links", &ShieldState::links }, { L"scam", &ShieldState::scam }, { L"cookies", &ShieldState::cookies }, { L"social", &ShieldState::social }, { L"traps", &ShieldState::traps }, { L"nag", &ShieldState::nag }, { L"ads", &ShieldState::ads }, { L"trackers", &ShieldState::trackers }, { L"radar", &ShieldState::radar }, { L"malware", &ShieldState::malware }, { L"notice", &ShieldState::notice }, { L"intro", &ShieldState::intro }, { L"strict", &ShieldState::strict }, { L"gpc", &ShieldState::gpc }, { L"hide", &ShieldState::hide } };
+    static const std::map<std::wstring, bool ShieldState::*> on = { { L"links", &ShieldState::links }, { L"scam", &ShieldState::scam }, { L"cookies", &ShieldState::cookies }, { L"social", &ShieldState::social }, { L"traps", &ShieldState::traps }, { L"stay", &ShieldState::stay }, { L"nag", &ShieldState::nag }, { L"ads", &ShieldState::ads }, { L"trackers", &ShieldState::trackers }, { L"radar", &ShieldState::radar }, { L"malware", &ShieldState::malware }, { L"notice", &ShieldState::notice }, { L"intro", &ShieldState::intro }, { L"strict", &ShieldState::strict }, { L"gpc", &ShieldState::gpc }, { L"hide", &ShieldState::hide } };
     Json j; auto two = [&](std::wstring& a, std::wstring& b) { if (!Json::parse(toUtf8(id), j) || j.items.size() != 2) return false; a = j.items[0].text; b = j.items[1].text; return true; }; std::wstring a, b;
     if (what == L"toggle") { auto k = on.find(id); if (k == on.end()) return; st_.*(k->second) = !(st_.*(k->second)); change({}); tick(); }
     else if (what == L"twin") { st_.twin = _wtoi(id.c_str()) == 2 ? 2 : 1; change({}); }
@@ -106,24 +106,36 @@ void Shield::asked(Tab* page, const std::wstring& what, const std::wstring& id) 
 bool Shield::isAd(const std::wstring& url, std::wstring* host) const { auto h = shieldHost(url); if (h.empty()) return false; for (auto& l : st_.learned) if (!l.ad.empty() && (h == l.ad || (h.size() > l.ad.size() && h.compare(h.size() - l.ad.size() - 1, std::wstring::npos, L"." + l.ad) == 0))) { if (host) *host = l.ad; return true; } return false; }
 void Shield::count(const std::wstring& kind, const std::wstring& site) { s_.store.number[L"traps"]++; s_.store.saveNumbers(); Lesson* best = nullptr; for (auto& l : st_.learned) if (l.kind == kind && (l.site == site || (!best && l.everywhere))) best = &l; if (best) { best->stopped++; save(); } tell(); }
 bool Shield::opens(const TabRef& t, const std::wstring& url, bool user, const std::wstring& from) {
-    if (t->caught && t->caught->clicked) { if (t->caught->opened.empty()) t->caught->opened = url; return true; }
+    if (t->caught && (t->caught->clicked || user)) { if (t->caught->opened.empty() || (sameOwner(t->caught->opened, t->url) && !sameOwner(url, t->url))) t->caught->opened = url; caughtOne(t); return true; }
     auto l = level(t->url); if (l <= Guard::Light || !s_.ext.blocking()) return false; auto site = shieldHost(t->url);
     if (isAd(url)) { t->stopped++; count(L"popup", site); return true; }
     if (!user || (GetAsyncKeyState(VK_CONTROL) < 0) || (GetAsyncKeyState(VK_MBUTTON) & 1) || sameOwner(url, t->url) || trustedWindow(url) || !startsWith(url, L"http")) return false;
     if (GetTickCount64() - t->clickedAt < 2500 && !t->clicked.empty() && (samePage(t->clicked, url) || sameOwner(t->clicked, url))) return false;   // it was a link to there
-    for (auto& x : st_.learned) if (x.kind == L"fine" && x.site == site && x.ad == shieldHost(url)) return false;
-    if (l != Guard::Aggressive && !learned(st_, L"popup", site)) { offerStop(t, url, from); return false; }
+    if (knows(t, L"fine", site, shieldHost(url))) return false;
+    if (!learned(st_, L"popup", site) && !knows(t, L"popup", site) && holds(t, url, user, true, false)) return true;
+    if (l != Guard::Aggressive && !learned(st_, L"popup", site) && !knows(t, L"popup", site)) { offerStop(t, url, from); return false; }
     t->stopped++; count(L"popup", site); if (t->win) t->win->say(L"Peek stopped a pop-up to " + shieldHost(url) + L". Hold Ctrl and click to allow it."); return true;
 }
-bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected) {
+// A click that wasn't on a link to there wants to leave the site. It is held, and the reader is asked.
+bool Shield::holds(const TabRef& t, const std::wstring& url, bool user, bool window, bool redirected) {
+    auto site = shieldHost(t->url), goal = shieldHost(url); if (!st_.stay || site.empty() || goal.empty() || !t->win || t->win->floating()) return false; if (t->goOk.count(site + L" " + goal)) return false; if (knows(t, L"fine", site, goal)) return false;
+    if (!strays((ClickOn)t->clickKind, t->clicked, t->url, url, user, GetTickCount64() - t->clickedAt, t->trickSite == site)) return false; t->stopped++; count(window ? L"popup" : L"redirect", site); note("shield", window ? L"held a new tab that no link asked for" : L"held a jump that no link asked for");
+    if (redirected) t->win->after(0, [t] { if (!t->win || !t->view) return; CoText s; t->view->get_Source(&s); t->url = s.str(); t->loading = false; t->win->uncover(t); t->win->refresh(); });   // the page is still there
+    if (t->staySite == site) { t->win->say(L"Stopped another jump to " + goal + L"."); return true; } t->trickSite = site; std::weak_ptr<Tab> w = t; auto from = t->url;
+    t->win->after(0, [this, w, url, site, goal, window, from] { auto t = w.lock(); if (!t || !t->win) return; card(t->win->hwnd(), L"Peek kept you on this page", L"Your click wasn\u2019t on a link, but it wanted to open " + goal + L".", { L"Stay here", L"Go there" }, [this, w, url, site, goal, window](int i) {
+        closeCard(); auto t = w.lock(); if (!t || !t->win) return; if (i == 0) { t->staySite = site; return; } t->goOk.insert(site + L" " + goal); remember(t, { L"fine", site, goal, 0, false }); if (!window) { t->win->navigate(t, url); return; } int at = t->win->indexOf(t.get()) + 1; if (t->secret) t->win->addSecret(url, at); else t->win->addTab(url, L"", true, at); }, true); });
+    return true;
+}
+bool Shield::moves(const TabRef& t, const std::wstring& url, bool redirected, bool user) {
     if (!startsWith(t->url, L"http") || !startsWith(url, L"http")) return false; bool away = !sameOwner(url, t->url);
-    if (t->caught && t->caught->clicked) { if (away && t->caught->moved.empty()) t->caught->moved = url; return true; }
+    if (t->caught && (t->caught->clicked || away)) { if (away && t->caught->moved.empty()) t->caught->moved = url; if (away) caughtOne(t); return true; }
     auto l = level(t->url); if (l <= Guard::Light || !s_.ext.blocking() || !away) return false; auto site = shieldHost(t->url);
     if (st_.traps && t->twinAt && GetTickCount64() - t->twinAt < 3000) {   // it opened itself in a new tab, and now sends this one away. The address changes daily, so no list has it
         t->twinAt = GetTickCount64(); t->stopped++; count(L"trap", site); note("shield", L"stopped a click trap on " + Window::logged(*t, t->url)); auto n = t->twin.lock(); if (n && n->win && n->win == t->win) t->win->after(0, [this, a = std::weak_ptr<Tab>(t), w = t->twin] { auto o = a.lock(), n = w.lock(); if (o && n && o->win && n->win == o->win) twins(o, n); }); else if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); t->twin.reset();   // only once
         return true; }
     if (isAd(url)) { t->stopped++; count(L"redirect", site); if (t->win) t->win->say(L"Peek stopped an ad from taking over this tab."); return true; }
-    if (redirected || !learned(st_, L"redirect", site) || GetTickCount64() - t->clickedAt > 1200 || trustedWindow(url) || (!t->clicked.empty() && sameOwner(t->clicked, url))) return false;
+    if (holds(t, url, user, false, redirected)) return true;
+    if (redirected || !(learned(st_, L"redirect", site) || knows(t, L"redirect", site)) || GetTickCount64() - t->clickedAt > 1200 || trustedWindow(url) || (!t->clicked.empty() && sameOwner(t->clicked, url))) return false;
     t->stopped++; count(L"redirect", site); if (t->win) t->win->say(L"Peek stopped this page from going to " + shieldHost(url) + L"."); return true;
 }
 void Shield::loaded(const TabRef& t) {
@@ -133,10 +145,10 @@ void Shield::loaded(const TabRef& t) {
 }
 // Points at something on the page. `click`: the click goes through, and what it tries is written down instead of done.
 void Shield::pick(const TabRef& t, bool click) {
-    if (!t->view || !startsWith(t->url, L"http")) return; stopPicking(t); t->picking = L"p" + toWide(hex(randomBytes(12))); t->caught = click ? std::make_shared<Caught>() : nullptr;
+    if (!t->view || !startsWith(t->url, L"http")) return; stopPicking(t); t->picking = L"p" + toWide(hex(randomBytes(12))); t->caught = click ? std::make_shared<Caught>() : nullptr; if (click) { t->caught->since = GetTickCount64(); std::weak_ptr<Tab> w = t; auto mine = t->caught; t->win->after(45000, [this, w, mine] { if (auto k = w.lock(); k && k->win && k->caught && k->caught->since == mine->since) judge(k); }); }
     std::wstring js = LR"JS(((token,trap,dark)=>{const w=chrome.webview,post=w.postMessage.bind(w),say=(d,o)=>post({do:d,id:o?JSON.stringify(o):''}),E=(t,c)=>{const e=document.createElement(t);e.style.cssText=c;return e};
-const H=E('div','all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:'+(trap?'none':'auto')+';cursor:crosshair');H.id=token;const R=H.attachShadow({mode:'open'}),box=E('div','position:fixed;border:3px solid #ff6b5e;border-radius:4px;box-shadow:0 0 0 1px #0008;pointer-events:none;display:none;box-sizing:border-box'),tip=E('div','position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:min(560px,92vw);box-sizing:border-box;padding:12px 16px;border-radius:10px;pointer-events:none;font:14px/1.4 "Segoe UI",sans-serif;box-shadow:0 12px 40px #0006;border:1px solid '+(dark?'#454545;background:#2b2b2b;color:#f5f5f5':'#d0d0d0;background:#fff;color:#1b1b1b')),b=E('b','display:block;font-weight:600');b.textContent=trap?'Click the thing that annoys you':'Point at what should go';
-tip.append(b,trap?'Peek lets the click happen, but stops whatever it tries. Esc ends this.':'The red outline is what will be hidden. Esc ends this.');R.append(box,tip);document.documentElement.append(H);
+const H=E('div','all:initial;position:fixed;inset:0;z-index:2147483647;pointer-events:'+(trap?'none':'auto')+';cursor:crosshair');H.id=token;const R=H.attachShadow({mode:'open'}),box=E('div','position:fixed;border:3px solid #ff6b5e;border-radius:4px;box-shadow:0 0 0 1px #0008;pointer-events:none;display:none;box-sizing:border-box'),tip=E('div','position:fixed;left:50%;top:16px;transform:translateX(-50%);max-width:min(560px,92vw);box-sizing:border-box;padding:12px 16px;border-radius:10px;pointer-events:none;font:14px/1.4 "Segoe UI",sans-serif;box-shadow:0 12px 40px #0006;border:1px solid '+(dark?'#454545;background:#2b2b2b;color:#f5f5f5':'#d0d0d0;background:#fff;color:#1b1b1b')),b=E('b','display:block;font-weight:600');b.textContent=trap?'Click what annoys you, more than once if you need to':'Point at what should go';
+tip.append(b,trap?'Every jump and pop-up is held while this is on, also ones a script makes later. Esc ends this.':'The red outline is what will be hidden. Esc ends this.');R.append(box,tip);document.documentElement.append(H);
 const at=(x,y)=>document.elementsFromPoint(x,y).find(e=>e!==H&&e!==document.documentElement&&e!==document.body),show=e=>{if(!e){box.style.display='none';return}const r=e.getBoundingClientRect();Object.assign(box.style,{display:'block',left:r.left+'px',top:r.top+'px',width:r.width+'px',height:r.height+'px'})};
 const n=s=>{try{return document.querySelectorAll(s).length}catch{return 0}},one=e=>{const t=e.tagName.toLowerCase();if(e.id&&e.id.length<50&&!/\d{3,}|^\d/.test(e.id))return'#'+CSS.escape(e.id);const c=[...e.classList].filter(c=>c.length<40&&!/\d{3,}/.test(c)).slice(0,3).map(c=>'.'+CSS.escape(c)).join('');return t+c};
 const path=e=>{let s='',p=e;while(p&&p!==document.documentElement){let k=one(p);const up=p.parentElement;if(k[0]!='#'&&up){const same=[...up.children].filter(c=>c.tagName===p.tagName);if(same.length>1&&[...up.children].filter(c=>c.matches(k)).length>1)k+=':nth-of-type('+(same.indexOf(p)+1)+')'}s=s?k+' > '+s:k;if(n(s)===1||s.length>500)break;p=up}return s};
@@ -144,34 +156,37 @@ const name=e=>{const t=(e.getAttribute('aria-label')||e.innerText||e.alt||e.titl
 const about=e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e),a=e.closest('a[href]');return{sel:path(e),name:name(e),link:a?a.href.slice(0,3000):'',cover:r.width>innerWidth*.7&&r.height>innerHeight*.7&&/fixed|absolute/.test(c.position)&&!(e.innerText||'').trim()&&!e.querySelector('img,video,canvas,iframe')}};
 const S=new AbortController,o={capture:true,signal:S.signal};H.peekStop=()=>{S.abort();H.remove()};let now=null;
 addEventListener('pointermove',e=>{now=at(e.clientX,e.clientY);show(now)},o);addEventListener('keydown',e=>{if(e.key=='Escape'){e.preventDefault();e.stopImmediatePropagation();H.peekStop();say('pick-off')}},o);
-if(trap)addEventListener('pointerdown',e=>{if(!e.isTrusted)return;const t=at(e.clientX,e.clientY);if(t){say('caught',about(t));S.abort();tip.remove()}},o);
+if(trap)addEventListener('pointerdown',e=>{if(!e.isTrusted)return;const t=at(e.clientX,e.clientY);if(t){say('caught',about(t));b.textContent='Watching. Click it again if nothing happens'}},o);
 else{for(const k of['pointerdown','mousedown','pointerup','mouseup','contextmenu'])H.addEventListener(k,e=>{e.preventDefault();e.stopImmediatePropagation()},o);H.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();const t=at(e.clientX,e.clientY);if(t){show(t);say('pick',about(t));S.abort();tip.remove()}},o)}}))JS";
     js += L"(" + jsonQuote(t->picking) + L"," + (click ? L"true" : L"false") + L"," + (theme().dark ? L"true" : L"false") + L")"; t->view->ExecuteScript(js.c_str(), nullptr); if (t->win) t->win->focusPage();
 }
 void Shield::stopPicking(const TabRef& t) { if (!t->picking.empty() && t->view) t->view->ExecuteScript((L"document.getElementById(" + jsonQuote(t->picking) + L")?.peekStop?.()").c_str(), nullptr); t->picking.clear(); t->caught.reset(); }
 void Shield::heard(const TabRef& t, const std::wstring& what, const std::wstring& id) {
     if (what == L"before") { t->before = id == L"null" ? L"" : id; return; }
-    if (what == L"clicked") { t->clicked = id.substr(0, 3000); t->clickedAt = GetTickCount64(); return; }
+    if (what == L"clicked") { auto c = id.find(L'|'); t->clickKind = (int)clickOn(id.substr(0, c)); t->clicked = c == std::wstring::npos ? L"" : id.substr(c + 1, 3000); t->clickedAt = GetTickCount64(); return; }
     if (t->picking.empty() || !t->win) return; if (what == L"pick-off") { t->picking.clear(); t->caught.reset(); return; }
     Json j; if (!Json::parse(toUtf8(id), j)) return; auto sel = j[L"sel"].text; if (sel.empty() || sel.size() > 1500) return; auto c = std::make_shared<Caught>(); c->clicked = true; c->selector = sel; c->name = j[L"name"].text.substr(0, 40); c->link = j[L"link"].text; c->cover = j[L"cover"].flag;
-    if (what == L"caught" && t->caught) { t->caught = c; std::weak_ptr<Tab> w = t; t->win->after(1300, [this, w] { if (auto k = w.lock(); k && k->caught && k->win) judge(k); }); return; }
+    if (what == L"caught" && t->caught) { c->clicks = t->caught->clicks + 1; c->since = t->caught->since; c->opened = t->caught->opened; c->moved = t->caught->moved; t->caught = c; std::weak_ptr<Tab> w = t; t->win->after(1300, [this, w, n = c->clicks, since = c->since] { if (auto k = w.lock(); k && k->win && k->caught && k->caught->since == since && k->caught->clicks == n && (k->caught->cover || n >= 4) && k->caught->opened.empty() && k->caught->moved.empty()) judge(k); }); return; }
     if (what == L"pick") { t->caught = c; judge(t); }
 }
+// Something tried to leave. A moment more, since a trap often does two things at once.
+void Shield::caughtOne(const TabRef& t) { std::weak_ptr<Tab> w = t; auto since = t->caught->since; if (t->caught->name.empty()) t->caught->name = L"That click"; t->win->after(450, [this, w, since] { if (auto k = w.lock(); k && k->win && k->caught && k->caught->since == since) judge(k); }); }
 // What the click did, in words, and what to remember of it.
 void Shield::judge(const TabRef& t) {
     auto c = *t->caught; auto site = shieldHost(t->url), page = t->url; auto away = [&](const std::wstring& u) { return !u.empty() && !sameOwner(u, page); };
-    Lesson l; l.site = site; auto ad = away(c.moved) ? c.moved : away(c.opened) ? c.opened : L""; l.ad = shieldHost(ad); auto name = L"\u201c" + c.name + L"\u201d"; bool honest = !ad.empty() && !c.link.empty() && sameOwner(c.link, ad); std::wstring text, title = L"That click was a trap";
+    Lesson l; l.site = site; auto ad = away(c.moved) ? c.moved : away(c.opened) ? c.opened : L""; l.ad = shieldHost(ad); auto name = c.selector.empty() ? std::wstring(L"Something on this page") : L"\u201c" + c.name + L"\u201d"; const bool none = !away(c.moved) && !away(c.opened) && !c.cover && c.since; bool honest = !ad.empty() && !c.link.empty() && sameOwner(c.link, ad); std::wstring text, title = L"That click was a trap";
     if (!ad.empty() && trustedWindow(ad)) { l.ad.clear(); ad.clear(); }
     if (away(c.moved) && !c.opened.empty() && !away(c.opened)) { l.kind = L"trap"; text = name + L" opened a copy of this page and sent this tab to " + l.ad + L". Peek stopped both."; }
     else if (!ad.empty() && honest) { l.kind = L"popup"; title = L"That was a link to another site"; text = name + L" leads to " + l.ad + L". If that's an ad, Peek can block it."; }
     else if (away(c.opened)) { l.kind = L"popup"; text = name + L" isn't a link, but it opened " + l.ad + L" in a new tab. Peek stopped it."; }
     else if (away(c.moved)) { l.kind = L"redirect"; text = name + L" isn't a link, but it sent this tab to " + l.ad + L". Peek stopped it."; }
+    else if (none) { title = L"Nothing tried to leave this time"; text = L"Some sites do it only now and then. Peek can stop every jump and pop-up on " + site + L" that isn't from a link."; }
     else { l.kind = c.cover ? L"cover" : L""; title = c.cover ? L"A clear layer took that click" : L"Hide this?"; text = c.cover ? L"It lies over the page and catches clicks meant for something else. Peek can remove it here." : name + L" will stay hidden on " + site + L"."; }
-    ShieldAsk a; a.title = title; a.text = text; bool bad = !l.kind.empty() && l.kind != L"cover"; if (bad) { a.options = { { L"Block " + l.ad + L" on every site", true }, { L"Watch for the same trick on other sites", !honest }, { L"Hide what I clicked too", false } }; if (honest) a.options.erase(a.options.begin() + 1); } a.yes = bad ? L"Remember it" : L"Hide it"; a.no = bad ? L"It was fine" : L"Keep it"; std::weak_ptr<Tab> w = t;
-    a.done = [this, w, l, c, site, bad, honest](bool yes, std::vector<bool> on) mutable {
-        auto t = w.lock(); if (!t) return; stopPicking(t); if (!yes) return; bool hide = !bad || (on.size() && on.back()), save = false;
+    ShieldAsk a; a.title = title; a.text = text; bool bad = !l.kind.empty() && l.kind != L"cover"; if (none) { a.options = { { L"Guard this site from now on", true }, { L"Hide what I clicked", false } }; if (c.selector.empty()) a.options.pop_back(); } if (bad) { a.options = { { L"Block " + l.ad + L" on every site", true }, { L"Watch for the same trick on other sites", !honest }, { L"Hide what I clicked too", false } }; if (c.selector.empty()) a.options.pop_back(); if (honest) a.options.erase(a.options.begin() + 1); } a.yes = none ? L"Do it" : bad ? L"Remember it" : L"Hide it"; a.no = none ? L"Close" : bad ? L"It was fine" : L"Keep it"; std::weak_ptr<Tab> w = t;
+    a.done = [this, w, l, c, site, bad, honest, none](bool yes, std::vector<bool> on) mutable {
+        auto t = w.lock(); if (!t) return; stopPicking(t); if (!yes) return; if (none) { if (!on.empty() && on[0]) { auto& to = t->secret ? quiet_ : st_.learned; to.push_back({ L"popup", site, L"", 0, false }); remember(t, { L"redirect", site, L"", 0, false }); loaded(t); } if (on.size() < 2 || !on[1]) return; } bool hide = none || (!bad && !c.selector.empty()) || (bad && !c.selector.empty() && on.size() > (honest ? 1u : 2u) && on.back()), save = false;
         if (hide) { s_.extFor(*t).message(kBlocker, L"chrome.runtime.sendMessage({what:'addCustomFilters',hostname:" + jsonQuote(site) + L",selectors:[" + jsonQuote(c.selector) + L"]}).then(()=>1)", nullptr); if (t->view) t->view->ExecuteScript((L"for(const e of document.querySelectorAll(" + jsonQuote(c.selector) + L"))e.style.setProperty('display','none','important')").c_str(), nullptr); }
-        if (!l.kind.empty()) { l.everywhere = bad && !honest && on.size() > 1 && on[1]; if (bad && !on[0]) l.ad.clear(); if (!t->secret) { learn(st_, l); save = true; } } if (save) change({}); if (t->win) t->win->say(hide && !bad ? L"Hidden on " + site + L". The shield's page can bring it back." : L"Peek will remember that.");
+        if (!l.kind.empty()) { l.everywhere = bad && !honest && on.size() > 1 && on[1]; if (bad && !on[0]) l.ad.clear(); if (bad) remember(t, l); else if (!t->secret) { learn(st_, l); save = true; } } if (save) change({}); if (t->win && !bad) t->win->say(hide && !bad ? L"Hidden on " + site + L". The shield's page can bring it back." : L"Peek will remember that.");
         if (bad) loaded(t); };
     showShieldAsk(t->win->hwnd(), a); t->caught.reset();
 }

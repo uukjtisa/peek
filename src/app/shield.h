@@ -12,9 +12,10 @@
 struct ICoreWebView2; class Extensions; struct Shared; struct Tab; class Window; struct Json;
 using TabRef = std::shared_ptr<Tab>;
 // A click being watched ("Catch a bad click"): what was clicked, and what it then tried.
-struct Caught { bool clicked = false; std::wstring selector, name, link, opened, moved; bool cover = false; };
+struct Caught { bool clicked = false; int clicks = 0; unsigned long long since = 0; std::wstring selector, name, link, opened, moved; bool cover = false; };
 class Shield {
 public:
+    void privateGone() { quiet_.clear(); }   // what private tabs taught it goes with the last of them
     explicit Shield(Shared& s) : s_(s) {}
     void begin(); void tick(); void radarDone(std::string body);
     void arm(Extensions& x, std::function<void()> then, int tries = 14); std::wstring orders(int part = 0) const;   // the same orders for the engine of private tabs
@@ -25,13 +26,13 @@ public:
     void restore(const std::string& saved);
     void panel(Window* w); void asked(Tab* page, const std::wstring& what, const std::wstring& id); std::wstring json() const; Guard start() const { return st_.start; } void setStart(Guard l);
     // Clicks. `opens` and `moves` say whether to stop it.
-    bool opens(const TabRef& t, const std::wstring& url, bool user, const std::wstring& from); bool moves(const TabRef& t, const std::wstring& url, bool redirected);
+    bool opens(const TabRef& t, const std::wstring& url, bool user, const std::wstring& from); bool holds(const std::shared_ptr<struct Tab>& t, const std::wstring& url, bool user, bool window, bool redirected); bool moves(const TabRef& t, const std::wstring& url, bool redirected, bool user);
     void loaded(const TabRef& t);                                         // the page is there: put the watcher in if this site needs one
     void heard(const TabRef& t, const std::wstring& what, const std::wstring& id);   // from a page Peek is pointing at
     void stopPicking(const TabRef& t);
     void readHosts(); bool blocks(const TabRef& t, const std::wstring& url);   // for private tabs, where the engine runs no extensions
 private:
-    void remember(const TabRef& t, const Lesson& l); std::wstring watcher(const TabRef& t); void offerStop(const TabRef& t, const std::wstring& url, const std::wstring& from); void twins(const TabRef& old, const TabRef& now); void offerIntro(const TabRef& t, int tries = 0); std::wstring pageScript() const; std::set<std::wstring> told_;
+    void remember(const TabRef& t, const Lesson& l); bool knows(const TabRef& t, const wchar_t* kind, const std::wstring& site, const std::wstring& ad = L"") const; void caughtOne(const TabRef& t); std::vector<Lesson> quiet_; std::wstring watcher(const TabRef& t); void offerStop(const TabRef& t, const std::wstring& url, const std::wstring& from); void twins(const TabRef& old, const TabRef& now); void offerIntro(const TabRef& t, int tries = 0); std::wstring pageScript() const; std::set<std::wstring> told_;
 public:
     void dress(const TabRef& t); void dressAll(); void strictness(ICoreWebView2* v) const;   // the lines Peek runs in every page, and the engine's own tracking level
 private:

@@ -10,18 +10,28 @@
 using Microsoft::WRL::Callback;
 
 static bool sure(const ShieldState& s, const wchar_t* kind, const std::wstring& site, const std::wstring& ad = L"") { for (auto& l : s.learned) if (l.kind == kind && l.site == site && (ad.empty() || l.ad == ad)) return true; return false; }
-void Shield::remember(const TabRef& t, const Lesson& l) { if (t->secret) return; learn(st_, l); note("shield", L"learned: " + l.kind); change({}); }
+bool Shield::knows(const TabRef& t, const wchar_t* kind, const std::wstring& site, const std::wstring& ad) const { if (sure(st_, kind, site, ad)) return true; if (t->secret) for (auto& l : quiet_) if (l.kind == kind && l.site == site && (ad.empty() || l.ad == ad)) return true; return false; }
+// Every answer that is kept says so, and can be taken back on the spot.
+static std::wstring inWords(const Lesson& l) {
+    if (l.kind == L"twin") return L"Copies of its page are closed by themselves."; if (l.kind == L"twinkeep") return L"Copies of its page stay open."; if (l.kind == L"popup") return L"Its pop-ups are stopped."; if (l.kind == L"redirect") return L"Its jumps to other sites are stopped."; if (l.kind == L"intro") return L"Its intro is skipped."; if (l.kind == L"introkeep") return L"Its intro stays."; if (l.kind == L"fine") return L"It may open " + l.ad + L" without asking."; return L"The same trick is stopped next time.";
+}
+void Shield::remember(const TabRef& t, const Lesson& l) {
+    const bool quiet = t->secret; if (quiet) quiet_.push_back(l); else { learn(st_, l); note("shield", L"learned: " + l.kind); change({}); } if (!t->win) return; std::weak_ptr<Tab> w = t;
+    t->win->after(700, [this, w, l, quiet] { auto t = w.lock(); if (!t || !t->win) return; card(t->win->hwnd(), L"Remembered for " + l.site, inWords(l) + (quiet ? L" Until the last private tab closes." : L""), quiet ? std::vector<std::wstring>{ L"Undo" } : std::vector<std::wstring>{ L"Undo", L"All decisions" }, [this, w, l](int i) {
+        closeCard(); if (i == 1) { s_.openUrl(L"peek://shield/#learned", false); return; } auto same = [&](auto& k) { return k.kind == l.kind && k.site == l.site && k.ad == l.ad; }; std::erase_if(quiet_, same); if (auto n = st_.learned.size(); std::erase_if(st_.learned, same), st_.learned.size() != n) change({}); if (auto t = w.lock()) { if (l.kind == L"fine") t->goOk.erase(l.site + L" " + l.ad); if (t->win) t->win->say(L"Forgotten. Peek asks again next time."); } }, true); });
+}
 
 // What the page keeps, before a click and after it. Only short things: a page's own notes to itself.
 static const wchar_t* const kSnap = L"(()=>{const o={u:location.href,s:{},l:{},c:document.cookie.slice(0,4000)};for(const[k,t]of[['s',()=>sessionStorage],['l',()=>localStorage]])try{const S=t();for(let i=0;i<Math.min(S.length,60);i++){const n=S.key(i),v=S.getItem(n);if(n.length<80&&v.length<=120)o[k][n]=v}}catch{}return o})";
 std::wstring Shield::watcher(const TabRef& t) {
     t->asks = L"p" + toWide(hex(randomBytes(12))); t->before.clear();
-    return L"(()=>{const w=self.chrome&&chrome.webview;if(!w)return;const post=w.postMessage.bind(w),snap=" + std::wstring(kSnap) + L";let B=null;addEventListener('pointerdown',e=>{if(!e.isTrusted)return;const a=e.composedPath().find(n=>n.tagName=='A'&&n.href);B=snap();post({do:'clicked',id:a?String(a.href).slice(0,3000):''})},true);addEventListener('" + t->asks + L"',()=>post({do:'before',id:JSON.stringify(B)}))})()";
+    return L"(()=>{const w=self.chrome&&chrome.webview;if(!w)return;const post=w.postMessage.bind(w),snap=" + std::wstring(kSnap) + L";let B=null;" LR"JS(const kind=e=>{const P=e.composedPath().filter(n=>n.nodeType==1),a=P.find(n=>n.tagName=='A'&&n.href),big=n=>{const r=n.getBoundingClientRect();return r.width*r.height>innerWidth*innerHeight*.35},words=n=>String(n.innerText||n.value||n.getAttribute('aria-label')||n.title||'').trim();if(a&&!(big(a)&&!words(a)&&!a.querySelector('img,svg,picture,video,canvas')))return'link|'+String(a.href).slice(0,3000);if(document.elementsFromPoint(e.clientX,e.clientY).some(n=>/^(VIDEO|IFRAME)$/.test(n.tagName)&&n.offsetWidth>200&&n.offsetHeight>110))return'bare|';const n=P.find(n=>/^(BUTTON|INPUT|SELECT|TEXTAREA|LABEL|SUMMARY)$/.test(n.tagName)||/^(button|link|menuitem|option|tab|checkbox|radio|switch)$/.test(n.getAttribute('role')||'')||getComputedStyle(n).cursor=='pointer');return n&&!big(n)&&words(n)?'named|':'bare|'},clicked=id=>post({do:'clicked',id});
+addEventListener('pointerdown',e=>{if(!e.isTrusted)return;B=snap();let k='bare|';try{k=kind(e)}catch{}clicked(k)},true);addEventListener('keydown',e=>{if(e.isTrusted&&(e.key=='Enter'||e.key==' '))clicked('key|')},true);addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement&&document.activeElement.tagName=='IFRAME')clicked('frame|')}));)JS" L"addEventListener('" + t->asks + L"',()=>post({do:'before',id:JSON.stringify(B)}))})()";
 }
 
 // ---- another site opened in a new tab, and it wasn't where the click pointed ----
 void Shield::offerStop(const TabRef& t, const std::wstring& url, const std::wstring& from) {
-    auto site = shieldHost(t->url), ad = shieldHost(url); if (!st_.notice || t->secret || site.empty() || ad.empty() || !t->win || t->win->floating() || (!from.empty() && sameOwner(from, url)) || sure(st_, L"fine", site, ad) || !told_.insert(site + L" " + ad).second) return;
+    auto site = shieldHost(t->url), ad = shieldHost(url); if (!st_.notice || site.empty() || ad.empty() || !t->win || t->win->floating() || (!from.empty() && sameOwner(from, url)) || knows(t, L"fine", site, ad) || !told_.insert(site + L" " + ad).second) return;
     readHosts(); std::weak_ptr<Tab> w = t; t->win->after(1200, [this, w, site, ad] {
         auto t = w.lock(); if (!t || !t->win) return; if (hostsLoading_.valid()) hosts_ = hostsLoading_.get(); const bool known = hosts_.has(ad);
         card(t->win->hwnd(), L"An ad popped up when you clicked", ad + L" opened from " + site + L".", { L"Block pop-ups here", L"Allow them" }, [this, w, site, ad, known](int i) {
@@ -31,9 +41,9 @@ void Shield::offerStop(const TabRef& t, const std::wstring& url, const std::wstr
 
 // ---- the page opened itself again in a new tab, and this one was being sent to an ad. The new one is where the page goes on ----
 void Shield::twins(const TabRef& old, const TabRef& now) {
-    auto site = shieldHost(old->url); if (sure(st_, L"twinkeep", site)) { old->win->say(L"Peek stopped an ad from taking over the other tab."); return; }
+    auto site = shieldHost(old->url); now->trickSite = site;   /* it tried once, so its next jump is watched more closely */ if (knows(old, L"twinkeep", site)) { old->win->say(L"Peek stopped an ad from taking over the other tab."); return; }
     if (old->view && !old->asks.empty()) old->view->ExecuteScript((L"dispatchEvent(new Event('" + old->asks + L"'))").c_str(), nullptr);   // what it kept before the click, while it is still there
-    std::weak_ptr<Tab> a = old, n = now; const bool known = sure(st_, L"twin", site), wait = st_.twin == 2 && !known;
+    std::weak_ptr<Tab> a = old, n = now; const bool known = knows(old, L"twin", site), wait = st_.twin == 2 && !known;
     old->win->after(260, [this, a, n, site, known, wait] {
         auto o = a.lock(), t = n.lock(); if (!o || !t || !o->win || o->win != t->win) return; auto* win = o->win; t->before = o->before; auto url = o->url, title = o->title;
         auto shut = [win](const TabRef& x, const TabRef& keep) { int i = win->indexOf(x.get()); if (i >= 0) win->closeTab(i); win->showTab(win->indexOf(keep.get())); };

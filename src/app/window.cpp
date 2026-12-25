@@ -482,7 +482,7 @@ void Window::wire(const TabPtr& t) {
     v->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak](ICoreWebView2* w, ICoreWebView2NavigationStartingEventArgs* a) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; a->get_Uri(&u); if (u.str() == L"about:blank" && k->url.empty()) return S_OK; k->out = outside(u.str()); if (k->out) return S_OK;   // another program's: page_asks
         W.backdrop(k, u.str() == kHome); if (u.str() == kHome) { k->url.clear(); k->title = L"New tab"; k->icon.Reset(); k->home = 1; k->loading = false; W.closeChild(k); W.refresh(); W.later(); return S_OK; }   // also reached with Back
-        { BOOL again = FALSE; a->get_IsRedirected(&again); if (W.s_.shield.moves(k, u.str(), again)) { a->put_Cancel(TRUE); return S_OK; } } k->stopped = 0; if (!k->picking.empty()) W.s_.shield.stopPicking(k);
+        { BOOL again = FALSE, user = FALSE; a->get_IsRedirected(&again); a->get_IsUserInitiated(&user); if (W.s_.shield.moves(k, u.str(), again, user)) { a->put_Cancel(TRUE); return S_OK; } } k->stopped = 0; if (!k->picking.empty()) W.s_.shield.stopPicking(k);
         if (!k->secret && !W.float_ && W.s_.priv.always(u.str())) {   // before anything is written down about it
             a->put_Cancel(TRUE); bool nothing = k->went == 0; CoText was; w->get_Source(&was); std::wstring here = was.str(); W.after(0, [k, nothing, here, to = u.str()] { if (!k->win) return; auto& W = *k->win; bool front = W.shows(k); W.addSecret(to, W.indexOf(k.get()) + 1, front); if (nothing) W.closeTab(W.indexOf(k.get())); else { k->url = here; k->loading = false; W.refresh(); } });
             note("private", L"a site that always opens in a private tab"); return S_OK; }

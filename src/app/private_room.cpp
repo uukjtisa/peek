@@ -59,7 +59,7 @@ void PrivateRoom::allowed(const std::wstring& id, bool on) {
     if (state_ != Up) return; int i = ext.find(id); if (on && i < 0) ext.lend(s_.ext, id); else if (!on && i >= 0) ext.giveBack(i);
 }
 void PrivateRoom::close() {
-    if (state_ == Down) return; note("private", L"the last private tab is gone, so everything from them goes too"); run_++; state_ = Down; waiting_.clear(); held_.clear(); ext.release(); ext = Extensions(); engine.drop(); erase(folder_, pid_); folder_.clear(); if (s_.last) s_.last->after(4000, [this] { readyNext(s_.root, s_.data); });
+    if (state_ == Down) return; note("private", L"the last private tab is gone, so everything from them goes too"); s_.shield.privateGone(); run_++; state_ = Down; waiting_.clear(); held_.clear(); ext.release(); ext = Extensions(); engine.drop(); erase(folder_, pid_); folder_.clear(); if (s_.last) s_.last->after(4000, [this] { readyNext(s_.root, s_.data); });
 }
 void PrivateRoom::died() {
     if (state_ == Down) return; logLine(Level::Fail, "private", L"the private engine stopped"); for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->room) w->dropView(t);
