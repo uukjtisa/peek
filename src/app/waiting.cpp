@@ -62,13 +62,17 @@ void Window::placeWaits() {
 
 // ---- the page didn't come ----
 // Written into the engine's own empty error page, so the address, Back and Refresh go on working as they should.
+static std::wstring hexOf(const D2D1_COLOR_F& c) { wchar_t b[8]; swprintf_s(b, L"#%02x%02x%02x", (int)(c.r * 255 + .5f), (int)(c.g * 255 + .5f), (int)(c.b * 255 + .5f)); return b; }
 void Window::oops(const TabPtr& t, int why, int code) {
     if (!t->view) return; std::string page; if (HRSRC f = FindResourceW(nullptr, MAKEINTRESOURCEW(87), RT_RCDATA)) page.assign((const char*)LockResource(LoadResource(nullptr, f)), SizeofResource(nullptr, f)); t->failed = true; t->stands = true; t->drew = true; auto icon = s_.icons.png(t->url); auto yes = [](bool b) { return b ? L"true" : L"false"; };
-    BOOL back = FALSE; t->view->get_CanGoBack(&back); std::wstring facts = L"{\"url\":" + jsonQuote(t->url) + L",\"host\":" + jsonQuote(siteName(t->url)) + L",\"why\":" + std::to_wstring(why) + L",\"code\":" + std::to_wstring(code) + L",\"tries\":" + std::to_wstring(t->tries++) + L",\"local\":" + yes(isLocalSite(t->url)) + L",\"games\":" + yes(s_.parts.have(L"games")) + L",\"secret\":" + yes(t->secret) + L",\"back\":" + yes(back) + L",\"icon\":\"" + toWide(base64(Bytes(icon.begin(), icon.end()))) + L"\"}";
+    BOOL back = FALSE; t->view->get_CanGoBack(&back); std::wstring facts = L"{\"url\":" + jsonQuote(t->url) + L",\"host\":" + jsonQuote(siteName(t->url)) + L",\"why\":" + std::to_wstring(why) + L",\"code\":" + std::to_wstring(code) + L",\"tries\":" + std::to_wstring(t->tries++) + L",\"local\":" + yes(isLocalSite(t->url)) + L",\"games\":" + yes(s_.parts.have(L"games")) + L",\"secret\":" + yes(t->secret) + L",\"back\":" + yes(back) + L",\"color\":\"" + hexOf(colorOf(s_.icons.of(t->url), letterColor(siteName(t->url)))) + L"\",\"icon\":\"" + toWide(base64(Bytes(icon.begin(), icon.end()))) + L"\"}";
     auto at = page.find("/*facts*/null"); if (at != std::string::npos) page.replace(at, 13, toUtf8(facts)); t->view->ExecuteScript((L"document.open();document.write(" + jsonQuote(toWide(page)) + L");document.close()").c_str(), nullptr); uncover(t);
 }
 void Window::oopsSaid(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
-    if (!t->failed || !t->view) return; if (what == L"oops-retry") t->view->Reload(); else if (what == L"oops-proceed") { s_.trusted.insert(hostOf(t->url)); note("page", L"let through once, despite its certificate"); t->view->Reload(); }
+    if (!t->failed || !t->view) return; if (what == L"oops-retry") t->view->Reload();
+    else if (what == L"oops-online") {   // its page shows the plug going in, and then what the waiting page looks like. That one takes over when the site isn't there by then
+        t->view->Reload(); after(1500, [t, this] { if (t->win == this && t->stands && t->loading && !t->cover) { t->since = GetTickCount64() - 1100; coverUp(t); } }); } 
+    else if (what == L"oops-proceed") { s_.trusted.insert(hostOf(t->url)); note("page", L"let through once, despite its certificate"); t->view->Reload(); }
     else if (what == L"oops-back") { BOOL can = FALSE; t->view->get_CanGoBack(&can); if (can) t->view->GoBack(); else goHome(t); } else if (what == L"oops-old") s_.openUrl(L"https://web.archive.org/web/" + t->url, false);
     else if (what == L"oops-play") { t->plays = true; s_.openUrl(L"peek://games/" + (id.find_first_not_of(L"abcdefghijklmnopqrstuvwxyz") == std::wstring::npos ? L"#" + id : L""), false); }
 }
