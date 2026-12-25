@@ -474,7 +474,7 @@ void Window::wire(const TabPtr& t) {
             note("private", L"a site that always opens in a private tab"); return S_OK; }
         k->home = 0; { ComPtr<ICoreWebView2NavigationStartingEventArgs3> a3; COREWEBVIEW2_NAVIGATION_KIND how = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a3)))) a3->get_NavigationKind(&how); W.s_.viewer.starts(k, u.str(), how != COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT); }
         if (!k->secret && W.store_.sawOrigin(u.str())) W.store_.saveOrigins();
-        k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); W.closeChild(k); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logged(*k, u.str()));
+        k->gaming = false; k->went = GetTickCount64(); BOOL re = FALSE; a->get_IsRedirected(&re); W.closeChild(k); note("page", L"tab " + std::to_wstring(k->id) + L" " + (re ? L"sent on to " : L"opens ") + logged(*k, u.str()));
         W.s_.pilot.leaving(k->id); bool was = k->url.empty(); k->loading = true; W.waits(k, u.str(), was, re); if (!re) W.unhush(k); k->url = W.s_.viewer.real(k, u.str()); if (was) W.showView(k, W.shows(k)); W.refresh(); return S_OK; }).Get(), nullptr);
     v->add_ContentLoading(Callback<ICoreWebView2ContentLoadingEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContentLoadingEventArgs* a) { if (auto k = weak.lock(); k && k->win) { BOOL bad = FALSE; a->get_IsErrorPage(&bad); k->failed = bad; k->stands = false; k->win->zoomFor(k); if (k->cover) k->win->after(2500, [k, went = k->went] { if (k->win && k->went == went && !k->checking) k->win->uncover(k); }); } if (auto k = weak.lock(); k && k->win && (k->doc || k->next)) { k->win->s_.viewer.arrived(k); k->win->refresh(); } if (auto k = weak.lock(); k && k->win && !k->url.empty() && k == k->win->current()) k->win->awake(); return S_OK; }).Get(), nullptr);
     v->add_FrameNavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([shared, weak](ICoreWebView2*, ICoreWebView2NavigationStartingEventArgs* a) { auto& store_ = shared->store; if (auto k = weak.lock(); !k || k->secret) return S_OK; CoText u; a->get_Uri(&u); if (store_.sawOrigin(u.str())) store_.saveOrigins(); return S_OK; }).Get(), nullptr);
@@ -524,6 +524,7 @@ void Window::wire(const TabPtr& t) {
         if (m[L"do"].text == L"home-own-drop" && k->home) {   // files dropped on the home screen: only the engine can say where they are
             ComPtr<ICoreWebView2WebMessageReceivedEventArgs2> a2; ComPtr<ICoreWebView2ObjectCollectionView> all; UINT32 n = 0; std::vector<std::wstring> paths; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2))) && SUCCEEDED(a2->get_AdditionalObjects(&all)) && all) all->get_Count(&n);
             for (UINT32 i = 0; i < n && i < 50; i++) { ComPtr<IUnknown> o; ComPtr<ICoreWebView2File> f; CoText p; if (SUCCEEDED(all->GetValueAtIndex(i, &o)) && SUCCEEDED(o.As(&f)) && SUCCEEDED(f->get_Path(&p)) && !p.str().empty()) paths.push_back(p.str()); } k->win->s_.ownTake(paths); return S_OK; }
+        if (m[L"do"].text == L"game-keys") { k->gaming = startsWith(src.str(), L"peek://games/") && m[L"id"].text == L"1"; return S_OK; }
         k->win->pageAsked(k, m[L"do"].text, m[L"id"].text); return S_OK; }).Get(), nullptr);
     v->add_NavigationCompleted(Callback<ICoreWebView2NavigationCompletedEventHandler>([weak](ICoreWebView2*, ICoreWebView2NavigationCompletedEventArgs* a) {
         if (auto k = weak.lock(); k && k->win && !k->secret) { k->win->s_.lookForPicture(k); auto h = hostOf(k->url); for (auto e : { L"google.com", L"youtube.com" }) if (h == e || (h.size() > wcslen(e) && h.compare(h.size() - wcslen(e) - 1, std::wstring::npos, L"." + std::wstring(e)) == 0)) { k->win->s_.google.check(); break; } }
@@ -592,8 +593,10 @@ void Window::wire(const TabPtr& t) {
     t->ctl->add_ZoomFactorChanged(Callback<ICoreWebView2ZoomFactorChangedEventHandler>([weak](ICoreWebView2Controller*, IUnknown*) { if (auto k = weak.lock(); k && k->win) k->win->zoomed(k); return S_OK; }).Get(), nullptr);
     t->ctl->add_AcceleratorKeyPressed(Callback<ICoreWebView2AcceleratorKeyPressedEventHandler>([weak](ICoreWebView2Controller*, ICoreWebView2AcceleratorKeyPressedEventArgs* a) {
         COREWEBVIEW2_KEY_EVENT_KIND kind; a->get_KeyEventKind(&kind); if (kind != COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN && kind != COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN) return S_OK;
-        COREWEBVIEW2_PHYSICAL_KEY_STATUS st; a->get_PhysicalKeyStatus(&st); UINT k; a->get_VirtualKey(&k); if (k != VK_TAB && st.WasKeyDown) return S_OK;
-        auto q = weak.lock(); if (q && q->win && q->win->key(k)) a->put_Handled(TRUE); return S_OK; }).Get(), nullptr);
+        COREWEBVIEW2_PHYSICAL_KEY_STATUS st; a->get_PhysicalKeyStatus(&st); UINT k; a->get_VirtualKey(&k); auto q = weak.lock();
+        // A game of Peek's is being played: every key is the game's, also Ctrl+D and Ctrl+W, which is crouching and walking there. Only full screen stays. Pausing gives all of them back
+        if (q && q->win && q->gaming && k != VK_F11) { ComPtr<ICoreWebView2AcceleratorKeyPressedEventArgs2> a2; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2)))) a2->put_IsBrowserAcceleratorKeyEnabled(FALSE); return S_OK; }
+        if (k != VK_TAB && st.WasKeyDown) return S_OK; if (q && q->win && q->win->key(k)) a->put_Handled(TRUE); return S_OK; }).Get(), nullptr);
 }
 // ---- floating players ----
 void Window::floatOut(const TabPtr& t, int w, int h) {
