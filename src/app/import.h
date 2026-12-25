@@ -12,7 +12,7 @@ class Importer {
 public:
     explicit Importer(Shared& s) : s_(s) {}
     void begin(); void asked(Tab* page, const std::wstring& what, const std::wstring& id); std::wstring json() const;
-    void tick(); static bool any();                                 // tick: brings in what is new from the browsers he follows. any: is there another browser on this PC
+    void tick(); static bool any();                                 // tick: brings in what is new from the browsers the user follows. any: is there another browser on this PC
 private:
     struct Who { std::wstring browser, dir, name, path, mail; int visits = -1, downloads = -1, marks = -1, tabs = -1, sites = -1; std::vector<std::pair<std::wstring, std::wstring>> extensions; };
     Shared& s_; std::vector<Who> found_; std::map<std::wstring, long long> follow_; std::wstring step_, result_; int percent_ = -1; bool looking_ = false, looked_ = false; std::shared_ptr<std::atomic<bool>> stop_; ULONGLONG next_ = 0;

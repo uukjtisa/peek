@@ -7,7 +7,7 @@ class Permissions {
 public:
     explicit Permissions(Shared& s) : s_(s) {}
     void wire(ICoreWebView2* v);          // answers for the user where the setting says so; everything else is asked by the engine
-    struct Rule { std::wstring origin; int kind, state; }; int bring(const std::vector<Rule>& all);   // from another browser: what he already said here stays
+    struct Rule { std::wstring origin; int kind, state; }; int bring(const std::vector<Rule>& all);   // from another browser: what the user already said here stays
     void asked(const std::wstring& what, const std::wstring& id);   // from peek://settings
     void look();                          // reads them again, then tells the page
     std::wstring json() const;            // the last list

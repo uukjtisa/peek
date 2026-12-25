@@ -15,7 +15,7 @@ void Window::zoomed(const TabPtr& t) {
     t->zoom = z; t->ctl->put_ZoomFactor(z); if (!t->secret) keep(s_, t->url, z); showZoom(t, z, false);
 }
 void Window::zoomTo(const TabPtr& t, double z) { if (!t->ctl) return; t->zoom = z; t->ctl->put_ZoomFactor(z); if (!t->secret && !t->url.empty() && !t->home) keep(s_, t->url, z); showZoom(t, z, false); }
-// A new page has arrived: at the size its site has. Nothing is shown, he didn't change anything.
+// A new page has arrived: at the size its site has. Nothing is shown, the user didn't change anything.
 void Window::zoomFor(const TabPtr& t) { if (!t->ctl || t->home || t->url.empty()) return; double z = t->secret && zoomKey(t->url) == t->zoomSite ? t->zoom : s_.zooms.of(t->url); t->zoomSite = zoomKey(t->url); if (same(z, t->zoom)) return; t->zoom = z; t->ctl->put_ZoomFactor(z); }
 void Window::showZoom(const TabPtr& t, double z, bool stay) {
     if (float_ || !shows(t) || s_.quiet) return; RECT r = viewRect(t); float s = scaleOf(h_); POINT o{ r.right - (LONG)(8 * s), r.top + (LONG)(6 * s) }; ClientToScreen(h_, &o); if (savePanelOwner() == h_) o.x -= (LONG)(380 * s);   // beside the downloads list, not over it

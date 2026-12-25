@@ -14,7 +14,7 @@ struct SetupView { bool running = false, done = false, failed = false, offline =
 std::vector<SetupPart> setupParts(); Installed installedNow(); std::wstring usualDir(); SetupWish wishNow(const std::wstring& root);   // wishNow: what is on this PC already
 bool engineHere(); bool windows10(); bool usedHere(const std::wstring& root);
 int wirePeek(const std::wstring& root, const std::vector<std::wstring>& flags);  // run by the installed peek.exe itself, so everything Windows keeps points at it
-int runSetup(const std::wstring& root, const std::vector<std::wstring>& args, SetupCase as, const std::wstring& cwd);   // the window, or nothing when silent. -1: he only wants to run Peek, so go on as usual
+int runSetup(const std::wstring& root, const std::vector<std::wstring>& args, SetupCase as, const std::wstring& cwd);   // the window, or nothing when silent. -1: the user only wants to run Peek, so go on as usual
 
 std::wstring handOver();   // the installed peek.exe, when this one is only what a move left behind
 

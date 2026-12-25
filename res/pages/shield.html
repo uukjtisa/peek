@@ -78,6 +78,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,a');if(!b
 document.addEventListener('change',e=>{const k=e.target.dataset.sel;if(k=='twin')send('twin',e.target.value);else if(k)send('site',[k.slice(5),e.target.value])});
 let had='';chrome.webview.addEventListener('message',e=>{const d=e.data;if(d.more)M=d.more;else if(d.shield)X=S=d.shield;else return;const now=JSON.stringify([S,X,M]);if(now!=had){had=now;draw()}});document.addEventListener('visibilitychange',()=>document.hidden||send('hello'));send('hello');
 
-// The sidebar stays where he scrolled it, also when the page draws itself again
+// The sidebar stays where the user scrolled it, also when the page draws itself again
 {let y=0;addEventListener('scroll',e=>{if(e.target.id=='side')y=e.target.scrollTop},true);new MutationObserver(()=>{const s=document.getElementById('side');if(s&&y&&s.scrollTop!=y)s.scrollTop=y}).observe(document.documentElement,{childList:true,subtree:true})}
 </script></html>

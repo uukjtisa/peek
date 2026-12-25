@@ -1,5 +1,5 @@
 // "Peek" in the developer tools (F12): a tab of ours beside the engine's own, to pretend things for testing. No internet, a slow PC, another screen, another clock, and Peek's own pages for when something fails.
-// The panel is a small extension that is only loaded once he opens the developer tools. It reads state.json and gives its orders to a page of the same extension that Peek keeps open out of sight (ear.html). Never by opening an address: with the developer tools in front the engine makes a window of its own for that.
+// The panel is a small extension that is only loaded once the user opens the developer tools. It reads state.json and gives its orders to a page of the same extension that Peek keeps open out of sight (ear.html). Never by opening an address: with the developer tools in front the engine makes a window of its own for that.
 #pragma once
 #include "browser/engine.h"
 #include <functional>
@@ -16,7 +16,7 @@ struct Pretend {   // what one tab pretends
 class Tools {
 public:
     explicit Tools(Shared& s) : s_(s) {}
-    void begin(); void open(const std::shared_ptr<Tab>& t);                              // begin: he has used them before, so they are loaded ahead
+    void begin(); void open(const std::shared_ptr<Tab>& t);                              // begin: the user has used them before, so they are loaded ahead
     void hello(const std::shared_ptr<Tab>& t, const std::wstring& me); void lost();   // lost: the engine went away
     void loaded(const std::shared_ptr<Tab>& t); void made(const std::shared_ptr<Tab>& t);  // a page is there; a tab has a new view
     bool on(int tab) const;

@@ -1,4 +1,4 @@
-// His own pictures and videos behind the home screen. Peek keeps a copy of each in Backgrounds, and home.json says which are used and how.
+// The user's own pictures and videos behind the home screen. Peek keeps a copy of each in Backgrounds, and home.json says which are used and how.
 #include "app/shared.h"
 #include "app/thumbs.h"
 #include "app/window.h"

@@ -14,7 +14,7 @@
 static long long nowIs() { return (long long)time(nullptr); }
 static const int kDays[] = { 90, 30, 365, 0, -1 };   // what "Keep history for" offers; the first is the start
 static const wchar_t* yes(bool b) { return b ? L"true" : L"false"; }
-void Memory::begin() { int d = s_.guest() ? -1 : kDays[std::clamp(s_.store.number[L"histdays"], 0, 4)]; past_.load(s_.guest() ? L"" : s_.data + L"\\history.txt", d, nowIs()); marks_.load(s_.data + L"\\bookmarks.json"); }
+void Memory::begin() { int d = s_.guest() ? -1 : kDays[std::clamp(s_.store.number[L"histdays"], 0, 4)]; past_.load(s_.guest() ? L"" : s_.data + L"\\history.txt", d, nowIs()); marks_.load(s_.data + L"\\bookmarks.json"); for (auto& w : s_.windows) w->marksChanged(); }
 void Memory::flush() { past_.flush(); }
 void Memory::visited(const TabRef& t) { if (t->secret || t->home || (t->win && t->win->floating())) return; bool typed = t->typed; t->typed = false; if (t->kept == t->url && !typed) { past_.retitle(t->url, t->title); return; } t->kept = t->url; past_.add(t->url, t->title, typed, nowIs()); }
 void Memory::named(const TabRef& t) { if (t->secret || t->home) return; if (t->kept != t->url && !t->loading) visited(t); else if (t->kept == t->url) past_.retitle(t->url, t->title); }

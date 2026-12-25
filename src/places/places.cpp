@@ -75,11 +75,11 @@ static bool sameAddress(const std::wstring& a, const std::wstring& b) { return a
 void Bookmarks::load(const std::wstring& file) {
     file_ = file; all_.clear(); folders_.clear(); next_ = 1; std::string s; Json j; if (!readFile(file, s) || !Json::parse(s, j)) return;
     for (auto& f : j[L"folders"].items) if (!f.text.empty()) folders_.push_back(f.text);
-    for (auto& m : j[L"marks"].items) { Mark k{ next_++, m[L"url"].text, m[L"title"].text, m[L"folder"].text, (long long)m[L"at"].number }; if (k.url.empty()) continue; if (!k.folder.empty()) addFolder(k.folder); all_.push_back(std::move(k)); }
+    for (auto& m : j[L"marks"].items) { Mark k{ next_++, m[L"url"].text, m[L"title"].text, m[L"folder"].text, (long long)m[L"at"].number, m[L"off"].flag }; if (k.url.empty()) continue; if (!k.folder.empty()) addFolder(k.folder); all_.push_back(std::move(k)); }
 }
 bool Bookmarks::save() const {
     std::wstring o = L"{\"folders\":["; for (auto& f : folders_) o += (&f == &folders_[0] ? L"" : L",") + jsonQuote(f); o += L"],\"marks\":["; bool first = true;
-    for (auto& m : all_) { o += (first ? L"\n{" : L",\n{"); first = false; o += L"\"url\":" + jsonQuote(m.url) + L",\"title\":" + jsonQuote(m.title) + L",\"folder\":" + jsonQuote(m.folder) + L",\"at\":" + std::to_wstring(m.at) + L"}"; } return writeFile(file_, toUtf8(o + L"]}"));
+    for (auto& m : all_) { o += (first ? L"\n{" : L",\n{"); first = false; o += L"\"url\":" + jsonQuote(m.url) + L",\"title\":" + jsonQuote(m.title) + L",\"folder\":" + jsonQuote(m.folder) + L",\"at\":" + std::to_wstring(m.at) + (m.off ? L",\"off\":true}" : L"}"); } return writeFile(file_, toUtf8(o + L"]}"));
 }
 Mark* Bookmarks::find(const std::wstring& url) { for (auto& m : all_) if (sameAddress(m.url, url)) return &m; return nullptr; }
 Mark* Bookmarks::byId(int id) { for (auto& m : all_) if (m.id == id) return &m; return nullptr; }

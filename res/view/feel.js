@@ -1,5 +1,5 @@
 // What can be shaped in the music player beyond its ready-made looks. One table, so the panel, its search, "reset", undo and a shared look all know the same things.
-// g: its group. t: its name. d: what it is at first, which is the look he approved. r: from, to, step. o: the choices, n beside each other. f: how a number is shown. m: shown without "Everything". w: more words the search finds it by.
+// g: its group. t: its name. d: what it is at first, which is the look the user approved. r: from, to, step. o: the choices, n beside each other. f: how a number is shown. m: shown without "Everything". w: more words the search finds it by.
 const pct=v=>Math.round(v*100)+'%',secs=v=>v?(+v).toFixed(1)+' s':'Off';
 const FEEL={
 size:{g:'look',t:'Record size',d:1,r:[.5,1.3,.05],f:pct,m:1,w:'disc cover bigger smaller'},

@@ -1,4 +1,4 @@
-// Subtitles from OpenSubtitles, only when he presses the button. It needs his own free key from them, kept tied to his Windows login; the site gets the film's fingerprint, its name and the languages.
+// Subtitles from OpenSubtitles, only when the user presses the button. It needs their own free key from them, kept tied to the user's Windows login; the site gets the film's fingerprint, its name and the languages.
 #include "app/file_bits.h"
 #include "app/shared.h"
 #include "app/version.h"

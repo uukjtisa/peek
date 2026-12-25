@@ -53,7 +53,7 @@ void Pilot::end(const std::wstring& key, bool byUser) {
     for (auto i = said_.begin(); i != said_.end();) if (i->first.find(L"|" + key) != std::wstring::npos) i = said_.erase(i); else ++i;   // an old yes doesn't count any more
     if (bool front = !asks_.empty() && asks_.front().id.find(L"|" + key) != std::wstring::npos; true) { asks_.erase(std::remove_if(asks_.begin(), asks_.end(), [&](auto& q) { return q.id.find(L"|" + key) != std::wstring::npos; }), asks_.end()); if (front && shown_) { closeCard(); shown_ = nullptr; nextQuestion(); } }
     auto name = r_.find(key) ? r_.find(key)->name : L""; r_.in.erase(std::remove_if(r_.in.begin(), r_.in.end(), [&](auto& a) { return a.key == key; }), r_.in.end()); all_.erase(key); if (byUser && std::find(r_.stopped.begin(), r_.stopped.end(), key) == r_.stopped.end()) r_.stopped.push_back(key); if (r_.stopped.size() > 50) r_.stopped.erase(r_.stopped.begin());
-    if (r_.in.empty() && r_.full) { r_.full = r_.read = false; if (s_.last) s_.last->say(L"Full control is off again."); }   // his words: until he turns it off, or tells the agent to disconnect
+    if (r_.in.empty() && r_.full) { r_.full = r_.read = false; if (s_.last) s_.last->say(L"Full control is off again."); }   // the user's words: until the user turns it off, or tells the agent to disconnect
     paused_ = false; did(name, byUser ? L"Stopped by you" : L"Disconnected", L""); save();
 }
 void Pilot::stopOne(const std::wstring& key) { auto a = r_.find(key); if (!a) return; auto n = a->name; end(key, true); if (s_.last) s_.last->say(n + L" is stopped. It has to ask before it can come back."); }
@@ -72,7 +72,7 @@ void Pilot::nextQuestion() {
 }
 void Pilot::answered(const std::wstring& id, int i) { shown_ = nullptr; auto k = std::find_if(asks_.begin(), asks_.end(), [&](auto& q) { return q.id == id; }); if (k == asks_.end()) return; auto q = *k; asks_.erase(k); said_[id] = { i < 0 ? (int)q.buttons.size() - 1 : i, GetTickCount64() }; if (q.then) q.then(said_[id].first); nextQuestion(); }
 
-// ---- the user's hands. Only a press inside the web page an agent is using counts: his words, "only when i click in the website itself". Not the bar, another tab, another window or the keyboard.
+// ---- the user's hands. Only a press inside the web page an agent is using counts: the user's words, "only when i click in the website itself". Not the bar, another tab, another window or the keyboard.
 // Windows tells the hub about every real press while an agent is at work. The clicks an agent makes go straight to the page and never show up there.
 void Pilot::listenForPresses(bool on) { if (on == pressesOn_) return; RAWINPUTDEVICE d{ 1, 2, (DWORD)(on ? RIDEV_INPUTSINK : RIDEV_REMOVE), on ? s_.hub : nullptr }; if (RegisterRawInputDevices(&d, 1, sizeof d)) pressesOn_ = on; else if (on) logLine(Level::Warn, "agents", L"the mouse can't be watched, error " + std::to_wstring(GetLastError())); }
 void Pilot::input(HRAWINPUT h) { RAWINPUT r; UINT n = sizeof r; if (GetRawInputData(h, RID_INPUT, &r, &n, sizeof(RAWINPUTHEADER)) == (UINT)-1 || r.header.dwType != RIM_TYPEMOUSE || !(r.data.mouse.usButtonFlags & (RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN))) return; POINT p; if (GetCursorPos(&p)) pressed(p); }

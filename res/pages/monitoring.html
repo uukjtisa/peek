@@ -54,7 +54,7 @@ const groups=()=>[['Tabs awake',add(T.filter(up),'m'),'s1'],['Tabs frozen',add(T
 const dots={open:'s1',playing:'s1',awake:'s1',frozen:'s2'};
 const calm=matchMedia('(prefers-reduced-motion:reduce)'),ago=x=>x<1500?'now':x<59500?Math.round(x/1e3)+' s ago':x<119500?'1 min ago':x<357e4?Math.round(x/6e4)+' min ago':Math.floor(x/36e5)+' h '+Math.round(x%36e5/6e4)+' min ago';
 // The line glides: it is drawn once a reading, and the browser moves the finished picture, so it costs almost nothing between readings.
-// From 2 minutes to the whole session, ending now or at the moment picked on a strip. Tied: a strip moves both graphs, his default. Untied: only its own.
+// From 2 minutes to the whole session, ending now or at the moment picked on a strip. Tied: a strip moves both graphs, the user's default. Untied: only its own.
 let every=1e4,keepH=true,tied=true,look={m:0,c:0},told=0;const now0=()=>{look={m:0,c:0}};
 const clock=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),long=x=>{const m=Math.round(x/6e4);return x<59500?Math.round(x/1e3)+' s':m<60?m+' min':Math.floor(m/60)+' h '+m%60+' min'};
 function span(k){const first=D[0].t,last=D[D.length-1].t,all=last-first;if(!keepH)now0();const at=look[k],far=Math.max(2e4,Math.min(keepH&&!range?all:range*1e3,all)),end=at?Math.min(last,Math.max(at,first+far)):last;return{first,last,all,far,end}}
@@ -173,6 +173,6 @@ document.oninput=e=>{if(e.target.id=='q'){find=e.target.value.toLowerCase();docu
 document.onkeydown=e=>{if(e.key=='Enter'&&e.target.id=='site')document.querySelector('[data-net="site"]').click()};
 document.onvisibilitychange=poll;if(location.hash=='#priority'){filter='priority';go('tabs')}else go('home');ask('prio-hello');setTimeout(again,60);poll();setTimeout(poll,500);setInterval(poll,1000);
 
-// The sidebar stays where he scrolled it, also when the page draws itself again
+// The sidebar stays where the user scrolled it, also when the page draws itself again
 {let y=0;addEventListener('scroll',e=>{if(e.target.id=='side')y=e.target.scrollTop},true);new MutationObserver(()=>{const s=document.getElementById('side');if(s&&y&&s.scrollTop!=y)s.scrollTop=y}).observe(document.documentElement,{childList:true,subtree:true})}
 </script></html>

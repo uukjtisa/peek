@@ -49,7 +49,7 @@ void PrivateRoom::attach(ICoreWebView2* v) {
 }
 void PrivateRoom::ready() { if (shieldOn_) return; shieldOn_ = true; if (began_) note("private", L"pages may load, " + std::to_wstring(GetTickCount64() - began_) + L" ms after the first view"); auto all = std::move(held_); held_.clear(); for (auto& f : all) f(); }
 void PrivateRoom::armed(std::function<void()> then) { if (shieldOn_ || state_ != Up) then(); else held_.push_back(std::move(then)); }
-// RedDot works here the way he set it, but knows nothing of what it did elsewhere. Only settings go in, and nothing ever comes back.
+// RedDot works here the way the user set it, but knows nothing of what it did elsewhere. Only settings go in, and nothing ever comes back.
 void PrivateRoom::bringSettings() {
     if (ext.find(kRedDot) < 0 || s_.ext.find(kRedDot) < 0) return; int run = run_;
     s_.ext.message(kRedDot, L"(async()=>{const a=await chrome.storage.local.get(null),o={};for(const k in a)if(!/history|typed|trims|geo|reopen|update|recent|jobs/i.test(k))o[k]=a[k];return JSON.stringify(o)})()", [this, run](const Json& r) {

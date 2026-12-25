@@ -11,7 +11,7 @@ void registerOnce(const wchar_t* name, WNDPROC p, UINT style = 0) {
     WNDCLASSW w{}; w.lpszClassName = name; w.lpfnWndProc = p; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.style = style; RegisterClassW(&w);
 }
 struct Menu {
-    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; int side = 0; std::vector<Row> rows; std::function<void(int)> pick; float scroll = 0, total = 0;   // side: 0 the row, 1 its button at the end, 2 the one before that
+    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; int side = 0; std::vector<Row> rows; std::function<void(int)> pick; std::function<void(int, POINT)> right; std::function<void()> gone; float scroll = 0, total = 0;   // side: 0 the row, 1 its button at the end, 2 the one before that
 } menu;
 int closedTag = 0; ULONGLONG closedAt = 0;
 float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
@@ -23,7 +23,7 @@ int rowAt(float y) {
 int sideAt(int i, float x, float w) { return i < 0 ? 0 : menu.rows[i].side && x > w - 40 ? 1 : menu.rows[i].side2 && x > w - 72 ? 2 : 0; }
 void choose(int i, int side = 0) {
     if (i < 0) return;
-    auto f = menu.pick; int id = menu.rows[i].id + side * kSide; HWND o = menu.owner;
+    auto f = menu.pick; menu.gone = nullptr; int id = menu.rows[i].id + side * kSide; HWND o = menu.owner;
     closeMenu(); closedTag = 0; SetFocus(o); if (f) f(id);
 }
 LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -33,6 +33,7 @@ LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) closeMenu(); return 0;
     case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); RECT r; GetClientRect(h, &r); int side = sideAt(i, GET_X_LPARAM(l) / s, r.right / s); if (i != menu.hot || side != menu.side) { menu.hot = i; menu.side = side; InvalidateRect(h, nullptr, FALSE); } return 0; }
     case WM_LBUTTONUP: { RECT r; GetClientRect(h, &r); int i = rowAt(GET_Y_LPARAM(l) / s); choose(i, sideAt(i, GET_X_LPARAM(l) / s, r.right / s)); return 0; }
+    case WM_RBUTTONUP: { int i = rowAt(GET_Y_LPARAM(l) / s); auto f = menu.right; if (!f || i < 0 || menu.rows[i].id < 1) return 0; int id = menu.rows[i].id; POINT p; GetCursorPos(&p); menu.gone = nullptr; closeMenu(); f(id, p); return 0; }
     case WM_MOUSEWHEEL: {
         RECT r; GetClientRect(h, &r); float most = (std::max)(0.f, menu.total - r.bottom / s);
         menu.scroll = std::clamp(menu.scroll - GET_WHEEL_DELTA_WPARAM(w) * .5f, 0.f, most); InvalidateRect(h, nullptr, FALSE); return 0; }
@@ -158,16 +159,17 @@ bool menuOpen() { return menu.h != nullptr; }
 bool menuJustClosed(int tag) { return closedTag == tag && GetTickCount64() - closedAt < 250; }
 void closeMenu() {
     if (!menu.h) return;
-    HWND h = menu.h; menu.h = nullptr; closedTag = menu.tag; closedAt = GetTickCount64(); menu.pick = nullptr; DestroyWindow(h);
+    HWND h = menu.h; menu.h = nullptr; closedTag = menu.tag; closedAt = GetTickCount64(); menu.pick = nullptr; menu.right = nullptr; auto gone = std::move(menu.gone); menu.gone = nullptr; DestroyWindow(h); if (gone) gone();
 }
-void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick) {
+void menuRight(std::function<void(int, POINT)> f) { if (menu.h) menu.right = std::move(f); }
+void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick, std::function<void()> gone) {
     registerOnce(L"PeekMenu", menuProc, CS_DROPSHADOW); closeMenu();
     float s = scaleOf(owner), total = 2 * kPad; for (auto& r : rows) total += rowH(r);
     MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mi);
     int w = (int)(width * s), low = mi.rcWork.bottom - (int)(8 * s), high = mi.rcWork.top + (int)(8 * s), h = (std::min)((int)(total * s + .5f), low - high);
     int y = at.y + h <= low ? at.y : at.y - h >= high ? at.y - h : low - h;   // near the bottom of the screen it opens upwards, whole
     int x = std::clamp((int)(fromRight ? at.x - w : at.x), (int)mi.rcWork.left + 4, (std::max)((int)mi.rcWork.left + 4, (int)mi.rcWork.right - w - 4));
-    menu.owner = owner; menu.tag = tag; menu.hot = -1; menu.scroll = 0; menu.total = total; menu.rows = std::move(rows); menu.pick = std::move(pick);
+    menu.owner = owner; menu.tag = tag; menu.hot = -1; menu.scroll = 0; menu.total = total; menu.rows = std::move(rows); menu.pick = std::move(pick); menu.gone = std::move(gone); menu.right = nullptr;
     menu.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, x, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
     cornered(menu.h); ShowWindow(menu.h, SW_SHOW); SetForegroundWindow(menu.h); SetFocus(menu.h);
 }

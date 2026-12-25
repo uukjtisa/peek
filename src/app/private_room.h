@@ -13,7 +13,7 @@ public:
     explicit PrivateRoom(Shared& s) : s_(s) {}
     Engine engine; Extensions ext;
     void begin();                                          // throws away what a crash or a power cut left behind
-    bool wanted() const;                                   // false: this tab goes the memory-only way, without extensions (his switch, or no empty engine folder is ready yet)
+    bool wanted() const;                                   // false: this tab goes the memory-only way, without extensions (the user's switch, or no empty engine folder is ready yet)
     void open(std::function<void(bool)> then);             // the engine is up, or it couldn't start
     bool on() const { return state_ == Up; }
     void attach(ICoreWebView2* view);                      // the first view exists: the extensions go in

@@ -28,7 +28,7 @@ struct AgentSession {                                              // only touch
     std::set<int> tabs; std::set<std::wstring> hosts, sends;       // private ones the user opened to it, and sites it may send on
 };
 struct Question { std::wstring id, title, body; std::vector<std::wstring> buttons; std::function<void(int)> then; ULONGLONG at = 0; };
-struct Answer { int code = 0; std::wstring text; std::vector<std::pair<std::wstring, std::string>> files; std::vector<std::wstring> to; std::wstring mail; std::vector<std::pair<std::wstring, std::string>> mailed; };   // mail: what the user wrote to the agent meanwhile, and his pictures. to: where the client should put each file, when a step of a run said so.
+struct Answer { int code = 0; std::wstring text; std::vector<std::pair<std::wstring, std::string>> files; std::vector<std::wstring> to; std::wstring mail; std::vector<std::pair<std::wstring, std::string>> mailed; };   // mail: what the user wrote to the agent meanwhile, and the user's pictures. to: where the client should put each file, when a step of a run said so.
                                                                                                                                                                 // code: 0 done, 1 failed, 3 needs the user, 4 off, 5 not let in, 6 the user touched the tab
 
 class Pilot {
@@ -39,7 +39,7 @@ public:
     void dress(const Window* w, BarModel& m) const; void menu(Window* w); void menuAt(Window* w, HWND owner, POINT at, bool fromRight); void goTo(const std::wstring& key); void side(bool left); void stop(); void stopOne(const std::wstring& key);          // the name in the bar
     void loaded(const TabRef& t); void leaving(int tab) { ready_.erase(tab); } void gone(const Window* w);                                   // a page is there: changes kept for its site go in
     void input(HRAWINPUT h); bool keepLit(const TabRef& t);
-    std::wstring latest() const; bool works(const std::wstring& key) const; void wrote(const std::wstring& name) { did(L"You", L"Wrote to " + name, L""); }   // for the window he writes to them in
+    std::wstring latest() const; bool works(const std::wstring& key) const; void wrote(const std::wstring& name) { did(L"You", L"Wrote to " + name, L""); }   // for the window the user writes to them in
     std::wstring userOf(const Tab* t) const;                                                    // the agent that is using it now, by its key
     bool busyWith(const Tab* t) const;                                                          // an agent is using it: it stays awake
 private:

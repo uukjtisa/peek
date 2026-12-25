@@ -1,5 +1,5 @@
-// Calling an agent: a small window to write to one, with pictures, a cropped piece of the page, or a thing on it he points at. It floats, or docks at the side of a window.
-// What he writes waits here until the agent takes it: at once when it listens (`peek agent listen`), otherwise with its next command.
+// Calling an agent: a small window to write to one, with pictures, a cropped piece of the page, or a thing on it the user points at. It floats, or docks at the side of a window.
+// What the user writes waits here until the agent takes it: at once when it listens (`peek agent listen`), otherwise with its next command.
 #pragma once
 #include "browser/engine.h"
 #include "ui/canvas.h"
@@ -10,7 +10,7 @@
 #include <vector>
 
 struct Shared; struct Tab; struct Json; class Window;
-struct CallPic { int id = 0; std::wstring what, place, element; std::string png; };                    // what: "button “Buy”", a cropped piece, or a picture of his
+struct CallPic { int id = 0; std::wstring what, place, element; std::string png; };                    // what: "button “Buy”", a cropped piece, or a picture of the user's
 struct CallMsg { bool mine = true, seen = false, told = false; unsigned long long put = 0; std::wstring text; std::vector<CallPic> pics; long long at = 0; };
 struct CallMail { std::wstring text; std::vector<std::pair<std::wstring, std::string>> files; };
 class Call {
@@ -18,7 +18,7 @@ public:
     explicit Call(Shared& s) : s_(s) {}
     void toggle(Window* w, POINT at, bool lone); void shut();                      // lone: from the pill above all windows, so it belongs to no window of Peek
     bool waits(const std::wstring& key) const; CallMail take(const std::wstring& key); void listens(const std::wstring& key, int by); bool calls(const std::wstring& key);   // calls: something is waiting that it wasn't woken for yet   // an agent's side of it
-    bool said(const std::wstring& key, const std::wstring& name, const std::wstring& text);   // true: he can see it here
+    bool said(const std::wstring& key, const std::wstring& name, const std::wstring& text);   // true: the user can see it here
     void changed(); void gone(const Window* w); void end();                        // the agents changed; a window closed; the engine or Peek ends
     float dock(const Window* w) const; void place(Window* w); std::string picture(int id) const;
 private:

@@ -40,7 +40,7 @@ void Shield::engineReady(bool first) {
     push([this, first] { if (first && s_.last) s_.last->blockerReady(); }); tick();
 }
 // Peek's own rules are for this session only there: nothing on the disk, and writing them into a brand-new engine folder stopped its extension process (2026-12-25, half of all starts).
-std::wstring Shield::orders(int part) const {   // everything the blocking engine has to know, as one script that runs inside it. part 1: only what takes no time, his sites and Peek's own rules. 2: the lists, which it has to work through
+std::wstring Shield::orders(int part) const {   // everything the blocking engine has to know, as one script that runs inside it. part 1: only what takes no time, the user's sites and Peek's own rules. 2: the lists, which it has to work through
     auto modes = engineModes(st_), sets = engineRulesets(st_), rules = engineRules(st_, radar()), lists = std::wstring(L"["); for (auto& l : st_.lists) lists += (lists.size() > 1 ? L"," : L"") + jsonQuote(l);
     std::wstring wait = L"const s=m=>chrome.runtime.sendMessage(m),N=chrome.declarativeNetRequest;for(let i=0;i<60;i++){if(await Promise.race([s({what:'getDefaultFilteringMode'}).catch(()=>undefined),new Promise(r=>setTimeout(r,1500))])!==undefined)break;await new Promise(r=>setTimeout(r,100))}";
     std::wstring big = L"const have=(await s({what:'getImportedLists'}).catch(()=>[])||[]).map(l=>l.id||l.url||l),want=" + lists + L"];for(const u of want)if(!have.includes(u))await s({what:'importFilterList',url:u}).catch(()=>0);"
@@ -48,7 +48,7 @@ std::wstring Shield::orders(int part) const {   // everything the blocking engin
     std::wstring quick = L"await s({what:'setFilteringModeDetails',modes:" + modes + L"});const old=(await N.getSessionRules()).map(r=>r.id).filter(i=>i>=" + std::to_wstring(kFirstRule) + L"&&i<=" + std::to_wstring(kLastRule) + L");await N.updateSessionRules({removeRuleIds:old,addRules:" + rules + L"});";
     return L"(async()=>{" + wait + (part == 1 ? L"" : big) + (part == 2 ? L"" : quick) + L"return (await N.getEnabledRulesets()).length})()";
 }
-// The engine of private tabs: always the full orders, since it starts from nothing. What he hid on pages himself comes along afterwards.
+// The engine of private tabs: always the full orders, since it starts from nothing. What the user hid on pages themselves comes along afterwards.
 std::vector<std::wstring> Shield::listsOn() const { Json j; std::vector<std::wstring> o; if (Json::parse(toUtf8(engineRulesets(st_)), j)) for (auto& x : j.items) o.push_back(x.text); return o; }
 void Shield::arm(Extensions& x, std::function<void()> then, int tries) {   // right after it was loaded the engine may not answer yet. Pages may load after the quick part: its usual lists block from the first moment
     x.message(kBlocker, orders(1), [this, &x, then, tries](const Json& r) {

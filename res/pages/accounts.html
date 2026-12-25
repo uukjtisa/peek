@@ -93,6 +93,6 @@ chrome.webview.addEventListener('message',e=>{const d=e.data;if(d.import){const 
 setInterval(()=>{if(!document.hidden&&view=='bring'&&open&&!D.found&&!done)ask('look')},2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)ask('hello');else{shownPw={};draw()}});const at=()=>{if(location.hash!='#bring')return;view='bring';history.replaceState(null,'',location.pathname);if(D)draw();ask('look');send('imp-hello')};addEventListener('hashchange',at);at();ask('hello');
 draw();
 
-// The sidebar stays where he scrolled it, also when the page draws itself again
+// The sidebar stays where the user scrolled it, also when the page draws itself again
 {let y=0;addEventListener('scroll',e=>{if(e.target.id=='side')y=e.target.scrollTop},true);new MutationObserver(()=>{const s=document.getElementById('side');if(s&&y&&s.scrollTop!=y)s.scrollTop=y}).observe(document.documentElement,{childList:true,subtree:true})}
 </script></html>

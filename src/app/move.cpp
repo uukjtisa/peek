@@ -36,7 +36,7 @@ bool copyAll(const std::wstring& from, const std::wstring& to, bool quiet = fals
     BOOL stopped = FALSE; return SUCCEEDED(op->CopyItem(a.Get(), b.Get(), t.filename().c_str(), nullptr)) && SUCCEEDED(op->PerformOperations()) && SUCCEEDED(op->GetAnyOperationsAborted(&stopped)) && !stopped;
 }
 bool rename(const std::wstring& a, const std::wstring& b) { for (int i = 0; i < 40; i++) { if (MoveFileExW(a.c_str(), b.c_str(), 0)) return true; Sleep(250); } return false; }   // a scanner may still look at it
-// Only he, Windows and administrators may read it: folders on other drives are often open to everyone who uses the PC
+// Only the user, Windows and administrators may read it: folders on other drives are often open to everyone who uses the PC
 bool ownFolder(const std::wstring& p) {
     HANDLE t = nullptr; if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) return false; BYTE b[256]; DWORD n = 0; bool ok = GetTokenInformation(t, TokenUser, b, sizeof b, &n); CloseHandle(t); LPWSTR sid = nullptr; if (!ok || !ConvertSidToStringSidW(((TOKEN_USER*)b)->User.Sid, &sid)) return false;
     auto s = L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;" + std::wstring(sid) + L")"; LocalFree(sid); SECURITY_ATTRIBUTES a{ sizeof a }; if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(s.c_str(), SDDL_REVISION_1, &a.lpSecurityDescriptor, nullptr)) return false; std::error_code e; fs::create_directories(fs::path(p).parent_path(), e); RemoveDirectoryW(p.c_str()); ok = CreateDirectoryW(p.c_str(), &a) != 0; LocalFree(a.lpSecurityDescriptor); return ok;

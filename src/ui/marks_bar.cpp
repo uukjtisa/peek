@@ -8,10 +8,10 @@ HWND MarksBar::create(HWND parent) {
     static ATOM once = 0; if (!once) { WNDCLASSW w{}; w.lpszClassName = L"PeekMarks"; w.lpfnWndProc = proc; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursorW(nullptr, IDC_ARROW); w.style = CS_DBLCLKS; once = RegisterClassW(&w); }
     return h_ = CreateWindowExW(0, L"PeekMarks", L"Bookmarks", WS_CHILD, 0, 0, 10, 10, parent, nullptr, GetModuleHandleW(nullptr), this);
 }
-void MarksBar::set(std::vector<MarkItem> items) { items_ = std::move(items); place(); if (h_) InvalidateRect(h_, nullptr, FALSE); }
+void MarksBar::set(std::vector<MarkItem> items) { items_ = std::move(items); std::stable_partition(items_.begin(), items_.end(), [](auto& m) { return !m.off; }); place(); if (h_) InvalidateRect(h_, nullptr, FALSE); }
 void MarksBar::place() {
     spots_.clear(); restAt_ = 0; if (!h_) return; RECT r; GetClientRect(h_, &r); float wide = r.right / scaleOf(h_), x = 6;
-    for (size_t i = 0; i < items_.size(); i++) { float w = std::clamp(Canvas::measure(items_[i].title, { 12.5f }) + 38, 40.f, 180.f); if (x + w > wide - (i + 1 < items_.size() ? 36 : 6)) { restAt_ = wide - 34; break; } spots_.push_back({ x, w }); x += w + 2; }
+    for (size_t i = 0; i < items_.size(); i++) { if (items_[i].off) { restAt_ = wide - 34; break; } float w = std::clamp(Canvas::measure(items_[i].title, { 12.5f }) + 38, 40.f, 180.f); if (x + w > wide - (i + 1 < items_.size() ? 36 : 6)) { restAt_ = wide - 34; break; } spots_.push_back({ x, w }); x += w + 2; }
 }
 int MarksBar::at(float x) const { if (restAt_ > 0 && x >= restAt_) return kRest; for (int i = 0; i < (int)spots_.size(); i++) if (x >= spots_[i].x && x < spots_[i].x + spots_[i].w) return i; return -1; }
 POINT MarksBar::under(int i) const { float s = scaleOf(h_); POINT p{ (LONG)((i == kRest ? restAt_ : spots_[i].x) * s), (LONG)(kHeight * s) }; ClientToScreen(h_, &p); return p; }

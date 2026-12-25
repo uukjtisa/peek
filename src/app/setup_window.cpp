@@ -1,5 +1,6 @@
 // The setup's window: pick what to install, watch it, and later change, repair, move or remove it.
 #include "app/setup.h"
+#include "app/start_window.h"
 #include "app/launch.h"
 #include "app/move.h"
 #include "app/version.h"
@@ -76,8 +77,11 @@ struct Wizard {
     bool apart() { auto g = now.exe.empty() ? std::wstring(L"-") : dataGoal(root, now.exe.substr(0, now.exe.find_last_of(L'\\'))); if (g == L"-" || !moveProblem(root, g).empty()) return false; if (!data) data = dataSize(root); return true; }
     void go() { removing = false; if (only) work.bring(now.exe.substr(0, now.exe.find_last_of(L'\\'))); else work.install(wish); show(Work); SetTimer(h, 1, 120, nullptr); }
     void open(const std::wstring& page1) {   // a Peek of before that is still open closes first and comes back with its tabs
-        if (opening) return; opening = true; ShowWindow(h, SW_HIDE); auto exe1 = work.exe().empty() ? now.exe : work.exe(); auto all1 = loadProfiles(root); auto up = [&] { return std::any_of(all1.all.begin(), all1.all.end(), [&](auto& p) { return hubOf(root, p.id) != nullptr; }); }; if (up()) { tellEveryPeek(root, L"quit"); for (int i = 0; i < 100 && up(); i++) Sleep(100); Sleep(400); }
-        std::wstring cmd = L"\"" + exe1 + L"\"" + (lower(root) == lower(defaultRoot()) ? L"" : L" --data" + quoted(root)) + (page1.empty() ? L"" : L" " + page1); STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { AllowSetForegroundWindow(ASFW_ANY); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } PostQuitMessage(0); }
+        if (opening) return; opening = true; auto exe1 = work.exe().empty() ? now.exe : work.exe(); auto all1 = loadProfiles(root); auto up = [&] { return std::any_of(all1.all.begin(), all1.all.end(), [&](auto& p) { return hubOf(root, p.id) != nullptr; }); }; if (up()) { tellEveryPeek(root, L"quit"); for (int i = 0; i < 100 && up(); i++) Sleep(100); Sleep(400); }
+        auto last = [&] { return std::any_of(all1.all.begin(), all1.all.end(), [&](auto& p) { return FindWindowW(lockClass(root, p.id).c_str(), nullptr) != nullptr; }); }; for (int i = 0; i < 100 && last(); i++) Sleep(100);   // one that is still ending would take the order with it
+        std::wstring cmd = L"\"" + exe1 + L"\"" + (lower(root) == lower(defaultRoot()) ? L"" : L" --data" + quoted(root)) + (page1.empty() ? L"" : L" " + page1); STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{}; if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) { AllowSetForegroundWindow(ASFW_ANY); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+        // It has to be there, and to stay. Otherwise once more
+        auto again1 = cmd; int stood = 0; for (int i = 0; i < 120 && stood < 15; i++) { Sleep(100); stood = up() ? stood + 1 : 0; if (i == 60 && !stood) { PROCESS_INFORMATION p2{}; if (CreateProcessW(nullptr, again1.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &p2)) { CloseHandle(p2.hThread); CloseHandle(p2.hProcess); } } } PostQuitMessage(0); }
     void press(int id) {
         auto v = work.view(); if (id >= kTick) { auto t = ticks(); if (int i = id - kTick; i < (int)t.size()) { if (t[i].on) *t[i].on = !*t[i].on; else { const bool off = has(t[i].part); for (auto n : { t[i].part, std::wstring(t[i].part == L"games" ? L"chess_engine" : L"") }) { std::erase(wish.parts, n); if (!off && !n.empty()) wish.parts.push_back(n); } } } again(); return; }
         switch (id) {

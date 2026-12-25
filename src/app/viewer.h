@@ -9,7 +9,7 @@ class Window; struct Shared; struct Tab; struct Json; struct ICoreWebView2; stru
 using TabRef = std::shared_ptr<Tab>;
 // What the drive knows about a file and its folder. Never asked on the window's own thread.
 struct Look { bool ok = false; std::wstring at; unsigned long long size = 0; std::vector<std::wstring> near_, beside; std::vector<std::pair<std::wstring, int>> lists; };
-// url: the address the engine has. real: the song the player went on to since, on the same page. folders: where the songs of his queue from elsewhere lie
+// url: the address the engine has. real: the song the player went on to since, on the same page. folders: where the songs of the user's queue from elsewhere lie
 struct ViewDoc { std::wstring url, path, dir, real, kind, key, from; std::vector<std::wstring> folders; bool served = false, dirty = false, plays = false; double at = 0; unsigned long long size = 0; };
 class Viewer {
 public:

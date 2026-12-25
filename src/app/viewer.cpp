@@ -42,10 +42,10 @@ bool encode(const std::wstring& t, const std::wstring& how, std::string& o) {
 }
 }
 
-// Lyrics and subtitles he brought in, and which ones he picked: kept by the name and size of the song or video, so they stay when it moves to another folder.
+// Lyrics and subtitles the user brought in, and which ones the user picked: kept by the name and size of the song or video, so they stay when it moves to another folder.
 std::wstring Viewer::wordsFile(const std::wstring& path, unsigned long long size) const { return s_.data + L"\\Words\\" + toWide(hex(sha256(toUtf8(lower(nameOf(path)) + L"|" + std::to_wstring(size)))).substr(0, 24)) + L".json"; }
 std::wstring Viewer::trackFile(const std::wstring& track) const { return s_.data + L"\\Words\\t" + toWide(hex(sha256(toUtf8(lower(track.substr(0, 400)))))).substr(0, 24) + L".json"; }
-// The song's lyrics from LRCLIB, a free collection. Only when he pressed the button; it gets the title, artist, album and length. Lyrics with times win, and a length that differs too much is another recording.
+// The song's lyrics from LRCLIB, a free collection. Only when the user pressed the button; it gets the title, artist, album and length. Lyrics with times win, and a length that differs too much is another recording.
 void Viewer::findLyrics(const TabRef& t, const std::wstring& title, const std::wstring& artist, const std::wstring& album, const std::wstring& name, const std::wstring& by, int length, int n) {
     std::thread([this, title, artist, album, name, by, length, n, doc = t->doc, weak = std::weak_ptr<Tab>(t), hub = s_.hub] {
         auto part = [](const std::wstring& s) { std::wstring o; for (unsigned char c : toUtf8(s.substr(0, 200))) { if (isalnum(c)) o += (wchar_t)c; else { wchar_t b[4]; swprintf_s(b, L"%%%02X", c); o += b; } } return o; };
@@ -102,7 +102,7 @@ std::wstring Viewer::config(const ViewDoc& d, const Look& k) const {
         + L",\"at\":" + std::to_wstring(d.at) + L",\"from\":" + jsonQuote(d.from) + L",\"near\":" + array(near_) + L",\"beside\":" + array(beside) + L",\"draft\":" + (has ? L"{\"text\":" + jsonQuote(j[L"text"].text) + L",\"stamp\":" + jsonQuote(j[L"stamp"].text) + L",\"at\":" + std::to_wstring((long long)j[L"at"].number) + L"}" : std::wstring(L"null")) + L",\"words\":" + words(d.path, size) + (d.kind == L"sound" ? songExtras(d.path, size, k) : L"") + L",\"prefs\":" + prefs() + L"}";
 }
 // Some MP4s say their sound is HE-AAC while it is plain AAC. Windows' own players don't mind; the engine believes it, and voices come out low and buzzing.
-// With his yes, the four bytes at that place get the right label, if they really are the wrong one: HE-AAC (5) whose second rate is no higher than its first, over plain AAC (2). Nothing else in the file changes.
+// With the user's yes, the four bytes at that place get the right label, if they really are the wrong one: HE-AAC (5) whose second rate is no higher than its first, over plain AAC (2). Nothing else in the file changes.
 static bool relabel(const std::wstring& path, long long at) {
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr); if (f == INVALID_HANDLE_VALUE) return false;
     unsigned char b[4]{}; DWORD r = 0; OVERLAPPED o{}; o.Offset = (DWORD)at; o.OffsetHigh = (DWORD)(at >> 32); bool ok = at > 0 && ReadFile(f, b, 4, &r, &o) && r == 4;
@@ -111,10 +111,10 @@ static bool relabel(const std::wstring& path, long long at) {
 }
 bool Viewer::serve(const TabRef& t, ICoreWebView2* view, ICoreWebView2WebResourceRequestedEventArgs* a, const std::wstring& url) {
     if (!t || (!t->doc && !t->next)) return false; ComPtr<ICoreWebView2Environment> env = s_.engineFor(*t).environment(); std::string body; std::wstring head;
-    if (startsWith(url, L"https://lib" + kEnd + L"/")) {   // the big parts, packed. Any viewer may read them; there is nothing of his in them
+    if (startsWith(url, L"https://lib" + kEnd + L"/")) {   // the big parts, packed. Any viewer may read them; there is nothing of the user's in them
         static const std::map<std::wstring, int> parts = { { L"anton.woff2", 80 }, { L"instrument.woff2", 81 }, { L"syne.woff2", 82 }, { L"bricolage.woff2", 83 }, { L"archivo.woff2", 84 } }; auto name = url.substr(kEnd.size() + 12); head = L"Content-Type: application/octet-stream\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: ";
         if (startsWith(name, L"song/")) return song(t, a, name.substr(5));
-        if (startsWith(name, L"own-back.jpg")) { if (!readFile(s_.data + L"\\Player back.jpg", body)) return false; head = L"Content-Type: image/jpeg\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store"; }   // the picture he chose for behind his songs
+        if (startsWith(name, L"own-back.jpg")) { if (!readFile(s_.data + L"\\Player back.jpg", body)) return false; head = L"Content-Type: image/jpeg\r\nAccess-Control-Allow-Origin: *\r\nCache-Control: no-store"; }   // the picture the user chose for behind the user's songs
         else if (auto k = parts.find(name); k != parts.end()) { body = piece(k->second); head += L"max-age=3600"; }
         else {   // from the document tools
             auto f = toUtf8(name.substr(0, name.find(L'?'))) + ".gz"; if (f.find_first_not_of("abcdefghijklmnopqrstuvwxyz.") != std::string::npos) return false; head += L"no-store"; body = s_.parts.read(L"documents", f);
@@ -228,7 +228,7 @@ void Viewer::asked(const TabRef& t, const Json& m) {
     else if (what == L"tell") t->win->say(m[L"text"].text.substr(0, 200));
     else if (what == L"words") { auto f = wordsFile(d.path, d.size); auto& x = m[L"data"].text; if (x.empty()) DeleteFileW(f.c_str()); else if (x.size() < 6u << 20) { CreateDirectoryW((s_.data + L"\\Words").c_str(), nullptr); writeFile(f, toUtf8(x)); } if (auto& k = m[L"track"].text; !k.empty()) { if (x.empty()) DeleteFileW(trackFile(k).c_str()); else if (x.size() < 6u << 20) writeFile(trackFile(k), toUtf8(x)); } }   // also by the track, so the same song in another folder or under another name has them
     else if (what == L"at") { t->playPath = d.path; t->playAt = m[L"t"].number; }
-    else if (what == L"play" && t->view && (d.plays || m[L"how"].text == L"always" || (m[L"how"].text == L"open" && t->hush.empty() && t->win && t->win->shows(t)))) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // going on inside the player always plays. For the rest he chooses in the player's menu: a file he opens, also a tab that comes back, or never by itself. A file opened behind another tab waits
+    else if (what == L"play" && t->view && (d.plays || m[L"how"].text == L"always" || (m[L"how"].text == L"open" && t->hush.empty() && t->win && t->win->shows(t)))) Engine::cdp(t->view.Get(), L"", L"Runtime.evaluate", L"{\"expression\":\"window.peekStart&&peekStart()\",\"userGesture\":true}", {});   // going on inside the player always plays. For the rest the user chooses in the player's menu: a file the user opens, also a tab that comes back, or never by itself. A file opened behind another tab waits
     else if (what == L"tools") s_.tools.open(t);
     else if (what == L"phone") t->win->setPhone(!t->win->phone());
 }

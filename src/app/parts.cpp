@@ -20,7 +20,7 @@ static const std::map<std::wstring, std::pair<const wchar_t*, const wchar_t*>> k
 const PartFile* Parts::find(const std::wstring& n) { for (auto& p : kParts) if (n == p.name) return &p; return nullptr; }
 std::wstring Parts::folder() const { return s_.root + L"\\Parts"; }
 std::wstring Parts::fileOf(const PartFile& p) const { return folder() + L"\\" + packName(p.name, p.sha256); }
-// Unless he said otherwise: the document tools always, RedDot until it is refused in this profile, the games when asked for.
+// Unless the user said otherwise: the document tools always, RedDot until it is refused in this profile, the games when asked for.
 bool Parts::wanted(const std::wstring& n) const { auto k = choice_.find(n); if (k != choice_.end()) return k->second == 1; if (n == L"reddot") { auto r = s_.store.number.find(L"reddot"); return r == s_.store.number.end() || r->second != 2; } if (n == L"chess_engine") { auto* g = find(L"games"); return wanted(L"games") || (g && GetFileAttributesW(fileOf(*g).c_str()) != INVALID_FILE_ATTRIBUTES); } return n == L"documents"; }
 std::vector<std::wstring> Parts::wantedNow() const { std::vector<std::wstring> o; for (auto& p : kParts) if (wanted(p.name) || GetFileAttributesW(fileOf(p).c_str()) != INVALID_FILE_ATTRIBUTES) o.push_back(p.name); return o; }
 void Parts::begin() {

@@ -29,7 +29,7 @@ static Str b64(const Str& s) { Str o; for (size_t i = 0; i < s.size(); i += 3) {
 static Str unb64(const Str& s) { Str o; uint32_t v = 0; int n = 0; for (char c : s) { auto* p = c ? strchr(kB64, c) : nullptr; if (!p) continue; v = v << 6 | (uint32_t)(p - kB64); if (++n == 4) { o += put(v, 3); v = 0; n = 0; } } if (n == 3) o += put(v >> 2, 2); else if (n == 2) o += put(v >> 4, 1); return o; }
 
 static bool changes(const SongTags& t) { return t.noCover || !t.cover.empty(); }
-static SongTags read(const Str& f) { SongTags o; readTags(f, o); return o; }   // a line he left alone keeps its own form, also when it holds several artists
+static SongTags read(const Str& f) { SongTags o; readTags(f, o); return o; }   // a line the user left alone keeps its own form, also when it holds several artists
 
 // ---- MP3 ----
 struct Frame { Str id, body; U8 a = 0, b = 0; };

@@ -76,7 +76,7 @@ void Priority::tick() {
         if (!l.next || l.next > now + p.often * 2000ull) { l.next = now + wait(); continue; } if (now < l.next || l.busy) continue; l.next = now + wait(); alive(t, p); }
     if (now - ranked_ > 20000) { ranked_ = now; rank(); }
 }
-// One small sign of life: a scroll and back, a wander of the pointer, or his own recording.
+// One small sign of life: a scroll and back, a wander of the pointer, or their own recording.
 void Priority::alive(const TabRef& t, const Prior& p) {
     std::string s; Json j; if (!p.rec.empty() && some(0, 1) < .55 && readFile(folder() + L"\\" + p.rec + L".json", s) && Json::parse(s, j)) { std::vector<std::vector<double>> v; for (auto& k : j.items) { std::vector<double> o; for (auto& n : k.items) o.push_back(n.number); if (o.size() >= 4) v.push_back(o); } if (!v.empty()) { walk(t, v, p.clicks, false); return; } }
     std::vector<std::vector<double>> v; double at = 0, x = some(.2, .8), y = some(.2, .8); const bool scroll = p.scroll && (!p.pan || some(0, 1) < .5); if (!scroll && !p.pan) return;
@@ -84,13 +84,13 @@ void Priority::alive(const TabRef& t, const Prior& p) {
     else for (int legs = (int)some(1, 4); legs > 0; legs--) { double tx = some(.12, .88), ty = some(.12, .88), bx = (x + tx) / 2 + some(-.16, .16), by = (y + ty) / 2 + some(-.16, .16); int n = (int)some(12, 26); for (int i = 1; i <= n; i++) { double q = i / (double)n, e = q * q * (3 - 2 * q), u = 1 - e; v.push_back({ at += some(18, 44), 0, u * u * x + 2 * u * e * bx + e * e * tx + some(-.002, .002), u * u * y + 2 * u * e * by + e * e * ty + some(-.002, .002) }); } x = tx; y = ty; at += some(200, 1200); }
     walk(t, v, false, false);
 }
-// Each step: when (ms), what (0 move, 1 wheel, 2 click), where (parts of the page), how much. It ends the moment he comes back.
+// Each step: when (ms), what (0 move, 1 wheel, 2 click), where (parts of the page), how much. It ends the moment the user comes back.
 void Priority::walk(const TabRef& t, std::vector<std::vector<double>> v, bool clicks, bool show) {
     auto& l = life_[t->id]; l.busy++; const int turn = l.turn; look(); const POINT from = mouse_; auto all = std::make_shared<std::vector<std::vector<double>>>(std::move(v)); auto go = std::make_shared<std::function<void(size_t)>>(); const auto start = GetTickCount64(); int id = t->id;
     if (show) { std::wstring o = L"["; for (auto& s : *all) { o += (o.size() > 1 ? L",[" : L"[") + num(s[0]) + L"," + num(s[1]) + L"," + num(s[2] * 100) + L"," + num(s[3] * 100) + L"]"; } t->view->ExecuteScript((L"(v=>{const d=document.createElement('div');d.dataset.peekReplay='';d.style.cssText='position:fixed;z-index:2147483647;width:22px;height:22px;margin:-11px;border-radius:50%;background:#35d07f;opacity:.85;pointer-events:none;box-shadow:0 0 0 7px #35d07f44,0 0 18px #35d07f;transition:left .05s linear,top .05s linear';document.documentElement.append(d);const s=performance.now();let i=0;const f=()=>{const n=performance.now()-s;if(!d.isConnected)return;while(i<v.length&&v[i][0]<=n){d.style.left=v[i][2]+'%';d.style.top=v[i][3]+'%';if(v[i][1]==2)d.animate([{scale:1},{scale:.5},{scale:1}],260);i++}i<v.length?requestAnimationFrame(f):setTimeout(()=>d.remove(),700)};f()})(" + o + L"])").c_str(), nullptr); }
     *go = [this, t, all, go, start, clicks, show, id, turn, from](size_t i) {
         auto end = [&] { if (auto k = life_.find(id); k != life_.end()) k->second.busy = 0; *go = nullptr; }; look(); auto k = life_.find(id); const bool ours = k != life_.end() && k->second.turn == turn;
-        // Watching a replay: a press or a real move of the mouse means he takes over. Otherwise it ends the moment he opens the tab.
+        // Watching a replay: a press or a real move of the mouse means the user takes over. Otherwise it ends the moment the user opens the tab.
         const bool took = show ? std::abs(mouse_.x - from.x) + std::abs(mouse_.y - from.y) > 40 || (GetAsyncKeyState(VK_LBUTTON) & 0x8000) || (GetAsyncKeyState(VK_RBUTTON) & 0x8000) : !away(t);
         if (!t->win || !t->view || i >= all->size() || !ours || took) { if (show && t->view && i < all->size()) t->view->ExecuteScript(L"document.querySelectorAll('[data-peek-replay]').forEach(d=>d.remove())", nullptr); auto hold = go; end(); return; }
         RECT r; t->ctl->get_Bounds(&r); double z = 1; t->ctl->get_ZoomFactor(&z); const double w = (r.right - r.left) / scaleOf(t->win->hwnd()), h = (r.bottom - r.top) / scaleOf(t->win->hwnd());
@@ -99,7 +99,7 @@ void Priority::walk(const TabRef& t, std::vector<std::vector<double>> v, bool cl
         if (i >= all->size()) { auto hold = go; end(); return; } auto next = start + (ULONGLONG)(*all)[i][0], now = GetTickCount64(); t->win->after((UINT)std::clamp((long long)(next - now), 10LL, 60LL),   /* looks up often, so it ends within a blink */ [go, i] { if (*go) (*go)(i); }); };
     (*go)(0);
 }
-// ---- his own movements ----
+// ---- their own movements ----
 void Priority::record(const TabRef& t) {
     if (!t->win || t->url.empty()) return; auto* w = t->win; w->raise(); w->select(w->indexOf(t.get())); if (!t->view || t->loading) { w->after(900, [this, t] { if (t->win) record(t); }); return; } recording_ = t->id; note("priority", L"recording in tab " + std::to_wstring(t->id));
     t->view->ExecuteScript(L"(()=>{if(window.__peekRec)return;window.__peekRec=1;const w=chrome.webview,post=w.postMessage.bind(w),v=[],s=performance.now(),at=()=>Math.round(performance.now()-s),r=n=>Math.round(n*1000)/1000;let last=0;"

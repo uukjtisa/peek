@@ -18,7 +18,8 @@ struct Row {
 };
 // `at` is a screen point: the menu's top right corner when `fromRight`, else its top left.
 // The menu closes before `pick` runs. `tag` lets a second press on the same button close it.
-void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick);
+void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick, std::function<void()> gone = {});   // gone: closed without picking anything
+void menuRight(std::function<void(int, POINT)> f);   // what a right click on a row of the menu that is open does; the menu closes first
 bool menuOpen();
 bool menuJustClosed(int tag);
 void closeMenu();

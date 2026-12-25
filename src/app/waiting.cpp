@@ -17,7 +17,7 @@ const wchar_t* Window::drawnScript() {
         L"const tell=()=>{if(only()){post({do:'drawn',id:'check'});const t=setInterval(()=>{if(!only()){clearInterval(t);post({do:'drawn',id:''})}},300)}else post({do:'drawn',id:''})};"
         L"try{new PerformanceObserver((l,o)=>{o.disconnect();tell()}).observe({type:'paint',buffered:true})}catch{}})()";
 }
-// His rule (2026-12-24): a tab that comes back doesn't start playing. Until he has clicked or typed in that page, starting sound or video is refused the way
+// The user's rule (2026-12-24): a tab that comes back doesn't start playing. Until the user has clicked or typed in that page, starting sound or video is refused the way
 // the engine itself refuses it, which every player knows how to take: it waits, with its play button showing. Silent decoration written into the page still moves.
 const wchar_t* Window::hushScript() {
     return L"(()=>{const P=HTMLMediaElement.prototype,play=P.play,ok=()=>navigator.userActivation&&navigator.userActivation.hasBeenActive,deco=m=>m.muted&&m.hasAttribute('muted')&&m.hasAttribute('autoplay')&&!m.controls;"
@@ -47,7 +47,7 @@ void Window::uncover(const TabPtr& t) {
 }
 void Window::drawn(const TabPtr& t, bool check) {
     if (!check) { if (!t->failed) t->tries = 0; t->drew = true; t->checking = 0; uncover(t); return; }
-    auto now = GetTickCount64(); if (!t->checking) { t->checking = now; after(12000, [t, now] { if (t->win && t->checking == now) { t->drew = true; t->win->uncover(t); } }); } else if (now - t->checking > 12000) return;   // however it ends, he sees the page by then
+    auto now = GetTickCount64(); if (!t->checking) { t->checking = now; after(12000, [t, now] { if (t->win && t->checking == now) { t->drew = true; t->win->uncover(t); } }); } else if (now - t->checking > 12000) return;   // however it ends, the user sees the page by then
     if (t->cover != 2) { t->since = now; coverUp(t); }
 }
 // One pane for each side of a split.

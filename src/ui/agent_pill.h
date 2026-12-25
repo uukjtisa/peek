@@ -5,7 +5,7 @@
 #include <string>
 struct AgentPill {
     std::wstring name, full; int state = 1; bool brief = true;   // name: what it shows. full: what it shows under the mouse
-    int x = -1, y = -1;                                          // where he left it, -1 for the usual place
+    int x = -1, y = -1;                                          // where the user left it, -1 for the usual place
     std::function<void(POINT)> menu, call; std::function<void()> stop; std::function<void(int, int)> moved;
 };
 void showAgentPill(AgentPill p); void hideAgentPill(); HWND agentPill();

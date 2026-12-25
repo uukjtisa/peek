@@ -38,7 +38,7 @@ std::vector<std::string> addresses() {
     for (; a; a = a->Next) if (a->OperStatus == IfOperStatusUp && a->FirstGatewayAddress && a->IfType != IF_TYPE_SOFTWARE_LOOPBACK) for (auto* u = a->FirstUnicastAddress; u; u = u->Next) { auto* s = (sockaddr_in*)u->Address.lpSockaddr; if (s->sin_family != AF_INET || !homeNetwork(ntohl(s->sin_addr.s_addr))) continue; char t[32]; inet_ntop(AF_INET, &s->sin_addr, t, 32); o.push_back(t); } return o;
 }
 std::string sceneOf(const std::wstring& s) { std::string o; for (wchar_t c : s.substr(0, 20)) if (c >= L'a' && c <= L'z') o += (char)c; return o; }
-// Only a network Windows calls private, or one he said is his own: in a café Peek stays silent.
+// Only a network Windows calls private, or one the user said is their own: in a café Peek stays silent.
 bool strangeNetwork(const std::wstring& trusted, std::wstring* now = nullptr) {
     ComPtr<INetworkListManager> m; ComPtr<IEnumNetworks> e; if (FAILED(CoCreateInstance(CLSID_NetworkListManager, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&m))) || FAILED(m->GetNetworks(NLM_ENUM_NETWORK_CONNECTED, &e))) return true; bool any = false, good = false; ComPtr<INetwork> n; ULONG got = 0;
     while (e->Next(1, &n, &got) == S_OK && got) { any = true; NLM_NETWORK_CATEGORY c = NLM_NETWORK_CATEGORY_PUBLIC; n->GetCategory(&c); GUID g{}; n->GetNetworkId(&g); wchar_t t[48]; StringFromGUID2(g, t, 48); if (now) *now += t; if (c != NLM_NETWORK_CATEGORY_PUBLIC || trusted.find(t) != std::wstring::npos) good = true; n.Reset(); } return any && !good;
@@ -52,7 +52,7 @@ std::wstring Extras::dropFolder() const { return drop_.empty() ? s_.downloadFold
 void Extras::onWindow(std::function<void()> f) { auto* go = new std::function<void()>(std::move(f)); if (!PostMessageW(s_.hub, kLater, 0, (LPARAM)go)) delete go; }
 void Extras::load() {
     std::string s; Json j; if (!readFile(s_.data + L"\\extras.json", s) || !Json::parse(s, j)) return; auto flag = [&](const wchar_t* k, bool was) { return j[k].kind == Json::Bool ? j[k].flag : was; };
-    share_ = flag(L"share", false); sync_ = flag(L"sync", false) && j[L"v"].number >= 2; codes_ = flag(L"codes", true);   /* before v 2 it was on by itself: his "it shouldn't do that" */ open_ = flag(L"open", false); send_ = flag(L"send", true); ambient_ = flag(L"ambient", true); home_ = flag(L"home", true); links_ = flag(L"links", false); drop_ = j[L"drop"].text; own_ = toUtf8(j[L"own"].text); folder_ = j[L"trusted"].text; port_ = std::clamp((int)j[L"port"].number, 4790, 4799); if (j[L"rev"].number > 0) rev_ = (long long)j[L"rev"].number;
+    share_ = flag(L"share", false); sync_ = flag(L"sync", false) && j[L"v"].number >= 2; codes_ = flag(L"codes", true);   /* before v 2 it was on by itself: the user's "it shouldn't do that" */ open_ = flag(L"open", false); send_ = flag(L"send", true); ambient_ = flag(L"ambient", true); home_ = flag(L"home", true); links_ = flag(L"links", false); drop_ = j[L"drop"].text; own_ = toUtf8(j[L"own"].text); folder_ = j[L"trusted"].text; port_ = std::clamp((int)j[L"port"].number, 4790, 4799); if (j[L"rev"].number > 0) rev_ = (long long)j[L"rev"].number;
     for (auto& d : j[L"devices"].items) if (!d[L"print"].text.empty()) all_.push_back({ toUtf8(d[L"print"].text), toUtf8(d[L"name"].text), toUtf8(d[L"kind"].text), (long long)d[L"seen"].number }); for (auto& [k, v] : j[L"browsers"].fields) browsers_[toUtf8(k)] = (long long)v.number;
 }
 void Extras::save() {   // with the lock held
@@ -81,7 +81,7 @@ out:
     auto word = r.code == 200 ? "OK" : r.code == 302 ? "Found" : r.code == 403 ? "Forbidden" : r.code == 404 ? "Not Found" : "Error";
     sendAll((SOCKET)k, "HTTP/1.1 " + std::to_string(r.code) + " " + word + "\r\nContent-Type: " + r.type + "\r\nContent-Length: " + std::to_string(r.body.size()) + "\r\nConnection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" + r.more + "\r\n" + (a.method == "HEAD" ? "" : r.body)); wipe(b);
 }
-// 0 nobody Peek knows, 1 a device he let in, 2 the extension in another browser of this PC
+// 0 nobody Peek knows, 1 a device the user let in, 2 the extension in another browser of this PC
 int Extras::who(const WebAsk& a, bool here, std::string& name) {
     std::lock_guard g(lock_); auto h = a.head.find("authorization"); if (here && !own_.empty() && h != a.head.end() && h->second.size() == own_.size() + 7 && sameBytes(h->second, "Bearer " + own_)) { name = "This PC"; return 2; } auto k = cookieOf(a, "pk"); if (k.size() != 64) return 0; auto p = print(k);
     for (auto& d : all_) if (sameBytes(d.print, p)) { auto now = time(nullptr); if (now - d.seen > 60) { d.seen = now; save(); } name = d.name; return 1; } return 0;
@@ -96,7 +96,7 @@ Extras::Reply Extras::answer(const WebAsk& a, const std::string& body, bool here
     if (a.path == "/icon.png" || a.path == "/favicon.ico") return { 200, "image/png", piece(94) };
     if (a.path == "/api/pair") {
         std::string agent = a.head.count("user-agent") ? a.head.at("user-agent") : "", kind; auto from = deviceName(agent, kind); if (!share_) return { 403 };
-        if (post) { Json j; std::string id; { std::lock_guard g(lock_); if (codes_ ? !Json::parse(body, j) || !pair_.guess(toUtf8(j[L"code"].text), GetTickCount64()) : GetTickCount64() - knock_ < 8000) return { 403, "text/plain", "No." }; knock_ = GetTickCount64(); id = key();   /* without codes: one question at a time on his screen */ asks_[id] = { 0, "" }; }
+        if (post) { Json j; std::string id; { std::lock_guard g(lock_); if (codes_ ? !Json::parse(body, j) || !pair_.guess(toUtf8(j[L"code"].text), GetTickCount64()) : GetTickCount64() - knock_ < 8000) return { 403, "text/plain", "No." }; knock_ = GetTickCount64(); id = key();   /* without codes: one question at a time on the user's screen */ asks_[id] = { 0, "" }; }
             onWindow([this, id, from, kind, codes = codes_] { tell(); if (!s_.last) return; auto end = [this, id, from, kind](bool yes) { std::lock_guard g(lock_); auto i = asks_.find(id); if (i == asks_.end() || i->second.first) return; if (!yes) { i->second = { 2, "" }; return; } auto k = key(); i->second = { 1, k }; all_.push_back({ print(k), toUtf8(from), kind, time(nullptr) }); save(); note("extras", L"let a device in"); };
                 card(s_.last->hwnd(), L"Let this device in?", from + (codes ? L" typed the right code." : L" asks to open your home. Only say yes if it is yours.") + L" It can use what you ticked in Extras.", { L"Let it in", L"No" }, [this, end](int b) { closeCard(); end(b == 0); tell(); }, true, [end] { end(false); }); FlashWindow(s_.last->hwnd(), TRUE); }); return json("{\"id\":\"" + id + "\"}"); }
         std::lock_guard g(lock_); auto i = asks_.find(arg("id")); if (i == asks_.end()) return { 404 }; auto [s, key] = i->second; if (s) asks_.erase(i); auto r = json("{\"s\":" + std::to_string(s) + "}"); if (s == 1) r.more = "Set-Cookie: pk=" + key + "; Path=/; Max-Age=34560000; HttpOnly; SameSite=Strict\r\n"; return r;

@@ -28,7 +28,7 @@ void Window::pair(const TabPtr& a, const TabPtr& b, bool bRight) {
     if (phone_) setPhone(false); note("split", L"tab " + std::to_wstring(a->id) + L" beside tab " + std::to_wstring(b->id)); select(indexOf(b.get())); handsUntil_ = GetTickCount64() + 3500; bar_.relayout();
 }
 void Window::unpair(const TabPtr& t, bool show) { auto m = t ? t->mate.lock() : nullptr; if (t) t->mate.reset(); if (m && m->mate.lock() == t) m->mate.reset(); if (m && t->win == this) { bool moved = comeBack(t); if (comeBack(m) || moved) bar_.relayout(); } if (m && show && !tabs_.empty()) { showNow(); layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); later(); } }
-// A pinned tab split with one that isn't: by his choice the pinned one comes over (0), the other one does (1), or both stay (2). The visitor goes back when the split ends.
+// A pinned tab split with one that isn't: by the user's choice the pinned one comes over (0), the other one does (1), or both stay (2). The visitor goes back when the split ends.
 bool Window::inPins(const TabPtr& t) const { auto m = t && t->win ? t->win->mateOf(t) : nullptr; int how = store_.number[L"pinsplit"]; return !m || m->pinned == t->pinned || how == 2 ? t->pinned : how == 1; }
 bool Window::together(const TabPtr& t) const { auto m = t && t->win ? t->win->mateOf(t) : nullptr; return m && inPins(m) == inPins(t); }
 void Window::visit(const TabPtr& a) {

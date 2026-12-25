@@ -29,7 +29,7 @@ private:
     void count(const Visit& v); void recount(); int cut(const std::function<bool(const Visit&)>& bad);
 };
 
-struct Mark { int id = 0; std::wstring url, title, folder; long long at = 0; };   // folder: empty when it is in none
+struct Mark { int id = 0; std::wstring url, title, folder; long long at = 0; bool off = false; };   // folder: empty when it is in none. off: not shown on the bar
 class Bookmarks {
 public:
     void load(const std::wstring& file); bool save() const;

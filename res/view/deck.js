@@ -1,5 +1,5 @@
 
-// The slime disc. The liquid ring, the colours and the kick map come from his own Disc Visualizer. The record under your hand is Peek's own.
+// The slime disc. The liquid ring, the colours and the kick map come from their own Disc Visualizer. The record under your hand is Peek's own.
 // The song itself keeps playing through the normal player; the record takes over only while it is held, spinning down or getting back to speed.
 const slimeDeck = (api) => {
   const TURN = 200, TAIL = 0.02;   // a record at 33 and a third turns 200 degrees a second
@@ -218,7 +218,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   let bgArt = null, discArt = null;
   function buildArt() {
     if (!W) return;
-    const own = api.back?.(W, H);   // his choice of background; without one it is the cover, as ever
+    const own = api.back?.(W, H);   // the user's choice of background; without one it is the cover, as ever
     bgArt = own || document.createElement('canvas');
     const bw = Math.ceil(W / 2), bh = Math.ceil(H / 2);
     if (!own) { bgArt.width = bw; bgArt.height = bh; }
@@ -300,7 +300,7 @@ registerProcessor('peek-record', class extends AudioWorkletProcessor {
   const drops = [];
   const waves = [];   // { a: centre angle on the ring (rad), hw: half-width (rad), gain, env, live }
   let wallHits = 0, lastWaveAt = 0;
-  let power = 1;   // how strong the wave is: his choice, and calmer beside lyrics
+  let power = 1;   // how strong the wave is: the user's choice, and calmer beside lyrics
   let ringRot = 0;   // follows the platter, slower — scratching drags the wave round too
   const TAU = Math.PI * 2;
   const nodeAngle = (i) => (i / N) * TAU - Math.PI / 2 + ringRot;

@@ -33,7 +33,7 @@ class Window; struct Tab;
 // Other launches and other profiles send this to the hub window (WM_COPYDATA). Lines: "profiles" (their list changed), "quit", "phone", "reload", "ext <folder>", "open <url>".
 constexpr ULONG_PTR kOpenMessage = 0x5045454B;
 
-struct OwnFile { std::wstring file, kind, name; };   // a background of his: pic, moves (a GIF) or film
+struct OwnFile { std::wstring file, kind, name; };   // a background of the user's: pic, moves (a GIF) or film
 struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
     std::wstring windowClass, data, root, me;   // root: where Peek keeps everything. data: this profile's part of it, `me`
@@ -76,7 +76,7 @@ struct Shared {
     std::wstring ownFolder() const; void ownOpen(ICoreWebView2* v) const; void ownPick(); void ownTake(const std::vector<std::wstring>& paths); void ownTakeBytes(const std::string& b); void ownAdded(const std::vector<OwnFile>& got, const std::wstring& why); void ownDrop(const std::wstring& file);   // see backgrounds.cpp
     void updateAsked(const std::wstring& what); void homeAsked(Tab* from, const std::wstring& what, const std::wstring& id); void addToHome(const std::wstring& title, const std::wstring& url);
     std::set<std::wstring> trusted; void tellGames(const std::shared_ptr<Tab>& t);   // trusted: sites let through despite their certificate, until Peek closes. tellGames: the page a game was opened from is there now
-    int bringDownloads(std::vector<Saved> more); std::set<std::wstring> agreed;   // agreed: extensions he ticked on the import page, so they aren't asked about again
+    int bringDownloads(std::vector<Saved> more); std::set<std::wstring> agreed;   // agreed: extensions the user ticked on the import page, so they aren't asked about again
     std::wstring dlWords; int dlShown = 150;   // what the downloads page shows of a long list
     void tellParts(); void tellSettingsPages(const std::wstring& json); void weighStorage(); void storageAsked(Window* w, const std::wstring& what); void moveTo(Window* w, const std::wstring& to); void redDot();   // redDot: puts it in, or its new version, once its part is here
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
@@ -86,6 +86,7 @@ struct Shared {
     void tellPages(const Tab* only = nullptr); std::wstring extensionMore(const Extension& e) const;
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
     void extensionSays(const std::wstring& news, bool secret = false);                // "tab?u=..." or "behind?u=...", see Extensions::bridge
+    bool testing = GetEnvironmentVariableW(L"PEEK_TEST_MENU", nullptr, 0) != 0;   // the tests ask for more in the log
     void extensionTells(const std::wstring& url, bool secret);   // the same news reaches every open view: heard once
     bool takeBehind(const std::wstring& url);                    // should this new tab open behind the current one?
     std::vector<std::pair<std::wstring, ULONGLONG>> behind;

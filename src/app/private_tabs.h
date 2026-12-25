@@ -1,4 +1,4 @@
-// What he can set for private tabs: how they look, a lock with his PIN, a panic key, staying out of screenshots, and sites that always open in one.
+// What the user can set for private tabs: how they look, a lock with the user's PIN, a panic key, staying out of screenshots, and sites that always open in one.
 #pragma once
 #include <windows.h>
 #include <memory>

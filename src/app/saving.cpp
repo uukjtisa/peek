@@ -37,7 +37,7 @@ void Saving::finish(const std::shared_ptr<Live>& l, int state) {
     s_.store.saveDownloads(); s_.tellPages(); SetTimer(s_.hub, kSavingTimer, 400, nullptr); tick();
 }
 bool Saving::busy(const std::shared_ptr<Tab>& t) const { return std::any_of(live_.begin(), live_.end(), [&](auto& l) { return !l->ended && l->tab.lock() == t; }); }
-// The engine ties a download to the page it came from. With the page gone it still wrote the file, but told nobody: the list stood still and its buttons did nothing (his bug, 2026-12-24).
+// The engine ties a download to the page it came from. With the page gone it still wrote the file, but told nobody: the list stood still and its buttons did nothing (the user's bug, 2026-12-24).
 bool Saving::hold(const std::shared_ptr<Tab>& t) {
     if (!t->ctl || !t->view || s_.quitting || !busy(t)) return false; for (auto& l : live_) if (!l->ended && l->tab.lock() == t) { l->ctl = t->ctl; l->view = t->view; }
     ComPtr<ICoreWebView2_8> v; if (SUCCEEDED(t->view.As(&v))) v->put_IsMuted(TRUE); t->ctl->put_IsVisible(FALSE); t->ctl->put_ParentWindow(s_.hub); note("download", L"goes on without its tab");
