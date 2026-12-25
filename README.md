@@ -112,6 +112,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **PDFs**, from your PC or a website, open in Peek's own viewer: pages and contents at the side, search, highlights, drawing, text, notes, your signature,
   forms, reading aloud and dark paper. Marks are saved in the PDF itself, so other programs see them too, and unsaved ones are kept if something closes.
 - **Printing** shows every page as it will come out. Click a page to leave it out, pick paper, direction and pages per side, or save it as a PDF. It is the same window for websites and PDFs.
+- **For tests:** `peek --headless --remote-debugging-port=9222 page.html` runs one bare page that never shows on screen, with the switches headless Chrome uses. It also takes
+  `--screenshot=FILE` and `--dump-dom`. It is muted, uses none of your data, and a game in it can't grab your mouse.
 - Web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
