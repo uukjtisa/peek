@@ -3,7 +3,7 @@
 if(D.panels.themeName=='dark')document.documentElement.classList.add('dark');let S=null,T=null,was='',wide=true,own=false;
 // Which tab this is: the page hands Peek a word only this panel knows. A page can't steer anything with it, orders go another way.
 const hello=()=>D.inspectedWindow.eval("try{chrome.webview.postMessage('peek-tools:"+me+"')}catch(e){}");
-const tell=(d,v='',k='')=>chrome.runtime.sendMessage({k:me,do:d,n:k,v:String(v)}).then(()=>{for(const t of[60,250,700])setTimeout(look,t)});
+const tell=async(d,v='',k='')=>{for(let i=0;i<6;i++){if(await chrome.runtime.sendMessage({k:me,do:d,n:k,v:String(v)}).catch(()=>0)){for(const t of[60,250,700])setTimeout(look,t);return}hello();await new Promise(r=>setTimeout(r,500))}};   // nobody there: hello() makes Peek listen again
 async function look(){try{S=await(await fetch('state.json',{cache:'no-store'})).json();T=S.tabs[me]||null}catch{return}const j=JSON.stringify([S.net,T]);if(j!=was){was=j;draw()}}
 const seg=(k,o,now)=>'<div class="seg">'+o.map(([v,t])=>'<button data-k="'+k+'" data-v="'+v+'" aria-pressed="'+(String(now)==String(v))+'">'+t+'</button>').join('')+'</div>',row=(t,s,c)=>'<div class="r"><span>'+t+(s?'<small>'+s+'</small>':'')+'</span>'+c+'</div>',sw=(k,on,t)=>'<button class="sw" role="switch" data-t="'+k+'" aria-checked="'+!!on+'" aria-label="'+t+'"></button>',tog=(k,t,s)=>row(t,s,sw(k,T[k],t)),act=(v,t,c)=>'<button data-a="'+v+'"'+(c?' class="x"':'')+'>'+t+'</button>';
 const pick=(k,o,now)=>'<select data-p="'+k+'" aria-label="'+k+'">'+(o.some(x=>String(x[0])==String(now))?'':'<option selected value="'+now+'">'+now+'</option>')+o.map(([v,t])=>'<option value="'+v+'"'+(String(v)==String(now)?' selected':'')+'>'+t+'</option>').join('')+'</select>';

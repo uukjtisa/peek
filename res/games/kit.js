@@ -60,7 +60,10 @@ function grab(cv, want) {
   let t = 0, n = 0, line = null; const has = () => document.pointerLockElement == cv, ask = () => { const no = () => {}, plain = () => { try { cv.requestPointerLock()?.catch?.(no); } catch {} }; try { cv.requestPointerLock({ unadjustedMovement: true })?.catch?.(e => { if (e?.name == 'NotSupportedError') plain(); }); } catch { plain(); } };
   const say = on => { if (on && !line) { line = document.createElement('div'); line.className = 'nomouse'; line.textContent = 'Click to aim with the mouse'; document.body.append(line); } else if (!on && line) { line.remove(); line = null; } };
   const take = () => { wake(); n = 0; clearInterval(t); if (has()) return; ask(); t = setInterval(() => { if (has() || !want() || ++n > 11) { clearInterval(t); say(!has() && want()); } else ask(); }, 250); };
-  cv.addEventListener('mousedown', () => { if (!has() && want()) take(); }); document.addEventListener('pointerlockchange', () => { if (has()) say(false); }); setInterval(() => { if (line && !want()) say(false); }, 400); return take;
+  cv.addEventListener('mousedown', () => { if (!has() && want()) take(); }); document.addEventListener('pointerlockchange', () => { if (has()) say(false); }); setInterval(() => { if (line && !want()) say(false); }, 400);
+  // While it is played every key belongs to the game: Peek holds its shortcuts back (Ctrl+W would close the tab), and Ctrl with the wheel doesn't zoom
+  let mine = false; const tell = () => { const w = !!want(); if (w != mine) { mine = w; try { chrome.webview.postMessage({ do: 'game-keys', id: w ? '1' : '0' }); } catch {} } }; setInterval(tell, 100); document.addEventListener('pointerlockchange', tell);
+  addEventListener('wheel', e => { if (e.ctrlKey && want()) e.preventDefault(); }, { passive: false, capture: true }); addEventListener('keydown', e => { if ((e.ctrlKey || e.altKey) && want()) e.preventDefault(); }, true); return take;
 }
 return { $, clamp, lerp, rnd, pick, TAU, store, opt, keep, play, loop, ready, room, wake, run, worker, key, grab, binds, keyName, setKey, pause, get paused() { return paused; }, SR, get ac() { return ac; } };
 })();

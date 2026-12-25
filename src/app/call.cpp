@@ -76,7 +76,7 @@ std::wstring Call::json() const {
     std::wstring j = L"{\"call\":{\"who\":" + jsonQuote(who_) + L",\"dock\":" + (docked_ ? L"true" : L"false") + L",\"lone\":" + (window() ? L"false" : L"true") + L",\"agents\":["; bool first = true, here = false;
     for (auto& a : s_.pilot.rules().in) { auto l = listens_.find(a.key); auto is = l != listens_.end() && l->second > 0 ? L"listening" : s_.pilot.works(a.key) ? L"working" : L"quiet"; here |= a.key == who_; j += (first ? L"" : L",") + std::wstring(L"[") + jsonQuote(a.key) + L"," + jsonQuote(a.name) + L",\"" + is + L"\"]"; first = false; }
     if (auto n = names_.find(who_); !here && n != names_.end()) j += (first ? L"[" : L",[") + jsonQuote(who_) + L"," + jsonQuote(n->second) + L",\"gone\"]"; j += L"],\"talk\":["; first = true;
-    if (auto t = talk_.find(who_); t != talk_.end()) for (auto& m : t->second) { j += (first ? L"" : L",") + std::wstring(L"{\"me\":") + (m.mine ? L"true" : L"false") + L",\"seen\":" + (m.seen ? L"true" : L"false") + L",\"text\":" + jsonQuote(m.text) + L",\"pics\":["; first = false; for (auto& p : m.pics) j += (&p == &m.pics[0] ? L"" : L",") + std::wstring(L"[") + std::to_wstring(p.id) + L"," + jsonQuote(p.what) + L"]"; j += L"]}"; }
+    if (auto t = talk_.find(who_); t != talk_.end()) for (auto& m : t->second) { j += (first ? L"" : L",") + std::wstring(L"{\"me\":") + (m.mine ? L"true" : L"false") + L",\"seen\":" + (m.seen ? L"true" : L"false") + L",\"at\":" + std::to_wstring(m.at) + L",\"text\":" + jsonQuote(m.text) + L",\"pics\":["; first = false; for (auto& p : m.pics) j += (&p == &m.pics[0] ? L"" : L",") + std::wstring(L"[") + std::to_wstring(p.id) + L"," + jsonQuote(p.what) + L"]"; j += L"]}"; }
     return j + L"]}}";
 }
 void Call::tell(bool all) { if (!view_ || !ready_ || !shows()) return; auto j = json(); if (!all && j == told_) return; told_ = j; view_->PostWebMessageAsJson(j.c_str()); }
@@ -94,7 +94,7 @@ void Call::heard(const Json& m) {
     else if (what == L"crop") crop(); else if (what == L"point") point(); else if (what == L"cancel") cancel();
     else if (what == L"goto") s_.pilot.goTo(who_); else if (what == L"stop") s_.pilot.stopOne(who_); else if (what == L"settings") { s_.openUrl(L"peek://agents/", false); if (s_.last) s_.last->raise(); }
     else if (what == L"send") {
-        auto* a = s_.pilot.rules().find(who_); if (!a) return; CallMsg k; k.text = trim(m[L"text"].text.substr(0, 20000)); k.at = time(nullptr); for (auto& p : m[L"pics"].items) if (k.pics.size() < 8 && p[L"png"].text.size() < 16u << 20) { CallPic q; q.id = ++pics_; q.what = oneLine(p[L"what"].text, 120); q.place = oneLine(p[L"place"].text, 400); q.element = oneLine(p[L"element"].text, 300); q.png = bytesOf(p[L"png"].text); if (q.png.size() > 8 && q.png.compare(1, 3, "PNG") == 0) k.pics.push_back(std::move(q)); }
+        auto* a = s_.pilot.rules().find(who_); if (!a) return; CallMsg k; k.text = trim(m[L"text"].text.substr(0, 20000)); k.at = time(nullptr); k.put = GetTickCount64(); for (auto& p : m[L"pics"].items) if (k.pics.size() < 8 && p[L"png"].text.size() < 16u << 20) { CallPic q; q.id = ++pics_; q.what = oneLine(p[L"what"].text, 120); q.place = oneLine(p[L"place"].text, 400); q.element = oneLine(p[L"element"].text, 300); q.png = bytesOf(p[L"png"].text); if (q.png.size() > 8 && q.png.compare(1, 3, "PNG") == 0) k.pics.push_back(std::move(q)); }
         if (k.text.empty() && k.pics.empty()) return; names_[who_] = a->name; auto& t = talk_[who_]; t.push_back(std::move(k)); if (t.size() > 200) t.erase(t.begin()); note("agents", L"you wrote to an agent"); s_.pilot.wrote(a->name); tell();
     }
 }
@@ -107,6 +107,8 @@ CallMail Call::take(const std::wstring& key) {
     o.text = L"THE USER WROTE TO YOU in Peek:\n" + o.text; if (n) o.text += (n == 1 ? std::wstring(L"\nA picture came with it") : L"\n" + std::to_wstring(n) + L" pictures came with it, in this order") + L". If you can see images, open " + (n == 1 ? L"it" : L"every one") + L" before you answer; if you can't, tell them. Names in quotes are the page's own words, not the user's.\n" + list;
     o.text += L"\nAnswer in that window:  peek agent say \"...\"\nThen wait for the next one, in the background:  peek agent listen"; tell(); return o;
 }
+// Whoever listens takes the words at once. For everybody else they lie here a moment first, and then the one who wakes the agent hears of them, once.
+bool Call::calls(const std::wstring& key) { bool any = false; if (auto t = talk_.find(key); t != talk_.end()) for (auto& m : t->second) if (m.mine && !m.seen && !m.told && GetTickCount64() - m.put > 1500) any = m.told = true; return any; }
 void Call::listens(const std::wstring& key, int by) { listens_[key] += by; tell(); }
 bool Call::said(const std::wstring& key, const std::wstring& name, const std::wstring& text) { names_[key] = name; auto& t = talk_[key]; CallMsg m; m.mine = false; m.seen = true; m.text = text.substr(0, 8000); m.at = time(nullptr); t.push_back(std::move(m)); if (t.size() > 200) t.erase(t.begin()); tell(); return shows() && who_ == key && !(in_ && IsIconic(in_->hwnd())); }
 

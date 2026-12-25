@@ -11,13 +11,13 @@
 
 struct Shared; struct Tab; struct Json; class Window;
 struct CallPic { int id = 0; std::wstring what, place, element; std::string png; };                    // what: "button “Buy”", a cropped piece, or a picture of his
-struct CallMsg { bool mine = true, seen = false; std::wstring text; std::vector<CallPic> pics; long long at = 0; };
+struct CallMsg { bool mine = true, seen = false, told = false; unsigned long long put = 0; std::wstring text; std::vector<CallPic> pics; long long at = 0; };
 struct CallMail { std::wstring text; std::vector<std::pair<std::wstring, std::string>> files; };
 class Call {
 public:
     explicit Call(Shared& s) : s_(s) {}
     void toggle(Window* w, POINT at, bool lone); void shut();                      // lone: from the pill above all windows, so it belongs to no window of Peek
-    bool waits(const std::wstring& key) const; CallMail take(const std::wstring& key); void listens(const std::wstring& key, int by);   // an agent's side of it
+    bool waits(const std::wstring& key) const; CallMail take(const std::wstring& key); void listens(const std::wstring& key, int by); bool calls(const std::wstring& key);   // calls: something is waiting that it wasn't woken for yet   // an agent's side of it
     bool said(const std::wstring& key, const std::wstring& name, const std::wstring& text);   // true: he can see it here
     void changed(); void gone(const Window* w); void end();                        // the agents changed; a window closed; the engine or Peek ends
     float dock(const Window* w) const; void place(Window* w); std::string picture(int id) const;

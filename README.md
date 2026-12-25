@@ -103,7 +103,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   diagrams), pictures you can crop and draw on, a video player with instant previews, frame by frame, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
   moves with the beat, shows lyrics, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
 - **The music player** goes from song to song without a gap, or lets them flow into each other. It has a queue, playlists as normal `.m3u8`
-  files, the same loudness for every song, and lyrics that light up word by word. No timed lyrics? Tap them in yourself. Fix a song's title,
+  files, the same loudness for every song, and lyrics that light up word by word. When only the start of each line is known, the words dance to it instead. No timed lyrics? Tap them in yourself. Fix a song's title,
   artist and cover, turn a line into a picture, and share your whole look as a code. Nearly everything about how it looks is a slider.
 - **PDFs** open in a tab too, and web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and

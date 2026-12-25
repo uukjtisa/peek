@@ -19,6 +19,8 @@ bigF:{g:'lyrics',t:'Its font',d:'title',n:3,o:[['title','Like the title'],['same
 spot:{g:'lyrics',t:'Light behind the words',d:1,r:[0,2,.1],f:v=>v?pct(v):'None',w:'glow spot'},
 come:{g:'lyrics',t:'A line comes',d:'rise',n:3,o:[['rise','Rising'],['drop','Falling in'],['zoom','Growing'],['fade','Fading in'],['voice','With the voice']],w:'appear animation enter'},
 leave:{g:'lyrics',t:'A line leaves',d:'light',n:3,o:[['light','As light'],['float','Floating up'],['fall','Falling'],['burst','Bursting'],['fade','Fading']],w:'disappear animation exit'},
+loose:{g:'lyrics',t:'Words Peek isn\u2019t sure of',d:'wave',n:4,o:[['wave','Wave'],['hop','Hop'],['sway','Sway'],['guess','Guess them']],m:1,w:'dance timing unsure move lyrics'},
+looseM:{g:'lyrics',t:'How much they move',d:1,r:[0,2.4,.1],f:v=>v?pct(v):'Still',w:'dance wave hop sway'},
 early:{g:'lyrics',t:'Comes earlier',d:0,r:[0,2.5,.1],f:secs,w:'timing read ahead'},
 stay:{g:'lyrics',t:'Stays longer',d:0,r:[0,4,.1],f:secs,w:'timing'},
 next:{g:'lyrics',t:'Next line faintly below',d:false,w:'preview upcoming'},
