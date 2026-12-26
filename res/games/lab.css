@@ -33,3 +33,6 @@ body{overflow:hidden;user-select:none}#c{position:fixed;inset:0;width:100vw;heig
 @media(max-width:1020px){#turns{bottom:74px}#turns output{display:none}#over{bottom:118px}}
 @media(max-width:700px){#turns .dim,#turns input{display:none}#turns{padding:4px}}
 @media(max-height:470px){#turns{display:none}}
+#slowbox{top:74px;right:14px;align-items:center;gap:4px;padding:4px 6px 4px 13px;font-size:12.5px}#slowbox button{padding:4px 9px;font-size:12.5px}#slowbox input{width:112px;margin:0 4px;accent-color:var(--accent)}#slowbox output{min-width:34px;font-variant-numeric:tabular-nums}#slowbox .ic{font-size:11px}#slowbox[hidden]{display:none}@media(max-width:700px){#slowbox .dim,#slowbox [data-v]{display:none}}
+.skl{display:grid;grid-template-columns:76px 112px 26px;gap:8px;align-items:center;padding:5px 11px;font-size:12.5px}.skl input{width:112px;margin:0;accent-color:var(--accent)}.skl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}.cm.sub .seg button{padding:6px 8px}
+.cm.sub{max-width:312px;overflow-x:hidden}.cm.sub .seg button{padding:6px 5px}
