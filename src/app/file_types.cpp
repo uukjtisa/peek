@@ -8,7 +8,7 @@ namespace {
 struct Kind { const wchar_t* id; const wchar_t* name; int icon; const wchar_t* types; };
 // PeekHTML came first and once stood for everything, so it keeps its name.
 const Kind kKinds[] = { { L"PeekHTML", L"Web page", 30, L".html .htm .xhtml .mhtml" }, { L"PeekPDF", L"PDF", 31, L".pdf" }, { L"PeekPicture", L"Picture", 32, L".png .jpg .jpeg .jfif .gif .webp .avif .svg" },
-    { L"PeekVideo", L"Video", 33, L".mp4 .m4v .webm .ogv .mov" }, { L"PeekSound", L"Sound", 34, L".mp3 .m4a .aac .flac .wav .ogg .opus" }, { L"PeekText", L"Text", 35, L".txt .log .srt .vtt .lrc" }, { L"PeekData", L"Data", 36, L".json .xml .csv .yaml .yml .toml .ini" },
+    { L"PeekVideo", L"Video", 33, L".mp4 .m4v .webm .ogv .mov .mkv .avi .wmv .mpg .mpeg .m2ts .vob .flv .f4v .3gp .3g2 .divx .asf" }, { L"PeekSound", L"Sound", 34, L".mp3 .m4a .aac .flac .wav .ogg .opus .oga .m4b .weba .mka .wma .ape .wv .amr .ac3 .dts .aiff .aif .caf .au .mp2" }, { L"PeekText", L"Text", 35, L".txt .log .srt .vtt .lrc" }, { L"PeekData", L"Data", 36, L".json .xml .csv .yaml .yml .toml .ini" },
     { L"PeekMarkdown", L"Markdown", 37, L".md .markdown" }, { L"PeekBook", L"Book", 38, L".epub .cbz" } };
 const std::wstring kClasses = L"Software\\Classes\\", kCap = L"Software\\Peek\\Capabilities";
 void set(const std::wstring& k, const wchar_t* n, const std::wstring& v) { RegSetKeyValueW(HKEY_CURRENT_USER, k.c_str(), n, REG_SZ, v.c_str(), (DWORD)((v.size() + 1) * 2)); }

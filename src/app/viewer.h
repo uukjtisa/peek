@@ -1,6 +1,7 @@
 // Peek's own viewers: text and code, Markdown, pictures, video, sound, ebooks and comics. A tab keeps the file's real address; Peek answers for the file
 // with a page of its own. That page reads the file through an address nobody can guess, made for this one visit, and every order it gives carries that name.
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -8,9 +9,9 @@
 class Window; struct Shared; struct Tab; struct Json; struct ICoreWebView2; struct ICoreWebView2WebResourceRequestedEventArgs;
 using TabRef = std::shared_ptr<Tab>;
 // What the drive knows about a file and its folder. Never asked on the window's own thread.
-struct Look { bool ok = false; std::wstring at; unsigned long long size = 0; std::vector<std::wstring> near_, beside; std::vector<std::pair<std::wstring, int>> lists; };
+struct Look { bool ok = false; std::wstring at, kind; unsigned long long size = 0; std::vector<std::wstring> near_, beside; std::vector<std::pair<std::wstring, int>> lists; };
 // url: the address the engine has. real: the song the player went on to since, on the same page. folders: where the songs of the user's queue from elsewhere lie
-struct ViewDoc { std::wstring url, path, dir, real, kind, key, from; std::vector<std::wstring> folders; bool served = false, dirty = false, plays = false, web = false; double at = 0; unsigned long long size = 0; };
+struct ViewDoc { std::wstring url, path, dir, real, kind, key, from; std::vector<std::wstring> folders; bool served = false, dirty = false, plays = false, web = false; double at = 0; unsigned long long size = 0; std::function<void()> gone; ~ViewDoc() { if (gone) gone(); } };
 class Viewer {
 public:
     explicit Viewer(Shared& s) : s_(s) {}

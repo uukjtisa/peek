@@ -37,7 +37,7 @@ static bool whole(const std::wstring& file, const PartFile& p) { std::string b; 
 
 // ---- what is here ----
 std::vector<SetupPart> setupParts() {
-    std::vector<SetupPart> o; for (auto& p : kParts) { SetupPart k; k.id = p.name; k.size = p.size; k.game = *p.game != 0; k.name = k.id == L"documents" ? L"Document tools" : k.id == L"reddot" ? L"RedDot" : k.id == L"games" ? L"Games" : p.title; k.about = k.id == L"documents" ? L"Text, code, Markdown, books, maths" : k.id == L"reddot" ? L"Saves videos and music from pages" : k.id == L"games" ? L"Arena, Peek-a-boo, ragdoll lab, chess, dinosaur" : p.about; if (k.name.empty()) k.name = k.id; o.push_back(k); } return o;
+    std::vector<SetupPart> o; for (auto& p : kParts) { SetupPart k; k.id = p.name; k.size = p.size; k.game = *p.game != 0; k.name = k.id == L"media" ? L"More video and music formats" : k.id == L"documents" ? L"Document tools" : k.id == L"reddot" ? L"RedDot" : k.id == L"games" ? L"Games" : p.title; k.about = k.id == L"media" ? L"HEVC from phones, AVI, WMV, AC-3, APE" : k.id == L"documents" ? L"Text, code, Markdown, books, maths" : k.id == L"reddot" ? L"Saves videos and music from pages" : k.id == L"games" ? L"Arena, Peek-a-boo, ragdoll lab, chess, dinosaur" : p.about; if (k.name.empty()) k.name = k.id; o.push_back(k); } return o;
 }
 // Shortcuts that simply open a peek.exe, with nothing after it. `all`: also those to one profile.
 static std::vector<std::pair<std::wstring, std::wstring>> peekLinks(const std::wstring& folder, bool all = false, const std::wstring& with = L"") {   // with: also those with exactly this after it
