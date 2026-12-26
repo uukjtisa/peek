@@ -10,6 +10,8 @@
 #include "app/window.h"
 #include "common/log.h"
 #include "common/text.h"
+#include <new>
+#include <atomic>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -18,7 +20,7 @@
 // Peek itself crashed: one line with where, as an offset into the exe. No memory dump, which could hold a password.
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     auto base = (ULONG_PTR)GetModuleHandleW(nullptr); wchar_t b[160]; swprintf_s(b, L"Peek crashed: %08lX at peek.exe+%llX, called from", e->ExceptionRecord->ExceptionCode, (unsigned long long)((ULONG_PTR)e->ExceptionRecord->ExceptionAddress - base)); std::wstring s = b;
-    void* up[12]; USHORT n = CaptureStackBackTrace(0, 12, up, nullptr); for (USHORT i = 0; i < n; i++) { swprintf_s(b, L" +%llX", (unsigned long long)((ULONG_PTR)up[i] - base)); s += b; }
+    void* up[32]; USHORT n = CaptureStackBackTrace(0, 32, up, nullptr); for (USHORT i = 0; i < n; i++) { swprintf_s(b, L" +%llX", (unsigned long long)((ULONG_PTR)up[i] - base)); s += b; }
     logLine(Level::Fail, "peek", s); return EXCEPTION_CONTINUE_SEARCH;
 }
 static void print(const std::wstring& s) {
@@ -32,6 +34,13 @@ static bool send(HWND h, const CommandLine& c) {
     return SendMessageTimeoutW(h, WM_COPYDATA, 0, (LPARAM)&d, SMTO_ABORTIFHUNG, 8000, &r) && r;
 }
 
+// Windows can refuse memory for a moment, while it makes its page file larger for some other hungry program. Asking again is enough then; giving up at once would end Peek with every tab in it.
+static void* spareRoom = nullptr; static std::atomic<ULONGLONG> refusedFrom = 0, refusedLast = 0;
+static void noRoom() {
+    const ULONGLONG now = GetTickCount64(); if (now - refusedLast > 5000) refusedFrom = now; refusedLast = now; thread_local bool saying = false;
+    if (void* r = InterlockedExchangePointer(&spareRoom, nullptr)) { VirtualFree(r, 0, MEM_RELEASE); if (!saying) { saying = true; MEMORYSTATUSEX m{ sizeof m }; GlobalMemoryStatusEx(&m); wchar_t t[160]; swprintf_s(t, L"Windows has no memory left to give (%llu of %llu MB promised), waiting for some", (m.ullTotalPageFile - m.ullAvailPageFile) >> 20, m.ullTotalPageFile >> 20); logLine(Level::Warn, "memory", t); saying = false; } }   // a little that was put aside, so there is room to write this down
+    if (now - refusedFrom > 6000) throw std::bad_alloc(); Sleep(40);
+}
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
     int n = 0; LPWSTR* v = CommandLineToArgvW(GetCommandLineW(), &n); std::vector<std::wstring> args(v + 1, v + n); LocalFree(v);
@@ -81,7 +90,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     }
 own:
     early.waited = sinceLaunch() - early.came;
-    SetUnhandledExceptionFilter(crashed);
+    SetUnhandledExceptionFilter(crashed); spareRoom = VirtualAlloc(nullptr, 4 << 20, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE); std::set_new_handler(noRoom);
     OleInitialize(nullptr); int code = 0;
     if (start) { code = runStartWindow(root, c.open, c.phone, c.reload); TerminateProcess(GetCurrentProcess(), code); }
     if (id == kGuest) { if (!startGuest(root)) { MessageBoxW(nullptr, L"The last guest window is still closing. Try again in a moment.", L"Peek", MB_ICONINFORMATION); return 1; } }
