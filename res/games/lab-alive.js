@@ -9,8 +9,6 @@ const wildOf = b => KINDS[b.kind].beast, restOf = b => wildOf(b)?.rest || MAN, r
 const heldPart = b => held && held.p.b == b ? (held.g ||= spotOn(b, held.p.x, held.p.y)).part ?? 1 : -1, limbOf = i => i < 3 ? 0 : i < 5 ? 1 : i < 7 ? 2 : i < 9 ? 3 : 4;
 // every joint pulls its limb back towards the pose, and the body feels the pull. A joint that is broken or gone doesn't
 function tense(b, k) {
-  // held by a leg with nothing under it, nobody stays upright: over they go, and hang
-  { const g9 = heldPart(b); if (g9 > 6 && !wildOf(b) && b.bal?.how != 'stand' && b.n.y < b.s.y + 8) { const s = b.topple ||= Math.sign(b.c.x - held.x) || b.face; for (const [p, f] of [[b.h, .5], [b.n, .4], [b.c, .22]]) if (!p.pin) { p.px -= s * f; p.py -= .12; } k *= .3; } else if (g9 < 0) b.topple = 0; }
   const z = KINDS[b.kind].k * b.size, R9 = restOf(b), f9 = sideOf(b), W9 = wildOf(b), A = wrap(Math.atan2(b.n.y - b.s.y, b.n.x - b.s.x) - Math.atan2(R9[1][1] - R9[3][1], (R9[1][0] - R9[3][0]) * f9)), C = Math.cos(A), Z = Math.sin(A), pn = b.panic || 0, grip = heldPart(b), L9 = limbOf(grip), run = T * 13 + b.id * 1.7, air = b.bal?.how == 'air' || !b.bal; let tx = 0, ty = 0, M = 0, I = 0; for (const p of b.pts.slice(0, R9.length)) { const w = 1 / p.w; tx += p.x * w; ty += p.y * w; M += w; } tx /= M; ty /= M; let turned = 0;
   for (const [j, j0, i] of TREE) {
     const part = b.parts[i]; if (!part || part.cut || part.off || part.broken) continue; const p = b.pts[j], a = b.pts[j0], u0 = (R9[j][0] - R9[j0][0]) * f9, v0 = R9[j][1] - R9[j0][1]; let u = u0, v = v0, s = 1; const side = u0 < 0 ? -1 : 1, limb = i > 10 ? 5 : limbOf(i); if (limb && limb == L9) s = .2; if (limb && limb <= 2 && b.grip && b.gripArm == limb - 1) continue;
