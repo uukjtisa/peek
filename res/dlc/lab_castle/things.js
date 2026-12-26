@@ -1,7 +1,7 @@
 // The castle yard: knights and everything they brought along.
 'use strict';
 {
-  GROUPS.castle = ['Castle yard', 'ECAD']; const FLAT = 1, HIGH = .33, G = 'castle', iron = h => lg(0, -h / 2, 0, h / 2, '#d5dbe0', '#8b949c', '#4a5159'), WOODC = ['#a9713a', '#7a4d24', '#d9a566'];
+  GROUPS.castle = ['Castle yard', 'E7C1']; const FLAT = 1, HIGH = .33, G = 'castle', iron = h => lg(0, -h / 2, 0, h / 2, '#d5dbe0', '#8b949c', '#4a5159'), WOODC = ['#a9713a', '#7a4d24', '#d9a566'];
   KINDS.knight = { n: 'Knight', k: 1.08, str: 1.9, tough: 2.3, m: 1.8, blood: '#a80f14' }; COAT.knight = ['#a7b0b8', '#e4e9ed', '#33393f', '#737c84'];
   DRESS.knight = { head(b, f, out) { R(-16, -18, 32, 33, 9, '#4a5159'); R(-15, -17, 30, 30, 8, lg(-15, 0, 15, 0, '#8b949c', '#dfe4e8', '#7a838b')); R(-13 + f, -5, 26, 5, 1.5, '#14181b'); if (!out) for (const s of [-1, 1]) O(f * 1.4 + s * 5, -2.5, 1.6, '#ffd970'); for (let i = -2; i < 3; i++) for (let j = 0; j < 2; j++) O(f + i * 4, 5 + j * 4, .9, '#2b3035'); Q([[0, -17], [0, 13]], 1.6, '#5a6168'); A4([[-3, -17], [-13, -31], [2, -27], [11, -34], [5, -17]], '#b5322a'); }, body(b, k, z) { const x = lerp(k.p.x, k.q.x, .6), y = lerp(k.p.y, k.q.y, .6); c0.save(); c0.translate(x, y); c0.rotate(Math.atan2(k.q.y - k.p.y, k.q.x - k.p.x) - Math.PI / 2); R(-11 * z, -12 * z, 22 * z, 26 * z, 6, '#b5322a'); R(-2.2 * z, -10 * z, 4.4 * z, 22 * z, 1, '#f1ead8'); R(-8 * z, -3 * z, 16 * z, 4.4 * z, 1, '#f1ead8'); c0.restore(); } };
   def('people', 'knight', 'Knight', { person: 1, d: 'Steel all round. Blades slide off, a hammer doesn\u2019t.', use: b => { b.org.ko = b.org.ko ? 0 : 3; } });
