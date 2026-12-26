@@ -28,9 +28,10 @@ bool refreshFileTypes() {
     if (get(kCap, L"PeekVersion") != PEEK_VERSION) registerFileTypes(); return true;   // every new version lists itself again: it may open more kinds of file
 }
 void moveFileTypes(const std::wstring& from) { if (lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) == lower(L"\"" + from + L"\" \"%1\"")) registerFileTypes(); }
+static std::wstring chosen(const std::wstring& at) { auto k = get(at + L"\\UserChoiceLatest\\ProgId", L"ProgId"); return k.empty() ? get(at + L"\\UserChoice", L"ProgId") : k; }   // newer Windows 11 writes the choice in a second place and leaves the old one as it was
 std::vector<std::wstring> oldIconTypes() {
     std::vector<std::wstring> o; for (auto& k : kKinds) if (k.id != kKinds[0].id) for (auto& e : split(k.types, L' ')) {
-        auto at = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + e; if (get(at + L"\\UserChoice", L"ProgId") == L"PeekHTML") o.push_back(e); }
+        auto at = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\" + e; if (chosen(at) == L"PeekHTML") o.push_back(e); }
     return o;
 }
 bool fileTypesOf(const std::wstring& exe) { return !exe.empty() && lower(get(kClasses + L"PeekHTML\\shell\\open\\command", nullptr)) == lower(L"\"" + exe + L"\" \"%1\""); }
