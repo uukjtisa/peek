@@ -103,6 +103,7 @@ static void agentTests() {
     for (bool left : { false, true }) { bar::Shape s; s.agent = 90; s.stop = 28; s.agentLeft = left; for (float w : { 500.f, 700.f, 1100.f, 1900.f }) { auto l = bar::arrange(w, 6, 2, 3, -1, {}, 1, s); CHECK(l.agent.w == 90 && l.stop.x == l.agent.x + l.agent.w && l.close.x + l.close.w <= w + .5f); CHECK(left ? l.agent.x >= l.reload.x + l.reload.w && l.stop.x + l.stop.w <= l.strip.x : l.agent.x >= l.add.x + l.add.w && l.stop.x + l.stop.w <= l.more.x); } }
 }
 #include "extras/ask.h"
+#include "keys/keys.h"
 #include "import/groups.h"
 #include "import/snss.h"
 #include "parts/pack.h"
@@ -121,6 +122,20 @@ static void sessions() {
     std::string s = std::string("SNSS") + num(3) + cmd(0, num(1) + num(10)) + cmd(0, num(1) + num(11)) + cmd(0, num(2) + num(12)) + cmd(2, num(10) + num(1)) + cmd(2, num(11) + num(0)) + page(10, 0, "https://a.com/", L"A") + page(10, 1, "https://a.com/2", L"A two") + page(11, 0, "https://b.com/", L"B\u00e9") + page(12, 0, "https://c.com/", L"C") + cmd(7, num(10) + num(0)) + cmd(12, num(11) + std::string("\1\0\0\0", 4));
     auto t = readSession(s); CHECK(t.size() == 3); CHECK(t[0].url == L"https://b.com/" && t[0].title == L"B\u00e9" && t[0].pinned); CHECK(t[1].url == L"https://a.com/" && !t[1].pinned); CHECK(t[2].title == L"C"); CHECK(readSession(s + cmd(16, num(10) + std::string(12, 'x'))).size() == 2); CHECK(readSession(s + cmd(17, num(1) + std::string(12, 'x'))).size() == 1);
     CHECK(readSession("").empty() && readSession("SNSS").empty() && readSession("nonsense, not a session").empty()); for (size_t i = 0; i < s.size(); i++) readSession(s.substr(0, i)); auto bad = s; for (size_t i = 8; i < bad.size(); i++) { auto k = bad; k[i] = '\xff'; readSession(k); } CHECK(readSession(page(5, 0, "chrome://settings/", L"S")).empty());
+}
+static void shortcutKeys() {
+    CHECK(comboText(comboOf(L"ctrl+shift+t")) == L"Ctrl+Shift+T" && comboText(comboOf(L"Ctrl++")) == L"Ctrl++" && comboText(comboOf(L"Alt+Left")) == L"Alt+Left" && !comboOf(L"Ctrl+") && !comboOf(L"hello") && comboText(comboOf(L"F12")) == L"F12");
+    CHECK(comboTaken(comboOf(L"Ctrl+C")) == L"copying" && !comboTaken(comboOf(L"A")).empty() && !comboTaken(comboOf(L"Shift+A")).empty() && comboTaken(comboOf(L"F5")).empty() && !comboTaken(comboOf(L"Alt+F4")).empty() && comboTaken(comboOf(L"Ctrl+Shift+C")).empty());
+    for (auto& a : acts()) for (auto& s : split(a.keys, L'|')) if (!s.empty()) { CHECK(comboTaken(comboOf(s)).empty()); Keys k; CHECK(k.holder(comboOf(s)) == a.id); }   // nothing is given twice, and nothing that can't be given
+    Keys k; auto T = comboOf(L"Ctrl+T"), J = comboOf(L"Ctrl+J"), G = comboOf(L"Ctrl+G"); k.give(L"downloads", 0, T); CHECK(k.holder(T) == L"downloads" && k.holder(J) == L"newtab" && k.changed(L"newtab") && k.changed(L"downloads"));   // a swap
+    k.give(L"games", 0, T); CHECK(k.holder(T) == L"games" && k.of(L"downloads").empty()); k.back(L"downloads"); CHECK(k.holder(J) == L"downloads" && k.of(L"newtab").empty() && !k.changed(L"downloads")); k.back(L"newtab"); CHECK(k.holder(T) == L"newtab" && k.of(L"games").empty() && !k.changed(L"games"));
+    k.give(L"reload", 0, G); CHECK(k.holder(comboOf(L"F5")).empty() && k.wasEngines(comboOf(L"F5")) && !k.wasEngines(T)); k.give(L"reload", 5, comboOf(L"F6")); CHECK(k.of(L"reload").size() == 3); k.give(L"reload", 0, comboOf(L"F6")); CHECK(k.of(L"reload").size() == 2);
+    Own o; o.name = L"Mail"; o.kind = L"site"; o.a = L"https://mail.example/"; o.word = L" My Mail "; o.keys = { T, comboOf(L"Ctrl+C") }; o.everywhere = true; int id = k.put(o); CHECK(id == 1 && k.holder(T) == L"own1" && k.of(L"newtab").empty() && k.own(id)->keys.size() == 1 && k.own(id)->word == L"mymail");
+    Own w; w.kind = L"search"; w.a = L"https://wiki.example/?search=%s"; w.word = L"wiki"; w.keys = { G }; int wid = k.put(w); CHECK(k.own(wid)->keys.empty()); std::wstring rest; CHECK(k.byWord(L"wiki sea stars", rest) == k.own(wid) && rest == L"sea stars" && k.byWord(L"mymail", rest) == k.own(id) && !k.byWord(L"mymail now", rest) && !k.byWord(L"wikipedia", rest) && !k.byWord(L"", rest));
+    Keys b; CHECK(b.read(k.text()) && b.text() == k.text() && b.holder(T) == L"own1" && b.put(Own{ 0, L"x", L"text", L"hi" }) == 3); CHECK(!b.read("[") && b.read("{\"own\":[{\"id\":4,\"kind\":\"evil\"},{\"id\":0,\"kind\":\"site\"}],\"keys\":{\"nothing\":[\"Ctrl+T\"],\"close\":[\"Ctrl+C\",\"F4\"]}}") && b.all().empty() && b.of(L"close").size() == 1);
+    k.backAll(); CHECK(k.holder(T) == L"newtab" && k.own(id)->keys.empty()); k.remove(id); CHECK(!k.own(id));
+    CHECK(searchTemplate(L"https://a.example/find?lang=en&q=sea+stars&page=1#top") == L"https://a.example/find?lang=en&q=%s&page=1" && searchTemplate(L"https://a.example/r?zoek=x") == L"https://a.example/r?zoek=%s" && searchTemplate(L"https://a.example/r?a=1&b=2").empty() && searchTemplate(L"https://a.example/").empty() && searchTemplate(L"https://a.example/%s") == L"https://a.example/%s");
+    CHECK(fillWords(L"https://a.example/?q=%s", L"sea & st\u00e4rs") == L"https://a.example/?q=sea%20%26%20st%C3%A4rs" && fillText(L"On {date} at {time}: {clipboard}{x}", L"D", L"T", L"{date}") == L"On D at T: {date}{x}");
 }
 static void otherGroups() {
     auto var = [](uint64_t v) { std::string s; do { s += (char)((v & 127) | (v > 127 ? 128 : 0)); v >>= 7; } while (v); return s; }; auto txt = [&](int n, const std::string& v) { return var(n << 3 | 2) + var(v.size()) + v; }; auto num = [&](int n, uint64_t v) { return var(n << 3) + var(v); };
@@ -155,7 +170,7 @@ static void setupAndSongs() {
         SongTags t; CHECK(readTags(file, t) && t.title == "Old" && t.artist == "A, B"); t.title = "N\xC3\xA9w"; CHECK(writeTags(file, t, why) && why.empty()); SongTags r; CHECK(readTags(file, r) && r.title == t.title && r.artist == "A, B" && soundOf(file) == soundOf(was) && file.find("Pop") != std::string::npos && file.find(std::string("\0A\0B", 4)) != std::string::npos);
         r.cover = "\x89PNG" + std::string(50, 'c'); CHECK(writeTags(file, r, why)); SongTags c; CHECK(readTags(file, c) && c.cover == r.cover); c.cover.clear(); c.noCover = true; CHECK(writeTags(file, c, why)); SongTags d; CHECK(readTags(file, d) && d.cover.empty()); std::string junk = "not a song"; CHECK(!writeTags(junk, t, why) && junk == "not a song"); }
 }
-int main() { asks(); sessions(); otherGroups(); zooms(); packs();
+int main() { asks(); sessions(); otherGroups(); shortcutKeys(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
     // a save must land while something else keeps opening the file without sharing
@@ -186,7 +201,7 @@ int main() { asks(); sessions(); otherGroups(); zooms(); packs();
     IS(addressOf(L"C:\\\x00E9 #%.txt"), L"file:///C:/%C3%A9%20%23%25.txt"); IS(addressOf(L"\\\\srv\\a b\\c.txt"), L"file://srv/a%20b/c.txt"); IS(addressOf(L"x.txt"), L"");
     IS(originOf(L"HTTPS://u@Ex.com:8/a?b"), L"https://ex.com:8"); IS(originOf(L"chrome-extension://abc/x"), L""); IS(originOf(L"file:///D:/a"), L"");
     IS(toUrl(L"chrome://extensions"), L"peek://extensions/"); IS(toUrl(L"peek://downloads"), L"peek://downloads/"); IS(shortAddress(L"peek://extensions/"), L"peek://extensions"); IS(toUrl(L"peek-extension://abc/p.html"), L"chrome-extension://abc/p.html"); IS(shortAddress(L"chrome-extension://abc/p.html"), L"peek-extension://abc/p.html"); IS(peekName(L"https://a.b"), L"https://a.b");
-    CHECK(canShow(L"C:\\a.b\\x.PDF")); CHECK(canShow(L"y.webp")); CHECK(!canShow(L"C:\\a.pdf\\setup")); CHECK(!canShow(L"z.exe")); CHECK(canShow(L"z.csv") && !canShow(L"z.docx") && viewKind(L"file:///D:/a%20b/READ.MD?x") == L"markdown" && viewKind(L"file:///D:/a.html") == L"web" && viewKind(L"file:///D:/a.pdf").empty() && viewKind(L"file:///D:/dir.py/") .empty()); CHECK(!canShow(L"z.htm.scr")); CHECK(!canShow(L""));
+    CHECK(canShow(L"C:\\a.b\\x.PDF")); CHECK(canShow(L"y.webp")); CHECK(!canShow(L"C:\\a.pdf\\setup")); CHECK(!canShow(L"z.exe")); CHECK(canShow(L"z.csv") && !canShow(L"z.docx") && viewKind(L"file:///D:/a%20b/READ.MD?x") == L"markdown" && viewKind(L"file:///D:/a.html") == L"web" && viewKind(L"file:///D:/a.pdf") == L"pdf" && viewKind(L"file:///D:/dir.py/") .empty()); CHECK(!canShow(L"z.htm.scr")); CHECK(!canShow(L""));
     CHECK(isLocalSite(L"http://127.0.0.1:8912/")); CHECK(isLocalSite(L"https://localhost/x")); CHECK(!isLocalSite(L"file:///C:/x.html")); CHECK(!isLocalSite(L"http://127.0.0.1.evil.com/"));
     // the log must never carry a login
     IS(logUrl(L"https://accounts.google.com/signin/oauth?code=4/SECRET&state=x#tok"), L"<https://accounts.google.com/signin/oauth>"); IS(logUrl(L"https://bob:pw@a.b/x"), L"<https://a.b/x>");

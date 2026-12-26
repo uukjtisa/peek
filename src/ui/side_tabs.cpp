@@ -65,7 +65,7 @@ void SideTabs::end(bool drop, POINT screen) {
     int tab = line < (int)lines_.size() ? lines_[line].at : -1; if (!drop || tab < 0) { if (cancelled) cancelled(); return; } if (PtInRect(&r, screen)) { if (cancelled) cancelled(); if (to >= 0 && move) move(tab, to, group); } else if (away) away(tab, screen, true);
 }
 void SideTabs::tell(int i) {
-    std::wstring s; if (i == kFootLine) s = narrow_ ? L"Show the tabs' names" : L""; else if (i >= 0) { auto& l = lines_[i]; if (l.kind == Line::Add) s = L"New tab (Ctrl+T)"; else if (l.kind == Line::Group) s = m_.groups[l.at].name; else { auto& b = m_.tabs[l.at]; s = part_ == 1 ? L"Close tab" : part_ == 2 ? (b.sound == 2 ? L"Unmute tab" : L"Mute tab") : b.title + (b.url.empty() ? L"" : L"\n" + b.url.substr(0, 300)) + (b.asleep ? L"\nAsleep, wakes when clicked" : L""); } }
+    std::wstring s; if (i == kFootLine) s = narrow_ ? L"Show the tabs' names" : L""; else if (i >= 0) { auto& l = lines_[i]; if (l.kind == Line::Add) s = withKeys(L"New tab", L"newtab"); else if (l.kind == Line::Group) s = m_.groups[l.at].name; else { auto& b = m_.tabs[l.at]; s = part_ == 1 ? L"Close tab" : part_ == 2 ? (b.sound == 2 ? L"Unmute tab" : L"Mute tab") : b.title + (b.url.empty() ? L"" : L"\n" + b.url.substr(0, 300)) + (b.asleep ? L"\nAsleep, wakes when clicked" : L""); } }
     if (s == said_) return; said_ = s; TOOLINFOW t{ sizeof t }; t.hwnd = h_; t.uId = 1; t.lpszText = said_.data(); SendMessageW(tip_, TTM_POP, 0, 0); SendMessageW(tip_, TTM_UPDATETIPTEXTW, 0, (LPARAM)&t);
 }
 LRESULT SideTabs::on(UINT m, WPARAM w, LPARAM l) {

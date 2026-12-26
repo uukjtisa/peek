@@ -67,6 +67,9 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
 - **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena
   and a ragdoll lab. They are paused the moment your page is back.
+- **Your own shortcuts.** Click any keys on the Shortcuts page and press others. Or make a new one: open a site, a file or a
+  tab group, search a site, type a text, or do several things in a row. Start it with keys, with a word in the address box, from
+  the home screen, or while another program is in front.
 - **Private tabs you can't mistake.** Ctrl+Shift+N. Dark, dashed and with a mask in front, also in a light window. RedDot and the shield work in
   them, and other extensions when you allow them. When the last one closes, everything from them is deleted. A panic key closes and
   wipes them all, and they can lock with your PIN, stay out of screenshots, or open by themselves for sites you choose.
@@ -106,7 +109,12 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **The music player** goes from song to song without a gap, or lets them flow into each other. It has a queue, playlists as normal `.m3u8`
   files, the same loudness for every song, and lyrics that light up word by word. When only the start of each line is known, the words dance to it instead. No timed lyrics? Tap them in yourself. Fix a song's title,
   artist and cover, turn a line into a picture, and share your whole look as a code. Nearly everything about how it looks is a slider.
-- **PDFs** open in a tab too, and web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
+- **PDFs**, from your PC or a website, open in Peek's own viewer: pages and contents at the side, search, highlights, drawing, text, notes, your signature,
+  forms, reading aloud and dark paper. Marks are saved in the PDF itself, so other programs see them too, and unsaved ones are kept if something closes.
+- **Printing** shows every page as it will come out. Click a page to leave it out, pick paper, direction and pages per side, or save it as a PDF. It is the same window for websites and PDFs.
+- **For tests:** `peek --headless --remote-debugging-port=9222 page.html` runs one bare page that never shows on screen, with the switches headless Chrome uses. It also takes
+  `--screenshot=FILE` and `--dump-dom`. It is muted, uses none of your data, and a game in it can't grab your mouse.
+- Web pages on your PC get an Edit button. A list under the bar shows downloads as they run, and `peek://downloads` has all of them, with where each came from and a way to get a deleted one again.
 - **AI agents can use it, if you let them.** Claude Code, Codex and others can read, click, collect and change pages, and
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.
@@ -224,6 +232,8 @@ Exit codes: 0 opened, 1 Peek couldn't start, 2 bad option, 3 file not found.
 | Ctrl+E, Ctrl+S | edit the open file, save it |
 | Space, ←, → | play or pause, back or forward 5 seconds, turn a page |
 
+Most of them can be changed under **Shortcuts**, in the sidebar of Peek’s own pages.
+
 ## When something fails
 
 Peek shows a card with **See log**, **Copy report** and **Open folder**. The log is also at `peek://log`, in the ⋯ menu.
@@ -310,7 +320,7 @@ scripts\build.bat
 - [RedDot](https://github.com/uukjtisa/reddot) by Niccc2007 (GPL-3.0).
 - [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home) by Raymond Hill (GPL-3.0).
 - [Stockfish](https://github.com/official-stockfish/Stockfish) and [Stockfish.js](https://github.com/nmrugg/stockfish.js) (GPL-3.0), in the games part.
-- Peek-a-boo's detailed soldier uses models by txyrm70, 00amza, britdawgmasterfunk, neslihancakmak, jungle_jim and liamch (CC BY 4.0), changed for the game.
+- Peek-a-boo's detailed soldier uses models by txyrm70, 00amza, britdawgmasterfunk, neslihancakmak, jungle_jim and liamch (CC BY 4.0), changed for the game. Its detailed robots use models by Scarecrow_original, milinam2002, swan.vd, jw202471 and seangorman (CC BY 4.0), changed as well. Its mech is made from "military Mech" by Doaa Sheha (CC BY 4.0), also changed.
 - [Tracker Radar](https://github.com/duckduckgo/tracker-blocklists) by DuckDuckGo (CC BY-NC-SA 4.0), downloaded for Aggressive.
 - [Speedtest open data](https://github.com/teamookla/ookla-open-data) by Ookla (CC BY-NC-SA 4.0), behind the speed ratings.
 

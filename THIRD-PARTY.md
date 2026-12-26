@@ -46,6 +46,13 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.```
 britdawgmasterfunk (CC0). They were scaled, given joints and recoloured. Every model and its address is in `res/dlc/boo_kit/CREDITS.txt`, which
 also ships inside the part.
 
+**Peek-a-boo's detailed robots** (`res/dlc/boo_bots`), made from models by Scarecrow_original, milinam2002, swan.vd, jw202471 and seangorman, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were taken apart into limbs, given joints, repainted and simplified. Every model and its address is in
+`res/dlc/boo_bots/CREDITS.txt`, which also ships inside the part.
+
+**Peek-a-boo's mech** (`res/dlc/boo_yard`), made from [military Mech](https://sketchfab.com/3d-models/49c464a639d34c97b20032a5018c6a04) by Doaa Sheha (sketchfab.com/DoaaSheha), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for the game. `res/dlc/boo_yard/CREDITS.txt` also ships inside the part.
+
 **Speed table** (`res/data/speeds.json`), under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
 `scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September
@@ -72,4 +79,4 @@ for the shield's Aggressive level. Source: https://github.com/duckduckgo/tracker
 
 **Microsoft Edge WebView2 Runtime**, under Microsoft's own terms.
 
-**In the viewers:** CodeMirror and Lezer (the editor), markdown-it with its footnote and emoji plugins, DOMPurify, KaTeX and its fonts (math), and Mermaid (diagrams), with the packages they use. Almost all are MIT; every licence is in `web/LICENCES.txt`.
+**In the viewers:** CodeMirror and Lezer (the editor), markdown-it with its footnote and emoji plugins, DOMPurify, KaTeX and its fonts (math), Mermaid (diagrams), and PDF.js by Mozilla (PDFs and the print preview, Apache 2.0) with its JBIG2, OpenJPEG and qcms decoders, Adobe's character maps and two Foxit fonts, with the packages they use. Most of the rest are MIT; every licence is in `web/LICENCES.txt`.

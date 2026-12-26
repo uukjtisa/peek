@@ -122,14 +122,15 @@ void Bar::slide() {
     for (auto& s : next) { auto was = drawn(s.id, s.x, s.w); if (dragged_ >= 0 && dragged_ < (int)m_.tabs.size() && s.id == m_.tabs[dragged_].id) s.x = dragLeft_; else if (int o = other(); o >= 0 && s.id == m_.tabs[o].id) s.x = shownLeft(o); else s.x = step(was.x, s.x); s.w = step(was.w, s.w); }
     shown_ = std::move(next); if (still && dragged_ < 0) { shown_.clear(); KillTimer(hwnd_, 3); } InvalidateRect(hwnd_, nullptr, FALSE);
 }
+std::wstring withKeys(const std::wstring& tip, const wchar_t* act) { auto k = keysOf ? keysOf(act) : L""; return k.empty() ? tip : tip + L" (" + k + L")"; }
 std::wstring Bar::tipFor(Part p, int i) const {
     switch (p) {
-    case Part::Back: return L"Back (Alt+Left)"; case Part::Forward: return L"Forward (Alt+Right)";
-    case Part::Reload: return m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].loading ? L"Stop (Esc)" : L"Reload (F5)";
+    case Part::Back: return withKeys(L"Back", L"back"); case Part::Forward: return withKeys(L"Forward", L"forward");
+    case Part::Reload: return m_.active < (int)m_.tabs.size() && m_.tabs[m_.active].loading ? std::wstring(L"Stop (Esc)") : withKeys(L"Reload", L"reload");
     case Part::Tab: if (i < (int)m_.tabs.size()) { auto& t = m_.tabs[i]; return t.title + (t.url.empty() ? L"" : L"\n" + t.url.substr(0, 300)) + (t.asleep ? L"\nAsleep, wakes when clicked" : L""); } break;
     case Part::Group: if (i < (int)m_.groups.size()) { auto& g = m_.groups[i]; return (g.name.empty() ? L"Tab group" : g.name) + L", " + std::to_wstring(g.count) + (g.count == 1 ? L" tab" : L" tabs") + (g.folded ? L"\nClick to unfold" : L"\nClick to fold, right-click for more"); } break;
-    case Part::CloseTab: return i == m_.active ? L"Close tab (Ctrl+W)" : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : L"New tab (Ctrl+T)";
-    case Part::Star: return i < (int)m_.tabs.size() && m_.tabs[i].starred ? L"Bookmarked (Ctrl+D)" : L"Bookmark this page (Ctrl+D)";
+    case Part::CloseTab: return i == m_.active ? withKeys(L"Close tab", L"close") : L"Close tab"; case Part::Sound: return i < (int)m_.tabs.size() && m_.tabs[i].sound == 2 ? L"Unmute tab" : L"Mute tab"; case Part::AllTabs: return hidden() ? std::to_wstring(hidden()) + (hidden() == 1 ? L" tab doesn't" : L" tabs don't") + L" fit. Show all" : L"All tabs"; case Part::Add: return carries ? L"Back to its tab" : withKeys(L"New tab", L"newtab");
+    case Part::Star: return i < (int)m_.tabs.size() && m_.tabs[i].starred ? withKeys(L"Bookmarked", L"bookmark") : withKeys(L"Bookmark this page", L"bookmark");
     case Part::Extension: if (i < (int)m_.extensions.size()) return m_.extensions[i].name; break;
     case Part::Agent: return m_.agent + L"\nClick to write to it, right-click for more" + (m_.agentState == 3 ? L"\nFull control: also private tabs, private sites and your logins" : L""); case Part::AgentStop: return m_.agents > 1 ? L"Stop them all. For just one, click the name" : L"Stop. It has to ask before it can come back";
     case Part::Lead: return m_.lead == 1 ? L"Main window. Closing it closes the side windows too" : L"Move these tabs back to the main window"; case Part::Face: return m_.who;

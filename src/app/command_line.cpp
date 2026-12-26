@@ -14,6 +14,8 @@ const wchar_t* const kUsage =
     L"  peek --profile ID ...     open it in that profile (its shortcut has the ID)\n"
     L"  peek --guest ...          open it in a guest window, which keeps nothing\n"
     L"  peek agent ...            for AI agents: peek agent help\n"
+    L"  peek --headless ...       a bare page for tests, never on screen: --remote-debugging-port=N, --user-data-dir=DIR,\n"
+    L"                            --window-size=W,H, --screenshot=FILE, --dump-dom, --load-extension=DIR, and an address\n"
     L"  peek --setup              change, repair, move or remove Peek\n"
     L"  peek --install [--preset needed|full] [--with NAMES] [--without NAMES] [--dir FOLDER] [--silent]\n"
     L"  peek --repair, --uninstall [--data keep|remove] [--silent]\n"

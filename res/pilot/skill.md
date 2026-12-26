@@ -107,6 +107,8 @@ cursor on|off      background on|off      ask "Question?"      say "Message"
 With Full control on: `login [USER]` makes Peek type a saved login into the page, without showing it to you. `logins` lists them. `password SITE` shows one only if the user allowed reading; prefer `login`.
 
 ## Many steps in one go
+For automated tests of your own pages, don't use the user's Peek: `peek --headless --remote-debugging-port=N [--user-data-dir=DIR] [--window-size=W,H] URL` starts one bare page that is never on screen, driven through the DevTools protocol like headless Chrome. `--screenshot=FILE` and `--dump-dom` do one thing and end. End the program you started and all of it ends.
+
 Put a whole job in one `run`. It stops at the first step that fails. `--quiet` prints only the last answer; `--out FILE` works on every step.
 ```
 peek agent run --quiet - <<'EOF'

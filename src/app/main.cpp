@@ -1,4 +1,5 @@
 // Peek starts twice: the command returns at once, and a detached copy of it owns the window.
+#include "app/headless.h"
 #include "app/command_line.h"
 #include "app/launch.h"
 #include "app/move.h"
@@ -39,6 +40,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         std::wstring cmd = L"\"" + to + L"\" " + PathGetArgsW(GetCommandLineW()); STARTUPINFOW si{ sizeof si }; si.dwFlags = STARTF_USESTDHANDLES; si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = GetStdHandle(STD_ERROR_HANDLE); PROCESS_INFORMATION pi{};
         HANDLE job = CreateJobObjectW(nullptr, nullptr); JOBOBJECT_EXTENDED_LIMIT_INFORMATION k{}; k.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK; SetInformationJobObject(job, JobObjectExtendedLimitInformation, &k, sizeof k);   // a command that is stopped here stops there too; what it started lives on
         if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) { bool host = std::find(args.begin(), args.end(), L"--host") != args.end(); if (!host) AssignProcessToJobObject(job, pi.hProcess); AllowSetForegroundWindow(pi.dwProcessId); ResumeThread(pi.hThread); DWORD code = 0; if (!host) { WaitForSingleObject(pi.hProcess, INFINITE); GetExitCodeProcess(pi.hProcess, &code); } return (int)code; } }
+    if (!args.empty() && startsWith(args[0], L"--headless")) return args[0] == L"--headless-host" ? headlessHost({ args.begin() + 1, args.end() }) : runHeadless(args);
     if (!args.empty() && args[0] == L"agent") return runAgentClient({ args.begin() + 1, args.end() }, defaultRoot(), cwd); if (args.size() > 2 && args[0] == L"--data" && args[2] == L"agent") return runAgentClient({ args.begin() + 3, args.end() }, parseCommandLine({ L"--data", args[1] }, cwd).data, cwd);
     {   // Peek is its own setup: asked for by a word, or opened by itself from where it was downloaded
         std::wstring at = defaultRoot(); for (size_t i = 0; i + 1 < args.size(); i++) if (args[i] == L"--root" || (args[0] == L"--wire" && args[i] == L"--data")) at = parseCommandLine({ L"--data", args[i + 1] }, cwd).data;

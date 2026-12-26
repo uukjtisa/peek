@@ -16,6 +16,8 @@ struct BarModel {
     std::wstring agent; int agentState = 0, agents = 0;   // who is at work, and how: 1 working, 2 waiting, 3 full control
     Picture mark, face; std::wstring who; bool line = false; D2D1_COLOR_F color{};   // whose window this is
 };
+inline std::function<std::wstring(const wchar_t*)> keysOf;                 // which keys start an act now: the user can change them
+std::wstring withKeys(const std::wstring& tip, const wchar_t* act);          // "New tab (Ctrl+T)"
 class Bar {
 public:
     bool covers = false;                                   // it is drawn over the page (bar hidden, or full screen)
