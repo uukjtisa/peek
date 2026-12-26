@@ -481,7 +481,7 @@ void Window::viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c) 
 void Window::wire(const TabPtr& t) {
     std::weak_ptr<Tab> weak = t; Shared* shared = &s_; auto* v = t->view.Get();
     ComPtr<ICoreWebView2Settings> s; v->get_Settings(&s); ComPtr<ICoreWebView2Settings4> s4;
-    if (SUCCEEDED(s.As(&s4))) { s4->put_IsPasswordAutosaveEnabled(FALSE); s4->put_IsGeneralAutofillEnabled(t->secret ? FALSE : TRUE); }   // password saving stays off: engine 159.0.4402.72 dies when a sign-in window closes with a password waiting to be saved
+    if (SUCCEEDED(s.As(&s4))) { s4->put_IsPasswordAutosaveEnabled(FALSE); s4->put_IsGeneralAutofillEnabled(FALSE); }   // no engine list of suggestions under forms, and nothing typed there is kept; password saving stays off: engine 159.0.4402.72 dies when a sign-in window closes with a password waiting to be saved
     v->add_SourceChanged(Callback<ICoreWebView2SourceChangedEventHandler>([weak](ICoreWebView2* w, ICoreWebView2SourceChangedEventArgs*) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; auto& W = *k->win; CoText u; w->get_Source(&u); if (u.str() != kHome && (u.str() != L"about:blank" || !k->url.empty())) k->url = W.s_.viewer.real(k, u.str()); W.refresh(); W.later(); return S_OK; }).Get(), nullptr);
     v->add_NavigationStarting(Callback<ICoreWebView2NavigationStartingEventHandler>([weak](ICoreWebView2* w, ICoreWebView2NavigationStartingEventArgs* a) {
