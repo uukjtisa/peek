@@ -119,6 +119,7 @@ void Window::extensionList() {
     showMenu(h_, kExtensionList, bar_.below(Part::Extension, barPlace(-1), true), true, 300, r, [this](int k) {
         if (k >= kSide) { int i = k - kSide - 100; if (i >= 0 && i < (int)ext_.all().size()) ext_.keepInBar(i, !ext_.all()[i].pinned); extensionList(); }
         else if (k == 1) s_.openUrl(L"peek://extensions/", false); else if (k == 2) s_.openUrl(L"https://chromewebstore.google.com/category/extensions", false); else if (k >= 100) runExtension(k - 100); });
+    menuRight([this](int k, POINT p) { if (k >= 100) extensionMenu(k - 100, p); });
 }
 
 // What a page of Peek's own asked for.
@@ -263,7 +264,10 @@ void Window::makeSpare() {
 }
 void Window::dropSpare() { if (auto t = std::move(spare_)) { spare_ = nullptr; dropView(t); t->win = nullptr; } }
 void Window::awake() { if (!s_.waking) return; s_.waking = false; for (auto& w : s_.windows) if (!w->tabs_.empty()) { w->showNow(); w->playIntro(w->current()); w->playIntro(w->besideNow()); InvalidateRect(w->h_, nullptr, FALSE); } if (!bar_.editing()) focusPage(); }
+// The page behind a floating player. Some sites put their own video into the player, and the engine stops the picture of a page nobody sees.
+static bool plays(const TabPtr& t) { auto c = t->child.lock(); return c && !c->aside && c->win && c->win->floating(); }
 void Window::showView(const TabPtr& t, bool on) {
+    if (!on && t->ctl && plays(t)) { RECT r = pageRect(); if (r.right - r.left < 200 || r.bottom - r.top < 200) r = { 0, 0, 1200, 800 }; t->ctl->put_Bounds(aside(r)); t->ctl->put_IsVisible(TRUE); t->suspended = false; return; }
     if (!t->ctl || (!on && (s_.pilot.keepLit(t) || (t != spare_ && s_.priority.keep(t))))) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
     if (on) { s_.priority.here(t); t->leaving = false; t->ctl->put_Bounds(behind(t) ? aside(viewRect(t)) : viewRect(t));   // a scene gets ready out of sight, so its black start has no grey in it
@@ -292,6 +296,7 @@ void Window::closeTab(int i) {
     if (i < 0 || i >= (int)tabs_.size()) return;
     auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret && !picker(t)) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
     auto beside = mateOf(t); unpair(t, false); i = indexOf(t.get()); bar_.stopEdit(); s_.priority.closing(*t); dropView(t, true); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
+    if (float_) for (auto& w : s_.windows) for (auto& k : w->tabs_) if (k->child.lock() == t) { k->child.reset(); if (!w->shows(k) || IsIconic(w->h_)) w->showView(k, false); }   // its page may rest again
     if (t->secret) secretGone(); if (startsWith(t->url, L"peek://games")) { bool more = false; for (auto& w : s_.windows) for (auto& k : w->tabs_) more |= startsWith(k->url, L"peek://games"); if (!more) s_.parts.rest(); }
     if (tabs_.empty() && (float_ || side())) { closeEmpty(); return; }
     if (tabs_.empty()) { cur_ = 0; addTab(L"", L"New tab", false); select(0); restFocus(); return; }
@@ -353,12 +358,13 @@ void Window::tabActions(int i, POINT at) {
     }
     if (!float_) { r.push_back({}); if (mateOf(t)) { r.push_back(row(28, 0xE8AB, L"Swap sides", L"", shows(t))); r.push_back(row(27, 0xE8A7, L"Take out of split view", t == current() ? s_.shortcuts.label(L"split") : L"")); } else r.push_back(row(29, 0xE89F, L"Split this tab\u2026", t == current() ? s_.shortcuts.label(L"split") : L"")); }
     r.push_back({}); r.push_back(row(4, 0xE72C, L"Reload", L"", !t->url.empty())); r.push_back(row(5, 0xE8C8, L"Duplicate", L"", !t->url.empty())); r.push_back(row(25, 0xEC4A, L"Let go", L"Frees memory", !s_.priority.on(*t) && !t->secret && t->ctl != nullptr && !t->url.empty() && n > 1));
-    { auto p = s_.priority.of(*t); r.push_back(row(30, 0xE945, L"Priority\u2026", p.kind == 2 ? L"I never left" : p.kind ? L"Full speed" : L"", !t->url.empty())); }
-    r.push_back(row(6, t->pinned ? 0xE77A : 0xE718, t->pinned ? L"Unpin" : L"Pin")); r.push_back(row(22, 0xE80F, L"Add to home screen", L"", !t->url.empty() && !startsWith(t->url, L"peek://"))); r.push_back(row(23, 0xE7F4, L"Add to the desktop", L"", !t->url.empty())); if (s_.people.many() || s_.guest()) r.push_back(row(24, 0xE77B, L"Open in another profile\u2026", L"", !t->url.empty())); r.push_back(row(7, t->muted ? 0xE767 : 0xE74F, t->muted ? L"Unmute tab" : L"Mute tab", L"", t->view != nullptr && !t->url.empty()));
+    { auto p = s_.priority.of(*t); r.push_back(row(30, 0xE945, L"Priority", p.kind == 2 ? L"I never left" : p.kind ? L"Full speed" : L"", !t->url.empty())); }
+    r.push_back(row(6, t->pinned ? 0xE77A : 0xE718, t->pinned ? L"Unpin" : L"Pin")); r.push_back(row(22, 0xE80F, L"Add to home screen", L"", !t->url.empty() && !startsWith(t->url, L"peek://"))); r.push_back(row(23, 0xE7F4, L"Add to the desktop", L"", !t->url.empty())); if (s_.people.many() || s_.guest()) r.push_back(row(24, 0xE77B, L"Open in another profile", L"", !t->url.empty())); r.push_back(row(7, t->muted ? 0xE767 : 0xE74F, t->muted ? L"Unmute tab" : L"Mute tab", L"", t->view != nullptr && !t->url.empty()));
     if (s_.pilot.rules().on) { Row k = row(26, 0xE72E, L"Keep private from agents", L"", !t->url.empty() && !t->secret); k.on = t->priv; r.push_back(k); }
     if (auto site = PrivateTabs::siteOf(t->url); !site.empty() && !float_) { Row k = row(40, 0xE727, L"Always open " + (site.size() > 26 ? site.substr(0, 25) + L"\u2026" : site) + L" in private", L""); k.on = s_.priv.always(t->url); r.push_back(k); }
     r.push_back({}); r.push_back(row(8, 0xE8BB, L"Close", i == cur_ ? s_.shortcuts.label(L"close") : L"")); r.push_back(row(9, L' ', L"Close other tabs", L"", loose > 0)); r.push_back(row(10, L' ', L"Close tabs to the left", L"", left > 0)); r.push_back(row(11, L' ', L"Close tabs to the right", L"", right > 0));
     r.push_back({}); r.push_back(row(12, 0xE7A7, L"Reopen closed tab", s_.shortcuts.label(L"reopen"), !s_.closed.empty()));
+    for (auto& k : r) k.more = k.id == 30 || k.id == 24;
     showMenu(h_, kTabActions, at, false, 270, r, [this, t, others, at](int id) {
         int i = indexOf(t.get()); if (i < 0) return;   // it closed while the menu was open
         switch (id) {
@@ -385,11 +391,12 @@ void Window::starMenu() { auto t = current(); s_.memory.star(this, t, bar_.below
 static bool canPrivate(const std::wstring& u) { return startsWith(u, L"http"); }
 void Window::marksBarSetUp() {
     if (float_) return; marks_.create(h_); static auto go = [](Window* w, const std::wstring& u, bool fresh) { if (fresh) w->addTab(u, L"", false); else w->navigate(w->current(), u); };
-    // One menu for a bookmark, wherever it is right-clicked. `back` opens the list again, so several can be sorted in a row.
+    // One menu for a bookmark, wherever it is right-clicked. `back` shows the list as it is now.
     static std::function<void(Window*, int, POINT, bool, std::function<void()>)> about; about = [](Window* w, int id, POINT at, bool listed, std::function<void()> back) {
         auto& b = w->s_.memory.marks(); auto* m = b.byId(id); if (!m) return; std::vector<Row> r; auto add = [&](int n, wchar_t g, const std::wstring& t) { Row k; k.id = n; k.icon = g; k.text = t; r.push_back(k); };
         add(6, 0xE737, L"Open"); add(1, 0xE8A7, L"Open in a new tab"); if (!w->s_.guest() && canPrivate(m->url)) add(7, 0xE727, L"Open in a private tab"); add(8, 0xE8C8, L"Copy the address"); r.push_back({}); add(5, 0xE70F, L"Rename\u2026");
         if (m->off) add(9, 0xE7B3, L"Show on the bar"); else if (listed) add(10, 0xE728, m->folder.empty() ? L"Move to the front of the bar" : L"Move to the bar"); if (!m->off && m->folder.empty()) add(11, 0xED1A, L"Hide from the bar"); add(2, 0xE74D, L"Remove bookmark"); r.push_back({}); add(3, 0xE728, L"All bookmarks"); if (!listed) add(4, 0xED1A, L"Hide this bar");
+        if (back) for (auto& k : r) k.stays = k.id == 2 || (k.id >= 9 && k.id <= 11);   // the list stays, so several can be sorted in a row
         showMenu(w->h_, 79, at, false, 250, r, [w, id, back](int k) { auto& b = w->s_.memory.marks(); auto* m = b.byId(id); if (!m) return; auto done = [&] { w->s_.memory.changedMarks(); if (back) back(); };
             if (k == 1) w->addTab(m->url, L"", false); else if (k == 6) go(w, m->url, false); else if (k == 7) w->addSecret(m->url); else if (k == 8) { copyText(w->h_, m->url); w->say(L"Address copied."); } else if (k == 5) w->s_.memory.rename(id, L""); else if (k == 3) w->s_.openUrl(L"peek://bookmarks/", false);
             else if (k == 4) { w->s_.store.number[L"marksbar"] = 0; w->s_.store.saveNumbers(); w->s_.memory.changedMarks(); } else if (k == 2) { b.remove(id); done(); } else if (k == 11) { m->off = true; done(); if (!back) w->say(L"Hidden from the bar. It is behind the three dots at its end."); } else if (k == 9) { m->off = false; done(); }
@@ -546,7 +553,7 @@ void Window::wire(const TabPtr& t) {
             if (what == L"clicked" || what == L"before" || what == L"pick" || what == L"caught" || what == L"pick-off") { k->win->s_.shield.heard(k, what, id); return S_OK; }
             if (what != L"float") return S_OK;
             auto size = split(m[L"id"].text, L'x'); k->floatW = _wtoi(size[0].c_str()); k->floatH = size.size() > 1 ? _wtoi(size[1].c_str()) : 0; k->floatAsked = GetTickCount64();
-            if (auto n = k->child.lock(); n && n->win && !n->win->floating() && k->floatAsked - k->childAt < 1500) { k->floatAsked = 0; n->win->floatOut(n, k->floatW, k->floatH); }   // the window came first
+            if (auto n = k->child.lock(); n && n->win && !n->win->floating() && k->floatAsked - k->childAt < 1500) { k->floatAsked = 0; n->win->floatOut(n, k->floatW, k->floatH); k->win->refresh(); }   // the window came first
             return S_OK; }
         Json m; if (!Json::parse(toUtf8(j.str()), m)) return S_OK;
         if (m[L"do"].text == L"home-own-drop" && k->home) {   // files dropped on the home screen: only the engine can say where they are
@@ -669,7 +676,7 @@ void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventAr
     n->onView.push_back([n, args, wait] { args->put_NewWindow(n->view.Get()); wait->Complete(); });   // keeps window.opener, which sign-in pop-ups need
     if (u.str() == L"about:blank" || u.str().empty()) {
         k->child = n; k->childAt = GetTickCount64();
-        if (k->floatAsked && k->childAt - k->floatAsked < 1500) { k->floatAsked = 0; floatOut(n, k->floatW, k->floatH); return; }
+        if (k->floatAsked && k->childAt - k->floatAsked < 1500) { k->floatAsked = 0; floatOut(n, k->floatW, k->floatH); refresh(); return; }
     }
     if (user) k->popped = n; if (user && sameOwner(u.str(), k->url)) { k->twinAt = GetTickCount64(); k->twin = n; }
     n->group = k->group;   // a link opened from a group stays in it
@@ -782,6 +789,7 @@ void Window::layout() {
 }
 void Window::refresh() {
     if (!bar_.hwnd() || tabs_.empty()) return;
+    for (auto& t : tabs_) if (plays(t)) { auto c = t->child.lock(); auto name = t->title.empty() ? shortAddress(t->url) : t->title; if (c->title != name || c->icon != t->icon) { c->title = name; c->icon = t->icon; c->win->refresh(); } }   // a player is called what its page is called
     placeBoxes(); s_.priv.shade(this); BarModel m; if (!float_ && s_.realWindows() > 1) { m.lead = side() ? 2 : 1; m.mark = s_.mark(); } if (!float_) { m.face = s_.face(); auto* p = s_.mine(); m.who = p ? p->name + (s_.people.many() ? L". Switch profile" : L". Profiles") : L"Guest. Nothing is kept"; if (p && p->line) { m.line = true; m.color = faceColor(p->color); } } s_.pilot.dress(this, m); m.active = cur_; m.phone = phone_; m.pinned = pinned_; m.maximised = IsZoomed(h_);
     for (auto& t : tabs_) { BarTab b; b.id = t.get(); b.url = t->url; b.title = t->url.empty() ? L"New tab" : t->title; b.address = t->url.empty() ? L"New tab" : shortAddress(t->url); b.insecure = notSecure(t->url); b.pinned = inPins(t); b.priv = t->priv; b.bolt = s_.priority.on(*t); b.secret = t->secret; if (t->secret && s_.priv.locked()) { b.url = L"peek://private/"; b.title = L"Private tab"; b.address = L"Locked"; } b.beside = t != current() && shows(t); if (auto o = mateOf(t); o && !float_ && !together(t)) b.apart = true; else if (o && !float_ && o->group == t->group) { int i = (int)m.tabs.size(); if (!t->right && i + 1 < count() && tabs_[i + 1] == o) b.join = 1; else if (t->right && i > 0 && tabs_[i - 1] == o) b.join = 2; } if (t == current()) { b.canStar = !float_ && Memory::canMark(t->url); b.starred = b.canStar && s_.memory.marked(t->url); } if (Group* g = store_.group(t->group)) { if (m.groups.empty() || m.groups.back().id != g->id) m.groups.push_back({ g->id, g->color, (int)m.tabs.size(), 0, g->name, g->folded }); m.groups.back().count++; } b.sound = t->muted ? 2 : t->loud ? 1 : 0; if (!t->secret || !s_.priv.locked()) b.icon = t->icon; b.loading = t->loading; b.asleep = t->suspended || (!t->ctl && !t->creating && !t->url.empty() && t != current()); if (startsWith(t->url, L"chrome-extension://")) { int e = ext_.find(hostOf(t->url)); if (e >= 0) { b.address = L"peek-extension://" + ext_.all()[e].name + b.address.substr((std::min)(b.address.size(), b.address.find(L'/', 17))); if (!b.icon) b.icon = ext_.all()[e].icon; } } b.url = peekName(b.url); m.tabs.push_back(std::move(b)); }
     for (int i : barExtensions()) {
@@ -868,6 +876,7 @@ void Window::moreMenu() {
     for (auto& k : r) { if (k.id == 27) { k.right = zoomText(zoom); k.off = !current()->ctl || current()->doc; } if (k.id == 21) k.off = current()->url.empty(); if (k.id == 22) k.off = !current()->view; if (k.id == 23) { k.off = !s_.google.canTranslate(current()->url); k.right = s_.google.language(); } }
     if (bar_.tight() && bar_.model().canForward) r.insert(r.begin(), { { 19, 0xE72A, L"Forward", s_.shortcuts.label(L"forward") }, {} });   // a narrow window has no room for its button
     if (!storeId(current()->url).empty()) r.insert(r.begin(), { { 11, 0xE896, L"Add this extension to Peek", L"" }, {} });
+    for (auto& k : r) { k.more = k.id == 20 || k.id == 15; k.stays = k.id == 1 || k.id == 2 || k.id == 13; }
     showMenu(h_, kMoreMenu, bar_.below(Part::More, 0, true), true, 290, r, [this](int id) {
         switch (id) { case 1: setPhone(!phone_); moreMenu(); break; case 2: setPin(!pinned_); moreMenu(); break;   // switches leave the menu open
             case 13: { auto& on = store_.number[L"saver"]; on = on != 1; store_.saveNumbers(); moreMenu(); break; }
@@ -944,9 +953,10 @@ void Window::groupActions(int id, POINT at) {
     Group* g = store_.group(id); if (!g) return; int n = 0; for (auto& t : tabs_) n += t->group == id; bool part = n < count();
     GroupCard c; c.name = g->name; c.color = g->color;
     auto row = [&](int k, wchar_t icon, const wchar_t* text, bool can = true) { Row r; r.id = k; r.icon = icon; r.text = text; r.off = !can; c.rows.push_back(r); };
-    row(1, 0xE710, L"New tab in group"); row(2, g->folded ? 0xE70D : 0xE70E, g->folded ? L"Unfold" : L"Fold"); row(3, 0xE8A7, L"Move group to new window", part); c.rows.push_back({}); row(4, 0xF16A, L"Ungroup"); row(5, 0xE8BB, L"Close group, keep it saved"); row(6, 0xE74D, L"Delete group\u2026");
-    c.named = [this, id](const std::wstring& n) { if (Group* g = store_.group(id)) { g->name = n; refresh(); bar_.relayout(false); later(); } };
-    c.colored = [this, id](int k) { if (Group* g = store_.group(id)) { g->color = k; refresh(); later(); } };
+    if (!g->open) { row(7, 0xE8A7, L"Open group"); c.rows.push_back({}); row(6, 0xE74D, L"Delete group\u2026"); }   // closed: folding or ungrouping it would only lose its tabs
+    else { row(1, 0xE710, L"New tab in group"); row(2, g->folded ? 0xE70D : 0xE70E, g->folded ? L"Unfold" : L"Fold"); row(3, 0xE8A7, L"Move group to new window", part); c.rows.push_back({}); row(4, 0xF16A, L"Ungroup"); row(5, 0xE8BB, L"Close group, keep it saved"); row(6, 0xE74D, L"Delete group\u2026"); }
+    c.named = [this, id](const std::wstring& n) { if (Group* g = store_.group(id)) { g->name = n; refresh(); bar_.relayout(false); later(); menuRows(kGroupList, groupRows()); } };
+    c.colored = [this, id](int k) { if (Group* g = store_.group(id)) { g->color = k; refresh(); later(); menuRows(kGroupList, groupRows()); } };
     c.pick = [this, id](int k) {
         Group* g = store_.group(id); if (!g) return;
         switch (k) {
@@ -955,6 +965,7 @@ void Window::groupActions(int id, POINT at) {
         case 4: for (auto& t : tabs_) if (t->group == id) t->group = 0; g->tabs.clear(); g->open = false; refresh(); bar_.relayout(); s_.saveAll(); break;   // its tabs stay; the group is gone
         case 5: closeGroup(id); break;
         case 6: askDeleteGroup(id); break;
+        case 7: s_.openGroup(id); break;
         } };
     showGroupCard(h_, at, std::move(c));
 }
@@ -966,15 +977,18 @@ void Window::rowMenu(POINT at) {
     auto row = [](int id, wchar_t icon, std::wstring text, std::wstring keys = L"", bool can = true) { Row r; r.id = id; r.icon = icon; r.text = std::move(text); r.right = std::move(keys); r.off = !can; return r; };
     s_.syncGroups(); int shut = 0; for (auto& g : store_.groups) shut += !g->open; std::vector<Row> r = { row(1, 0xE710, L"New tab", s_.shortcuts.label(L"newtab")), row(2, 0xE727, L"New private tab"), row(3, 0xE7A7, L"Reopen closed tab", s_.shortcuts.label(L"reopen"), !s_.closed.empty()), {}, row(4, 0xE8FD, L"All tabs"), row(5, 0xF168, L"Closed groups", shut ? std::to_wstring(shut) : L"None", shut > 0), {} };
     { Row k = row(6, 0xE90C, L"Tabs on the left"); k.on = upright(); r.push_back(k); k = row(7, 0xE728, L"Bookmarks bar"); k.on = store_.number[L"marksbar"] == 1; r.push_back(k); }
-    r.push_back({}); r.push_back(row(8, 0xE921, L"Minimise")); r.push_back(row(9, IsZoomed(h_) ? 0xE923 : 0xE922, IsZoomed(h_) ? L"Restore" : L"Maximise")); r.push_back(row(10, 0xE8BB, L"Close window", L"Alt+F4"));
+    r.push_back({}); r.push_back(row(8, 0xE921, L"Minimise")); r.push_back(row(9, IsZoomed(h_) ? 0xE923 : 0xE922, IsZoomed(h_) ? L"Restore" : L"Maximise")); r.push_back(row(10, 0xE8BB, L"Close window", L"Alt+F4")); for (auto& k : r) k.more = k.id == 5;
     showMenu(h_, 80, at, false, 260, r, [this, at](int id) {
         if (id == 1) addTab(L"", L"New tab", true); else if (id == 2) addSecret(L""); else if (id == 3) reopen(); else if (id == 4) tabMenu(); else if (id == 5) groupsMenu(&at); else if (id == 6) setUpright(!upright());
         else if (id == 7) { auto& n = store_.number[L"marksbar"]; n = n == 1 ? 0 : 1; store_.saveNumbers(); s_.memory.changedMarks(); } else PostMessageW(h_, WM_SYSCOMMAND, id == 8 ? SC_MINIMIZE : id == 10 ? SC_CLOSE : IsZoomed(h_) ? SC_RESTORE : SC_MAXIMIZE, 0); });
 }
-void Window::groupsMenu(const POINT* here) {
-    s_.syncGroups(); std::vector<Row> r; for (auto& g : store_.groups) { if (here && g->open) continue; Row k; k.id = g->id; k.group = g->color; k.text = g->name.empty() ? L"Unnamed group" : g->name; int n = (int)g->tabs.size(); k.right = g->open ? L"Open" : std::to_wstring(n) + (n == 1 ? L" tab" : L" tabs"); r.push_back(k); }
+std::vector<Row> Window::groupRows() {
+    std::vector<Row> r; for (auto& g : store_.groups) { if (shutGroups_ && g->open) continue; Row k; k.id = g->id; k.group = g->color; k.text = g->name.empty() ? L"Unnamed group" : g->name; int n = (int)g->tabs.size(); k.right = g->open ? L"Open" : std::to_wstring(n) + (n == 1 ? L" tab" : L" tabs"); r.push_back(k); }
     if (r.empty()) { Row k; k.id = -2; k.text = L"No groups yet. Right-click a tab to make one."; k.off = true; r.push_back(k); }
-    showMenu(h_, kMoreMenu, here ? *here : bar_.below(Part::More, 0, true), !here, 290, r, [this](int id) { if (id > 0) s_.openGroup(id); });
+    return r;
+}
+void Window::groupsMenu(const POINT* here) {
+    s_.syncGroups(); shutGroups_ = here != nullptr; showMenu(h_, kGroupList, here ? *here : bar_.below(Part::More, 0, true), !here, 290, groupRows(), [this](int id) { if (id > 0) s_.openGroup(id); });
     menuRight([this](int id, POINT p) { groupActions(id, p); });
 }
 void Window::tabMenu() {
@@ -1067,6 +1081,7 @@ void Window::extensionMenu(int i, POINT at) {
     if (!e.missing) { r.push_back({ 1, 0xE7E8, e.enabled ? L"Turn off" : L"Turn on", L"" }); if (!e.options.empty() && e.enabled) r.push_back({ 2, 0xE713, L"Options", L"" }); }
     if (e.enabled && e.id != kBlocker) r.push_back({ 5, (wchar_t)(e.pinned ? 0xE77A : 0xE718), e.pinned ? L"Take out of the bar" : L"Keep in the bar", L"" });
     r.push_back({ 3, 0xE74D, L"Remove\u2026", L"" }); r.push_back({ 4, 0xEA86, L"Manage extensions", L"" });
+    for (auto& k : r) k.stays = k.id == 1;
     showMenu(h_, kExtensionsMenu, at, true, 300, r, [this, i, e, at](int k) {
         if (k == 1) { ext_.enable(i, !e.enabled); extensionMenu(i, at); } else if (k == 2) s_.openUrl(L"chrome-extension://" + e.id + L"/" + e.options, false);
         else if (k == 5) ext_.keepInBar(i, !e.pinned); else if (k == 4) s_.openUrl(L"peek://extensions/", false); else if (k == 3) askRemove(e.id); });

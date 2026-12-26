@@ -66,7 +66,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
 - **Games** at `peek://games`, also when a page won't open. Chess with hints that leave you something to find, a fast arena with dungeons,
-  a ragdoll lab, and a dinosaur whose eggs hatch into little ones. In **Peek-a-boo** you go into buildings full of robots that learn how you play,
+  a ragdoll sandbox with six places, and a dinosaur whose eggs hatch into little ones. In **Peek-a-boo** you go into buildings full of robots that learn how you play,
   take what you find and get out again. They are paused the moment your page is back.
   More places, detailed models and dungeons are downloads you pick on the same page.
 - **Your own shortcuts.** Click any keys on the Shortcuts page and press others. Or make a new one: open a site, a file or a
@@ -85,7 +85,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   closed group is kept, even after a restart, until you delete it.
 - **Accounts.** Peek saves your logins, fills them in, and warns about leaked, reused and weak passwords. Bring them in
   from Chrome, Edge, Brave or Firefox. If you want, it keeps them in step with your phone through a free Bitwarden account.
-- **Floating players.** A site's mini player opens in its own small window that stays on top.
+- **Floating players.** A site's mini player opens in its own small window that stays on top, and goes on when Peek is minimised.
 - **The shield** at `peek://shield`: Off, Light, Strong or Aggressive, for every site or just one. It stops ads, trackers,
   pop-ups and clicks that send your tab to an ad. Point at anything to hide it, or let Peek catch a bad click and remember it.
   A click on a video or an empty spot that would send you to another site is held, and Peek asks first; links, sign-ins and payments go on. Every such answer can be undone.

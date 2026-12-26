@@ -3,77 +3,123 @@
 #include <dwmapi.h>
 #include <windowsx.h>
 #include <algorithm>
+#include <cmath>
+#include <memory>
+#include <utility>
 
 namespace {
-constexpr float kRow = 32, kPad = 4;
+constexpr float kRow = 32, kTight = 27, kPad = 4; constexpr int kLong = 24;   // a menu with more rows than that is a list: tighter rows, and it scrolls
 void cornered(HWND h) { int round = 2; DwmSetWindowAttribute(h, 33 /*corner preference*/, &round, sizeof round); darkFrame(h); }
 void registerOnce(const wchar_t* name, WNDPROC p, UINT style = 0) {
     WNDCLASSW w{}; w.lpszClassName = name; w.lpfnWndProc = p; w.hInstance = GetModuleHandleW(nullptr); w.hCursor = LoadCursor(nullptr, IDC_ARROW); w.style = style; RegisterClassW(&w);
 }
+// Menus stand in levels: a menu opened from a row of another one appears beside that row, and the first stays open with the row lit.
 struct Menu {
-    HWND h = nullptr, owner = nullptr; int tag = 0, hot = -1; int side = 0; std::vector<Row> rows; std::function<void(int)> pick; std::function<void(int, POINT)> right; std::function<void()> gone; float scroll = 0, total = 0;   // side: 0 the row, 1 its button at the end, 2 the one before that
-} menu;
+    HWND h = nullptr, owner = nullptr, guest = nullptr;   // guest: a card of another kind that stands beside it in place of a menu
+    int tag = 0, hot = -1, side = 0, lit = -1; bool byHand = false, over = false; std::vector<Row> rows; std::function<void(int)> pick; std::function<void(int, POINT)> right; std::function<void()> gone;
+    float scroll = 0, total = 0, row = kRow, grip = -1; POINT at{}; bool fromRight = false; float width = 0;   // side: 0 the row, 1 its button at the end, 2 the one before that. lit: the row whose own menu is open; byHand: by a right click. grip: where the scroll bar is held
+};
+using MenuPtr = std::shared_ptr<Menu>;
+std::vector<MenuPtr> chain, held; MenuPtr from; int fromRow = -1;   // held: they stand while a tick is carried out, and the menu that comes back takes its old place. from: the row that is opening something now
 int closedTag = 0; ULONGLONG closedAt = 0;
-float rowH(const Row& r) { return r.id == 0 ? 9 : kRow; }
-int rowAt(float y) {
-    y += menu.scroll - kPad;
-    for (int i = 0; i < (int)menu.rows.size(); i++) { float k = rowH(menu.rows[i]); if (y >= 0 && y < k) return menu.rows[i].id > 0 && !menu.rows[i].off ? i : -1; y -= k; }
+constexpr UINT_PTR kSoon = 1;
+int levelOf(HWND h) { for (int i = 0; i < (int)chain.size(); i++) if (chain[i]->h == h) return i; return -1; }
+float rowH(const Menu& m, const Row& r) { return r.id == 0 ? (m.row < kRow ? 7.f : 9.f) : m.row; }
+float rowTop(const Menu& m, int i) { float y = kPad - m.scroll; for (int k = 0; k < i; k++) y += rowH(m, m.rows[k]); return y; }
+float viewOf(const Menu& m) { RECT r; GetClientRect(m.h, &r); return r.bottom / scaleOf(m.h); }
+bool scrolls(const Menu& m) { return m.total > viewOf(m) + 1; }
+void scrollTo(Menu& m, float y) { m.scroll = std::clamp(y, 0.f, (std::max)(0.f, m.total - viewOf(m))); InvalidateRect(m.h, nullptr, FALSE); }
+int rowAt(const Menu& m, float y) {
+    y += m.scroll - kPad;
+    for (int i = 0; i < (int)m.rows.size(); i++) { float k = rowH(m, m.rows[i]); if (y >= 0 && y < k) return m.rows[i].id > 0 && !m.rows[i].off ? i : -1; y -= k; }
     return -1;
 }
-int sideAt(int i, float x, float w) { return i < 0 ? 0 : menu.rows[i].side && x > w - 40 ? 1 : menu.rows[i].side2 && x > w - 72 ? 2 : 0; }
-void choose(int i, int side = 0) {
-    if (i < 0) return;
-    auto f = menu.pick; menu.gone = nullptr; int id = menu.rows[i].id + side * kSide; HWND o = menu.owner;
+int sideAt(const Menu& m, int i, float x, float w) { if (scrolls(m)) w -= 8; return i < 0 ? 0 : m.rows[i].side && x > w - 40 ? 1 : m.rows[i].side2 && x > w - 72 ? 2 : 0; }
+void closeFrom(size_t n) {   // the last one first; each belongs to the one before it
+    while (chain.size() > n) { auto m = chain.back(); chain.pop_back(); if (!chain.empty()) { chain.back()->lit = -1; chain.back()->byHand = false; InvalidateRect(chain.back()->h, nullptr, FALSE); } if (m->guest) SendMessageW(std::exchange(m->guest, nullptr), WM_CLOSE, 0, 0); DestroyWindow(m->h); }
+}
+void letHeldGo() { auto all = std::move(held); held.clear(); while (!all.empty()) { auto m = all.back(); all.pop_back(); DestroyWindow(m->h); } }
+// Opens what belongs to a row, beside it. Whatever menu or card is made meanwhile finds its place through `from`.
+void openBeside(int level, int i, bool byRight) {
+    auto m = chain[level]; if (m->lit == i && m->byHand == byRight) return; closeFrom(level + 1); if (m->guest) SendMessageW(std::exchange(m->guest, nullptr), WM_CLOSE, 0, 0); m->lit = i; m->byHand = byRight; InvalidateRect(m->h, nullptr, FALSE);
+    int id = m->rows[i].id; RECT r; GetWindowRect(m->h, &r); float s = scaleOf(m->h); POINT p{ r.right, r.top + (LONG)(rowTop(*m, i) * s) }; from = m; fromRow = i; if (byRight) { auto f = m->right; if (f) f(id, p); } else { auto f = m->pick; if (f) f(id); } from = nullptr;
+    if (levelOf(m->h) == (int)chain.size() - 1 && !m->guest) { m->lit = -1; m->byHand = false; InvalidateRect(m->h, nullptr, FALSE); }   // nothing came
+}
+void choose(int level, int i, int side = 0) {
+    if (i < 0) return; auto m = chain[level]; auto& r = m->rows[i]; if (r.more && !side) { openBeside(level, i, false); return; }
+    auto f = m->pick; int id = r.id + side * kSide; HWND o = chain[0]->owner; for (auto& k : chain) k->gone = nullptr;
+    if (r.stays || side) { closeFrom(level + 1); held = std::move(chain); chain.clear(); closedTag = 0; SetForegroundWindow(o); SetFocus(o); if (f) f(id); letHeldGo(); return; }
     closeMenu(); closedTag = 0; SetFocus(o); if (f) f(id);
 }
+RECT workOf(POINT p) { MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST), &mi); return mi.rcWork; }
+// Beside a row: to the right of its menu, to the left when there is no room, and always whole on the screen.
+POINT besideRow(const Menu& m, int i, int w, int h) {
+    RECT r; GetWindowRect(m.h, &r); float s = scaleOf(m.h); RECT a = workOf({ (r.left + r.right) / 2, (r.top + r.bottom) / 2 }); int lap = (int)(4 * s), edge = (int)(8 * s), x = r.right - lap, y = r.top + (int)((rowTop(m, i) - kPad) * s);
+    if (x + w > a.right - edge) x = r.left - w + lap >= a.left + edge ? r.left - w + lap : a.right - edge - w; return { (std::max)((int)a.left + edge, x), (std::max)((int)a.top + edge, (std::min)(y, (int)a.bottom - edge - h)) };
+}
+// How big it is and where it stands. A long list has tighter rows and a height that is easy to look over; the rest scrolls.
+void settle(Menu& m, const Menu* parent, int row, bool first) {
+    float s = scaleOf(m.owner); auto tall = [&](float k) { float t = 2 * kPad; m.row = k; for (auto& r : m.rows) t += rowH(m, r); return t; }; int n = 0; for (auto& r : m.rows) n += r.id > 0;
+    POINT p = m.at; if (parent) { RECT r; GetWindowRect(parent->h, &r); p = { (r.left + r.right) / 2, (r.top + r.bottom) / 2 }; } RECT a = workOf(p); int edge = (int)(8 * s), low = a.bottom - edge, high = a.top + edge; float most = (low - high) / s;
+    m.total = tall(kRow); if (n > kLong || m.total > most) { m.total = tall(kTight); if (n > kLong) most = (std::min)(most, 2 * kPad + kLong * kTight); if (m.total > most) most = 2 * kPad + std::floor((most - 2 * kPad) / kTight) * kTight; }
+    int w = (std::min)((int)(m.width * s), (int)(a.right - a.left) - 2 * edge), h = (int)((std::min)(m.total, most) * s + .5f), x, y;
+    if (!first) { RECT r; GetWindowRect(m.h, &r); x = r.left; y = (std::max)(high, (std::min)((int)r.top, low - h)); }
+    else if (parent) { auto q = besideRow(*parent, row, w, h); x = q.x; y = q.y; }
+    else { y = m.at.y + h <= low ? m.at.y : m.at.y - h >= high ? m.at.y - h : low - h; y = (std::max)(y, high); x = std::clamp((int)(m.fromRight ? m.at.x - w : m.at.x), (int)a.left + 4, (std::max)((int)a.left + 4, (int)a.right - w - 4)); }   // near the bottom of the screen it opens upwards, whole
+    SetWindowPos(m.h, nullptr, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE); m.scroll = std::clamp(m.scroll, 0.f, (std::max)(0.f, m.total - h / s)); InvalidateRect(m.h, nullptr, FALSE);
+}
+D2D1_RECT_F thumbOf(const Menu& m, float w) { float v = viewOf(m) - 2 * kPad, t = (std::max)(28.f, v * v / (m.total - 2 * kPad)), y = kPad + (v - t) * m.scroll / (std::max)(1.f, m.total - viewOf(m)); return D2D1::RectF(w - 9, y, w - 3, y + t); }
+void paintMenu(HWND h, const Menu& m) {
+    Canvas c(h); auto& t = theme(); c.clear(t.pop); const bool bar = scrolls(m); const float wide = c.width() - (bar ? 8 : 0), mid = (m.row - 16) / 2; float y = kPad - m.scroll;
+    for (int i = 0; i < (int)m.rows.size(); i++) {
+        auto& r = m.rows[i]; float k = rowH(m, r), o = r.off ? .38f : r.dim ? .55f : 1; if (y + k < 0 || y > c.height()) { y += k; continue; }
+        if (r.id == 0) c.line(kPad, y + k / 2, wide - kPad, y + k / 2, t.line);
+        else if (r.id < 0) c.text(r.text, 14, y, wide - 28, k, t.dim);
+        else {
+            if (i == m.hot || i == m.lit || r.current) c.box(kPad, y, wide - 2 * kPad, k, t.hover, 4);
+            float x = 14;
+            if (r.picture) { c.picture(r.picture, x, y + mid, 16, o); x += 26; }
+            else if (r.group >= 0) { c.box(x + 1, y + mid + 1, 14, 14, groupColor(r.group), 7, o); x += 26; }
+            else if (r.letter) { c.box(x, y + mid, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + mid, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
+            else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
+            float cut = r.side ? r.side2 ? 62.f : 30.f : 0.f; if (r.more) { c.icon(0xE76C, wide - 30, y, 16, k, r.off ? t.line : t.dim, 10); cut += 20; } if (r.on && !r.off) { c.icon(0xE73E, wide - 34 - cut, y, 20, k, t.accent); cut += 26; }   /* what is chosen has a tick, with an icon or without */ if (r.side) { if (i == m.hot && m.side == 1) c.box(wide - 38, y + 3, 30, k - 6, t.line, 4); if (r.side2) { if (i == m.hot && m.side == 2) c.box(wide - 70, y + 3, 30, k - 6, t.line, 4); c.icon(r.side2, wide - 70, y, 30, k, i == m.hot && m.side == 2 ? t.text : t.dim); } c.icon(r.side, wide - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
+            const auto& tail = i == m.hot && m.side == 1 && !r.says.empty() ? r.says : i == m.hot && m.side == 2 && !r.says2.empty() ? r.says2 : r.right;
+            float rw = tail.empty() ? 0 : (std::min)(Canvas::measure(tail), wide * .4f) + 1;
+            c.text(r.text, x, y, wide - x - 14 - cut - (rw ? rw + 12 : 0), k, t.text, {}, o);
+            if (rw) c.text(tail, wide - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
+        }
+        y += k;
+    }
+    if (bar) { auto b = thumbOf(m, c.width()); const bool big = m.over || m.grip >= 0; c.box(big ? b.left : b.left + 2, b.top, big ? 6.f : 3.f, b.bottom - b.top, t.dim, big ? 3.f : 1.5f, big ? .9f : .6f); }
+}
 LRESULT CALLBACK menuProc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (h != menu.h && m != WM_NCCREATE && m != WM_CREATE) return DefWindowProcW(h, m, w, l);
-    float s = scaleOf(h);
+    if (m == WM_ERASEBKGND) return 1; const int level = levelOf(h); MenuPtr me; if (level >= 0) me = chain[level]; else for (auto& k : held) if (k->h == h) me = k;
+    if (!me) return DefWindowProcW(h, m, w, l); if (m == WM_PAINT) { paintMenu(h, *me); return 0; } if (level < 0) return DefWindowProcW(h, m, w, l);
+    auto& k = *me; const float s = scaleOf(h); RECT r; GetClientRect(h, &r); const float x = GET_X_LPARAM(l) / s, y = GET_Y_LPARAM(l) / s, wide = r.right / s;
     switch (m) {
-    case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) closeMenu(); return 0;
-    case WM_MOUSEMOVE: { int i = rowAt(GET_Y_LPARAM(l) / s); RECT r; GetClientRect(h, &r); int side = sideAt(i, GET_X_LPARAM(l) / s, r.right / s); if (i != menu.hot || side != menu.side) { menu.hot = i; menu.side = side; InvalidateRect(h, nullptr, FALSE); } return 0; }
-    case WM_LBUTTONUP: { RECT r; GetClientRect(h, &r); int i = rowAt(GET_Y_LPARAM(l) / s); choose(i, sideAt(i, GET_X_LPARAM(l) / s, r.right / s)); return 0; }
-    case WM_RBUTTONUP: { int i = rowAt(GET_Y_LPARAM(l) / s); auto f = menu.right; if (!f || i < 0 || menu.rows[i].id < 1) return 0; int id = menu.rows[i].id; POINT p; GetCursorPos(&p); menu.gone = nullptr; closeMenu(); f(id, p); return 0; }
-    case WM_MOUSEWHEEL: {
-        RECT r; GetClientRect(h, &r); float most = (std::max)(0.f, menu.total - r.bottom / s);
-        menu.scroll = std::clamp(menu.scroll - GET_WHEEL_DELTA_WPARAM(w) * .5f, 0.f, most); InvalidateRect(h, nullptr, FALSE); return 0; }
+    case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) { HWND to = (HWND)l; if (levelOf(to) < 0 && (!to || std::none_of(chain.begin(), chain.end(), [&](auto& q) { return q->guest == to; }))) closeMenu(); } return 0;
+    case WM_MOUSEMOVE: {
+        if (k.grip >= 0) { auto b = thumbOf(k, wide); float room = viewOf(k) - 2 * kPad - (b.bottom - b.top); if (room > 1) scrollTo(k, (y - k.grip - kPad) / room * (k.total - viewOf(k))); return 0; }
+        TRACKMOUSEEVENT e{ sizeof e, TME_LEAVE, h, 0 }; TrackMouseEvent(&e); const bool on = scrolls(k) && x > wide - 12; int i = on ? -1 : rowAt(k, y), side = sideAt(k, i, x, wide); if (i == k.hot && side == k.side && on == k.over) return 0; const bool other = i != k.hot; k.hot = i; k.side = side; k.over = on; InvalidateRect(h, nullptr, FALSE);
+        if (other) { KillTimer(h, kSoon); const bool open = k.lit >= 0; if (i >= 0 && i != k.lit && !(open && k.byHand) && (k.rows[i].more || open)) SetTimer(h, kSoon, 350, nullptr); } return 0; }   // resting on a row opens its menu, or closes the one of another row
+    case WM_TIMER: if (w == kSoon) { KillTimer(h, kSoon); int i = k.hot; if (i >= 0 && i != k.lit && !(k.lit >= 0 && k.byHand)) { if (k.rows[i].more) openBeside(level, i, false); else closeFrom(level + 1); } } return 0;
+    case WM_MOUSELEAVE: KillTimer(h, kSoon); k.hot = k.lit; k.side = 0; k.over = false; InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_LBUTTONDOWN: if (scrolls(k) && x > wide - 12) { auto b = thumbOf(k, wide); k.grip = y >= b.top && y < b.bottom ? y - b.top : (b.bottom - b.top) / 2; SetCapture(h); if (y < b.top || y >= b.bottom) SendMessageW(h, WM_MOUSEMOVE, w, l); InvalidateRect(h, nullptr, FALSE); } return 0;
+    case WM_CAPTURECHANGED: k.grip = -1; InvalidateRect(h, nullptr, FALSE); return 0;
+    case WM_LBUTTONUP: { if (k.grip >= 0) { k.grip = -1; ReleaseCapture(); return 0; } if (scrolls(k) && x > wide - 12) return 0; int i = rowAt(k, y); KillTimer(h, kSoon); if (i < 0) { closeFrom(level + 1); return 0; } choose(level, i, sideAt(k, i, x, wide)); return 0; }
+    case WM_RBUTTONUP: { int i = rowAt(k, y); if (i < 0 || !k.right) return 0; KillTimer(h, kSoon); k.hot = i; openBeside(level, i, true); return 0; }
+    case WM_MOUSEWHEEL: if (scrolls(k)) { closeFrom(level + 1); scrollTo(k, k.scroll - GET_WHEEL_DELTA_WPARAM(w) / 120.f * 3 * k.row); POINT p; GetCursorPos(&p); ScreenToClient(h, &p); k.hot = PtInRect(&r, p) ? rowAt(k, p.y / s) : k.hot; } return 0;
     case WM_KEYDOWN: {
-        if (w == VK_ESCAPE) { HWND o = menu.owner; closeMenu(); SetFocus(o); return 0; }
-        if (w == VK_RETURN || w == VK_SPACE) { choose(menu.hot, menu.side); return 0; }
-        if ((w == VK_RIGHT || w == VK_LEFT) && menu.hot >= 0 && menu.rows[menu.hot].side) { auto& r = menu.rows[menu.hot]; menu.side = w == VK_RIGHT ? (menu.side == 0 && r.side2 ? 2 : 1) : (menu.side == 1 && r.side2 ? 2 : 0); InvalidateRect(h, nullptr, FALSE); return 0; }
-        int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)menu.rows.size();
-        if (step) for (int k = 0, i = menu.hot; k < n; k++) {
+        if (w == VK_ESCAPE || (w == VK_LEFT && level > 0 && !(k.hot >= 0 && k.rows[k.hot].side && k.side))) { if (level > 0) { closeFrom(level); SetFocus(chain.back()->h); return 0; } HWND o = k.owner; closeMenu(); SetFocus(o); return 0; }
+        if (w == VK_RETURN || w == VK_SPACE) { choose(level, k.hot, k.side); return 0; }
+        if (w == VK_APPS && k.hot >= 0 && k.right) { openBeside(level, k.hot, true); return 0; } if (w == VK_RIGHT && k.hot >= 0 && k.rows[k.hot].more) { openBeside(level, k.hot, false); if (chain.size() > (size_t)level + 1 && chain.back()->hot < 0) SendMessageW(chain.back()->h, WM_KEYDOWN, VK_DOWN, 0); return 0; }
+        if ((w == VK_RIGHT || w == VK_LEFT) && k.hot >= 0 && k.rows[k.hot].side) { auto& q = k.rows[k.hot]; k.side = w == VK_RIGHT ? (k.side == 0 && q.side2 ? 2 : 1) : (k.side == 1 && q.side2 ? 2 : 0); InvalidateRect(h, nullptr, FALSE); return 0; }
+        int step = w == VK_DOWN || (w == VK_TAB && GetKeyState(VK_SHIFT) >= 0) ? 1 : w == VK_UP || w == VK_TAB ? -1 : 0, n = (int)k.rows.size(); if (w == VK_HOME) { k.hot = -1; step = 1; } else if (w == VK_END) { k.hot = -1; step = -1; }
+        if (step) for (int q = 0, i = k.hot; q < n; q++) {
             i = i < 0 && step < 0 ? n - 1 : (i + step + n) % n;
-            if (menu.rows[i].id > 0 && !menu.rows[i].off) {
-                menu.hot = i; menu.side = 0; float y = 0; for (int q = 0; q < i; q++) y += rowH(menu.rows[q]);
-                RECT r; GetClientRect(h, &r); float view = r.bottom / s - 2 * kPad;
-                menu.scroll = std::clamp(menu.scroll, (std::max)(0.f, y + kRow - view), (std::max)(0.f, y)); break;
-            }
+            if (k.rows[i].id > 0 && !k.rows[i].off) { k.hot = i; k.side = 0; float top = rowTop(k, i) + k.scroll - kPad, view = viewOf(k) - 2 * kPad; k.scroll = std::clamp(k.scroll, (std::max)(0.f, top + k.row - view), (std::max)(0.f, top)); break; }
         }
         InvalidateRect(h, nullptr, FALSE); return 0; }
-    case WM_ERASEBKGND: return 1;
-    case WM_PAINT: {
-        Canvas c(h); auto& t = theme(); c.clear(t.pop); float y = kPad - menu.scroll;
-        for (int i = 0; i < (int)menu.rows.size(); i++) {
-            auto& r = menu.rows[i]; float k = rowH(r), o = r.off ? .38f : r.dim ? .55f : 1;
-            if (r.id == 0) c.line(kPad, y + 4.5f, c.width() - kPad, y + 4.5f, t.line);
-            else if (r.id < 0) c.text(r.text, 14, y, c.width() - 28, k, t.dim);
-            else {
-                if (i == menu.hot || r.current) c.box(kPad, y, c.width() - 2 * kPad, k, t.hover, 4);
-                float x = 14;
-                if (r.picture) { c.picture(r.picture, x, y + 8, 16, o); x += 26; }
-                else if (r.group >= 0) { c.box(x + 1, y + 9, 14, 14, groupColor(r.group), 7, o); x += 26; }
-                else if (r.letter) { c.box(x, y + 8, 16, 16, letterColor(r.colorKey), 3, o); c.text(std::wstring(1, r.letter), x, y + 8, 16, 16, t.white, { 10, true, Align::Center }); x += 26; }
-                else if (r.icon) { c.icon(r.icon, x, y, 16, k, r.off ? t.line : r.on ? t.accent : t.text); x += 26; }
-                float cut = r.side ? r.side2 ? 62.f : 30.f : 0.f; if (r.on && !r.off) { c.icon(0xE73E, c.width() - 34 - cut, y, 20, k, t.accent); cut += 26; }   /* what is chosen has a tick, with an icon or without */ if (r.side) { if (i == menu.hot && menu.side == 1) c.box(c.width() - 38, y + 3, 30, k - 6, t.line, 4); if (r.side2) { if (i == menu.hot && menu.side == 2) c.box(c.width() - 70, y + 3, 30, k - 6, t.line, 4); c.icon(r.side2, c.width() - 70, y, 30, k, i == menu.hot && menu.side == 2 ? t.text : t.dim); } c.icon(r.side, c.width() - 38, y, 30, k, r.sideOn ? t.accent : t.dim); }
-                const auto& tail = i == menu.hot && menu.side == 1 && !r.says.empty() ? r.says : i == menu.hot && menu.side == 2 && !r.says2.empty() ? r.says2 : r.right;
-                float rw = tail.empty() ? 0 : (std::min)(Canvas::measure(tail), c.width() * .4f) + 1;
-                c.text(r.text, x, y, c.width() - x - 14 - cut - (rw ? rw + 12 : 0), k, t.text, {}, o);
-                if (rw) c.text(tail, c.width() - 14 - cut - rw, y, rw, k, t.dim, { 13, false, Align::Right }, o);
-            }
-            y += k;
-        }
-        return 0; }
     }
     return DefWindowProcW(h, m, w, l);
 }
@@ -155,23 +201,28 @@ LRESULT CALLBACK toastProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     return DefWindowProcW(h, m, w, l);
 }
 }
-bool menuOpen() { return menu.h != nullptr; }
+bool menuOpen() { return !chain.empty(); }
 bool menuJustClosed(int tag) { return closedTag == tag && GetTickCount64() - closedAt < 250; }
 void closeMenu() {
-    if (!menu.h) return;
-    HWND h = menu.h; menu.h = nullptr; closedTag = menu.tag; closedAt = GetTickCount64(); menu.pick = nullptr; menu.right = nullptr; auto gone = std::move(menu.gone); menu.gone = nullptr; DestroyWindow(h); if (gone) gone();
+    if (chain.empty()) return;
+    closedTag = chain[0]->tag; closedAt = GetTickCount64(); std::vector<std::function<void()>> gone; for (auto& k : chain) if (k->gone) gone.push_back(std::move(k->gone)); closeFrom(0); for (auto& f : gone) f();
 }
-void menuRight(std::function<void(int, POINT)> f) { if (menu.h) menu.right = std::move(f); }
+void menuRight(std::function<void(int, POINT)> f) { if (!chain.empty()) chain.back()->right = std::move(f); }
+void menuRows(int tag, std::vector<Row> rows) {
+    for (int i = (int)chain.size() - 1; i >= 0; i--) if (auto& m = *chain[i]; m.tag == tag) { if (rows.empty()) { closeMenu(); return; } const int id = m.lit >= 0 && m.lit < (int)m.rows.size() ? m.rows[m.lit].id : 0; m.rows = std::move(rows); m.hot = -1; for (int k = 0; id && k < (int)m.rows.size(); k++) if (m.rows[k].id == id) m.lit = m.hot = k; settle(m, nullptr, 0, false); return; }
+}
+bool menuBeside(int w, int h, HWND& owner, POINT& at) { if (!from) return false; at = besideRow(*from, fromRow, w, h); owner = from->h; return true; }
+void menuGuest(HWND h) { if (from) from->guest = h; }
+void menuGuestGone(HWND h, HWND to) { for (auto& m : chain) if (m->guest == h) { m->guest = nullptr; m->lit = -1; m->byHand = false; InvalidateRect(m->h, nullptr, FALSE); if (levelOf(to) < 0) closeMenu(); return; } }
 void showMenu(HWND owner, int tag, POINT at, bool fromRight, float width, std::vector<Row> rows, std::function<void(int)> pick, std::function<void()> gone) {
-    registerOnce(L"PeekMenu", menuProc, CS_DROPSHADOW); closeMenu();
-    float s = scaleOf(owner), total = 2 * kPad; for (auto& r : rows) total += rowH(r);
-    MONITORINFO mi{ sizeof mi }; GetMonitorInfoW(MonitorFromPoint(at, MONITOR_DEFAULTTONEAREST), &mi);
-    int w = (int)(width * s), low = mi.rcWork.bottom - (int)(8 * s), high = mi.rcWork.top + (int)(8 * s), h = (std::min)((int)(total * s + .5f), low - high);
-    int y = at.y + h <= low ? at.y : at.y - h >= high ? at.y - h : low - h;   // near the bottom of the screen it opens upwards, whole
-    int x = std::clamp((int)(fromRight ? at.x - w : at.x), (int)mi.rcWork.left + 4, (std::max)((int)mi.rcWork.left + 4, (int)mi.rcWork.right - w - 4));
-    menu.owner = owner; menu.tag = tag; menu.hot = -1; menu.scroll = 0; menu.total = total; menu.rows = std::move(rows); menu.pick = std::move(pick); menu.gone = std::move(gone); menu.right = nullptr;
-    menu.h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, x, y, w, h, owner, nullptr, GetModuleHandleW(nullptr), nullptr);
-    cornered(menu.h); ShowWindow(menu.h, SW_SHOW); SetForegroundWindow(menu.h); SetFocus(menu.h);
+    registerOnce(L"PeekMenu", menuProc, CS_DROPSHADOW);
+    if (tag) for (int i = (int)held.size() - 1; i >= 0; i--) if (held[i]->tag == tag) {   // the same menu again, after a tick: it changes where it stands
+        auto all = std::move(held); held.clear(); std::vector<MenuPtr> above(all.begin() + i + 1, all.end()); all.resize(i + 1); chain = std::move(all); while (!above.empty()) { DestroyWindow(above.back()->h); above.pop_back(); }
+        auto& m = *chain.back(); m.rows = std::move(rows); m.pick = std::move(pick); m.gone = std::move(gone); m.right = nullptr; m.lit = -1; m.byHand = false; if (m.hot >= (int)m.rows.size()) m.hot = -1; settle(m, nullptr, 0, false); SetForegroundWindow(m.h); SetFocus(m.h); return; }
+    MenuPtr parent = from; const int row = fromRow; from = nullptr; if (!parent) closeMenu();
+    auto m = std::make_shared<Menu>(); m->owner = owner; m->tag = tag; m->at = at; m->fromRight = fromRight; m->width = width; m->rows = std::move(rows); m->pick = std::move(pick); m->gone = std::move(gone);
+    m->h = CreateWindowExW(WS_EX_TOOLWINDOW, L"PeekMenu", L"Menu", WS_POPUP, at.x, at.y, 10, 10, parent ? parent->h : owner, nullptr, GetModuleHandleW(nullptr), nullptr); if (!m->h) return;
+    settle(*m, parent.get(), row, true); chain.push_back(m); cornered(m->h); ShowWindow(m->h, SW_SHOW); SetForegroundWindow(m->h); SetFocus(m->h);
 }
 void ask(HWND owner, const std::wstring& title, const std::wstring& body, const std::wstring& verb, std::function<void()> yes) {
     static WNDPROC plain = DefWindowProcW;

@@ -54,6 +54,7 @@ void Priority::menu(Window* w, const TabRef& t, POINT at) {
     head(L"How this tab runs"); row(1, L"Off", !p.kind); row(2, L"Full speed", p.kind == 1); row(3, L"Full speed, and I never left", p.kind == 2);
     if (p.kind) { r.push_back({}); head(L"For how long"); row(10, kLives[0], p.life == 0); if (!t->secret) { row(11, kLives[1], p.life == 1); if (!site.empty()) row(12, L"Always for " + (startsWith(site, L"www.") ? site.substr(4) : site), p.life == 2); } r.push_back({}); if (p.kind == 2) row(20, p.rec.empty() ? L"Record my movements" : L"Record my movements again", false, 0xE7C8); }
     if (r.back().id) r.push_back({}); row(21, L"All priority options", false, 0xE713);
+    for (auto& k : r) k.stays = (k.id >= 1 && k.id <= 3) || (k.id >= 10 && k.id <= 12);
     showMenu(w->hwnd(), 78, at, false, 300, r, [this, w, t, at, p](int id) mutable { if (!t->win) return; if (id >= 1 && id <= 3) { if (id > 1 && !p.kind) { p = first_; } p.kind = id - 1; set(t, p); menu(w, t, at); } else if (id >= 10 && id <= 12) { p.life = id - 10; set(t, p); menu(w, t, at); } else if (id == 20) record(t); else if (id == 21) s_.openUrl(L"peek://monitoring/#priority", false); });   // it stays open while things are ticked
 }
 // ---- staying awake ----
