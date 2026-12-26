@@ -19,6 +19,7 @@ const limbOf = q => { const i = q[1]; return i == ELL || i == HAL ? 'armL' : i =
 // ---- a hit ----
 function harm(m, part, d, at, dmg = 1, who = null, weak = null) {
   if (m.kind == 'mech') return MECH.hit(m, d, at, dmg, who, weak, arguments.length < 6);
+  if (CHEAT.tame && !who && !m.dead && !(m.turned > 0) && arguments.length > 5) return CHEATS.tame(m);
   const K1 = kindOf(m), k = part[3], base = 34 * dmg, dent = K1.plate && !weak; spark(...at, dent ? 8 : 14, [3, 2.6, 2], 4); puff(...at, { v: .3, s: .05, c: [.1, .1, .11], a: .5, m: .9, up: .4 }); snd('ting', ...at, .9, dent ? rnd(.45, .6) : rnd(.7, 1)); snd('clang', ...at, dent ? .55 : .3, dent ? 1 : 1.6);
   if (m.dead) { for (const i of [part[0], part[1]]) for (let j = 0; j < 3; j++) m.p[i].o[j] -= d[j] * .06; m.rest = 0; return; }
   m.flinch = K1.plate ? .3 : 1; (m.hits ||= []).push(weak || k); if (who) harmBy(m, who); else { m.wary = 9; m.see = Math.max(m.see, .8); wasHit(m, k); }

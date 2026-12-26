@@ -35,7 +35,7 @@ const decoyHit = (o, d, far) => { if (!(P.dec > .5)) return 99; const v = V.sub(
 // what a robot shoots at instead of you: { at, m } or { at, dr }
 function otherFoe(m) {
   if (m.turned > 0) { if (m.goal && !m.goal.dead && seesTo(m.p[HEAD], m.goal.p[CHEST])) return { at: m.goal.p[CHEST], m: m.goal }; let b = null, e = m.kind == 'mech' ? 40 : 15; for (const o of alive()) if (o != m && !(o.turned > 0)) { const l = Math.hypot(o.x - m.x, o.z - m.z); if (l < e && seesTo(m.p[HEAD], o.p[CHEST])) { e = l; b = o; } } return b && { at: b.p[CHEST], m: b }; }
-  if (m.foe) { if (m.foe.dead || !(m.foe.turned > 0) || (m.foeT -= 1 / 60) < 0) m.foe = null; else if (seesTo(m.p[HEAD], m.foe.p[CHEST])) { m.foeT = 4; return { at: m.foe.p[CHEST], m: m.foe }; } }
+  if (m.foe) { if (m.foe.dead || !(m.foe.turned > 0 || CHEAT.infight) || (m.foeT -= 1 / 60) < 0) m.foe = null; else if (seesTo(m.p[HEAD], m.foe.p[CHEST])) { m.foeT = 4; return { at: m.foe.p[CHEST], m: m.foe }; } }
   if (DR && DR.up && !DR.bot && !m.hot && !(m.see > .3)) { const p = [DR.x, DR.y, DR.z], h = m.p[HEAD], d = V.sub(p, h), l = V.len(d), quiet = !RUN || kit().owned.includes('fly'), front = (-Math.sin(m.yaw) * d[0] - Math.cos(m.yaw) * d[2]) / l; if (l < (quiet ? 2.6 : 7) && !(m.wary > 0)) { m.wary = 5; m.heard = [p[0], p[2]]; } if (l < 9 && front > .35 && seesTo(h, p)) { m.dt = (m.dt || 0) + 1 / 60 * (m.wary > 0 ? 1.6 : 1); if (m.dt > 1.1 * DIFF.react) return { at: p, dr: 1 }; } else m.dt = Math.max(0, (m.dt || 0) - 1 / 60); } return null;
 }
 const harmBy = (m, who) => { if (m.dead) return; m.foe = who; m.foeT = 6; for (const b of alive()) if (b != who && !(b.turned > 0) && Math.hypot(b.x - who.x, b.z - who.z) < 12 && seesTo(b.p[HEAD], who.p[CHEST])) { b.foe = who; b.foeT = 5; } };
