@@ -50,6 +50,9 @@ also ships inside the part.
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). They were taken apart into limbs, given joints, repainted and simplified. Every model and its address is in
 `res/dlc/boo_bots/CREDITS.txt`, which also ships inside the part.
 
+**Peek-a-boo's mech** (`res/dlc/boo_yard`), made from [military Mech](https://sketchfab.com/3d-models/49c464a639d34c97b20032a5018c6a04) by Doaa Sheha (sketchfab.com/DoaaSheha), under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), changed for the game. `res/dlc/boo_yard/CREDITS.txt` also ships inside the part.
+
 **Speed table** (`res/data/speeds.json`), under
 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), not Peek's own licence. Worked out by
 `scripts/speed-standards.py` from Speedtest® by Ookla® Global Fixed and Mobile Network Performance Maps, July to September

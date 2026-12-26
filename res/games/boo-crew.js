@@ -41,11 +41,15 @@ const CREW = (() => {
     if (m.kind == 'captain') { for (const e of [-1, 1]) put9(B, 1, [e * .075, 1.42, .177], [.012, .07, .003], ORANGE); put9(B, 2, [0, 1.838, .02], [.018, .006, .1], ORANGE); put9(B, 1, [.1, 1.62, -.14], [.004, .17, .004], [.02, .02, .022], 25, .003); put9(B, 1, [.1, 1.8, -.14], [.008, .012, .008], m.dead ? [.05, .02, .01] : [4, 1.2, .15], 6.7, .006); }
   }
   C1.shield = m => { const s = shieldAt(m), D = m.jb9 ||= new Float32Array(NJ * 12), c = V.add(s.c, s.f, .02), l = s.r.map(v => -v); joint(D, 0, [.03, .31, 0], I3, c, [s.f, l, [0, 1, 0]]); G.wear(M.shield.o, D, T.shield, [1, 1, 1], 1, false, 44, .07); };
-  C1.load = async (base = 'dlc/boo_bots/') => {
-    const r = await fetch(base + 'bots.bin').catch(() => null); if (!r?.ok) return false; const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
+  Object.assign(C1, { joint, axes, dress: (n, B, t, col) => G.wear(M[n].o, B, T[t], col, 1, false, 44, .07) });
+  // reads a file of models: their shapes and their pictures. Gives back the rest of what stands in it
+  C1.sew = async (base, file) => {
+    const r = await fetch(base + file).catch(() => null); if (!r?.ok) return false; const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n)));
     await Promise.all([...new Set(h.mesh.map(m => m.t))].map(async t => { const im = await createImageBitmap(await (await fetch(base + t + '.webp')).blob(), { colorSpaceConversion: 'none' }); T[t] = G.paint(im); im.close(); }));
     for (const m of h.mesh) { let at = 4 + n + m.at; const V1 = m.v, P0 = new Uint16Array(b, at, V1 * 3); at += V1 * 6; const U = new Uint16Array(b, at, V1 * 2); at += V1 * 4; const Q = new Int8Array(b, at, V1 * 3); at += V1 * 3; const w = new Uint8Array(b, at, V1); at += V1; at += (at - 4 - n - m.at) & 1; const ix = new Uint16Array(b.slice(at, at + m.i * 2)), p = new Float32Array(V1 * 3), q = new Float32Array(V1 * 3), uv = new Float32Array(V1 * 2), bw = new Float32Array(V1 * 4); for (let i = 0; i < V1; i++) { for (let a = 0; a < 3; a++) { p[i * 3 + a] = m.lo[a] + P0[a * V1 + i] / 65535 * m.d[a]; q[i * 3 + a] = Q[a * V1 + i] / 127; } for (let a = 0; a < 2; a++) uv[i * 2 + a] = m.ul[a] + U[a * V1 + i] / 65535 * m.ud[a]; bw[i * 4] = bw[i * 4 + 1] = w[i]; } M[m.n] = { o: G.sew({ p, n: q, uv, w: bw, i: ix }), t: m.t }; }
-    C1.J = h.j; C1.spots = h.spots; return C1.on = true;
+return h;
+  };
+  C1.load = async (base = 'dlc/boo_bots/') => { const h = await C1.sew(base, 'bots.bin'); if (!h) return false; C1.J = h.j; C1.spots = h.spots; return C1.on = true;
   };
   return C1;
 })();

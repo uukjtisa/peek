@@ -18,6 +18,7 @@ function weakHit(m, o, d, far) { let b = null; for (const s of spotsAt(m)) { con
 const limbOf = q => { const i = q[1]; return i == ELL || i == HAL ? 'armL' : i == ELR || i == HAR ? 'armR' : i == KNL || i == FTL ? 'legL' : i == KNR || i == FTR ? 'legR' : null; };
 // ---- a hit ----
 function harm(m, part, d, at, dmg = 1, who = null, weak = null) {
+  if (m.kind == 'mech') return MECH.hit(m, d, at, dmg, who, weak, arguments.length < 6);
   const K1 = kindOf(m), k = part[3], base = 34 * dmg, dent = K1.plate && !weak; spark(...at, dent ? 8 : 14, [3, 2.6, 2], 4); puff(...at, { v: .3, s: .05, c: [.1, .1, .11], a: .5, m: .9, up: .4 }); snd('ting', ...at, .9, dent ? rnd(.45, .6) : rnd(.7, 1)); snd('clang', ...at, dent ? .55 : .3, dent ? 1 : 1.6);
   if (m.dead) { for (const i of [part[0], part[1]]) for (let j = 0; j < 3; j++) m.p[i].o[j] -= d[j] * .06; m.rest = 0; return; }
   m.flinch = K1.plate ? .3 : 1; (m.hits ||= []).push(weak || k); if (who) harmBy(m, who); else { m.wary = 9; m.see = Math.max(m.see, .8); wasHit(m, k); }
@@ -31,7 +32,7 @@ function broke(m, k, part, d, at) {
   if (k == 'bat') { m.bat = rnd(2.6, 3.8); snd('servo', ...at, .8, .5); return; }
   if (k == 'cam') m.eyes = 0; const spare = spotsAt(m).some(s => s.k == 'cam' || s.k == 'back'); m.look = null; m.see = 0; m.hot = false; if (spare) m.blind = Math.max(m.blind || 0, k == 'cam' ? 1.1 : 0); else { m.sightless = 1; m.blind = 1e9; m.heard ||= [P.x + rnd(-1, 1), P.z + rnd(-1, 1)]; }
 }
-function downBot(m, part = PARTS[1], d = [0, -1, 0], force = .07) { if (m.dead) return; m.hp = 0; m.bat = 0; if (m.kind == 'turret') return turretDown(m); if (m.kind == 'captain') captainDown(); const had = m.go; if (m.crawl) m.p.forEach(q => { q[1] = Math.max(q[1], .06); }); fallDown(m, part, d, force); if (had) m.go = had; snd('poweroff', m.x, 1.2, m.z, 1); marked = 1.2; noted('kill', m); }
+function downBot(m, part = PARTS[1], d = [0, -1, 0], force = .07) { if (m.dead) return; if (m.kind == 'mech') return MECH.wreck(m); m.hp = 0; m.bat = 0; if (m.kind == 'turret') return turretDown(m); if (m.kind == 'captain') captainDown(); const had = m.go; if (m.crawl) m.p.forEach(q => { q[1] = Math.max(q[1], .06); }); fallDown(m, part, d, force); if (had) m.go = had; snd('poweroff', m.x, 1.2, m.z, 1); marked = 1.2; noted('kill', m); }
 // ---- limbs ----
 function dropGun(m, d) { if (m.go || !m.gun) return; m.go = { x: m.gun[0], y: m.gun[1], z: m.gun[2], v: [d[0] * 1.2 + rnd(-.6, .6), 1, d[2] * 1.2 + rnd(-.6, .6)], w: [rnd(-5, 5), rnd(-5, 5), rnd(-5, 5)], q: QT.basis(m.gr, G.crs(m.gr, m.gd)) }; }
 function loseLimb(m, l, d) {
