@@ -40,3 +40,4 @@ body{overflow:hidden;user-select:none}#c{position:fixed;inset:0;width:100vw;heig
 @media(max-width:1020px){body:has(#slowbox:not([hidden])) #tip{top:122px}}
 @media(max-width:1020px){body:has(#add:not([hidden])) #turns{display:none}body:has(#add:not([hidden])) #tip{left:calc(50vw + 200px);max-width:calc(100vw - 440px)}}@media(max-width:700px){body:has(#add:not([hidden])) #tip{left:calc(50vw + 135px);max-width:calc(100vw - 290px)}}
 @media(max-width:700px){#add{left:70px;width:206px}}@media(max-width:700px) and (min-height:561px){#add{top:78px;transform:none;height:min(640px,calc(100vh - 156px))}}
+@media(max-width:970px) and (min-height:511px){#who{bottom:120px}}@media(min-width:1021px) and (max-width:1210px){#who{bottom:94px}}@media(min-width:1021px) and (max-width:1090px){#who{bottom:138px}}
