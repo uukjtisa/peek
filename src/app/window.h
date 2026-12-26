@@ -116,7 +116,7 @@ public:
     // Split view and the tabs on the left: see split.cpp
     TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
     bool holdOver(const TabPtr& t, POINT screen, bool drop); void holdEnd(); void setUpright(bool on); TabPtr addSecret(const std::wstring& url, int at = -1, bool front = true); static std::wstring logged(const Tab& t, const std::wstring& url); void secretGone(); bool upright() const;
-    void focusPage(); void closeTab(int i); void marksChanged(); void reopenAt(int i); void starMenu();
+    void focusPage(); void closeTab(int i); void closeByHand(int i); bool guards(const std::vector<TabPtr>& go, const wchar_t* what, const wchar_t* yes, std::function<void()> then); void marksChanged(); void reopenAt(int i); void starMenu();   // closeByHand: the user pressed it. guards: RedDot is downloading there, so it asked first
     void ensureView(const TabPtr& t); void openPath(const std::wstring& path, bool reveal); POINT saveCorner() const; void openExtras(); void openAmbient(); void zoomed(const TabPtr& t); void zoomTo(const TabPtr& t, double z); void zoomFor(const TabPtr& t); void showZoom(const TabPtr& t, double z, bool stay);
     void pageMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a);   // right click on a PDF or on a web page on this PC
 private:

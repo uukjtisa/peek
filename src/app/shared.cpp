@@ -52,7 +52,7 @@ void Shared::showLog(const std::wstring& run, const Tab* to) {
     for (auto& w : windows) w->tellPages(j + L"],\"log\":" + jsonQuote(toWide(logRead(n))) + L"}", to);
 }
 bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const std::vector<std::wstring>& urls, bool phone, const std::wstring& extension, bool under) {
-    windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
+    windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.door = ear.begin(data); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
     wchar_t env[32]; if (GetEnvironmentVariableW(L"PEEK_TEST_SLEEP_MS", env, 32)) { sleepMs = _wtoi(env); dropMs = sleepMs * 2; }
     if (GetEnvironmentVariableW(L"PEEK_TEST_DROP_MS", env, 32)) dropMs = _wtoi(env);
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);
@@ -229,17 +229,38 @@ void Shared::savedBy(const std::wstring& news, bool secret) {
 void Shared::fetchAgain(const std::wstring& path) {
     for (auto& d : store.downloads) if (d->path == path && last) for (auto& f : d->from) if (f.kind == L"file") { againUrl = f.url; againFrom = d->from; auto t = last->addTab(f.url, path.substr(path.find_last_of(L'\\') + 1), false); t->again = true; last->ensureView(t); last->say(L"Downloading it again\u2026"); return; }
 }
-void Shared::keptBy(const std::wstring& news, bool secret) {
-    auto path = param(news, L"p"), link = param(news, L"l"); bool folder = param(news, L"d") == L"1"; std::replace(path.begin(), path.end(), L'/', L'\\'); if (path.size() < 2 || path.size() > 1000 || path.find(L"..\\") != std::wstring::npos) return; for (wchar_t c : path) if (c < 32) return;
-    auto& all = store.downloads; auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); }); bool whole = path[1] == L':';
-    if (k == all.end()) {
-        if (!folder && !whole) return;
-        if (!whole) {   // an extension only learns the folder's name, so look where such folders usually are
-            auto exists = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }; std::vector<std::wstring> roots = { downloadFolder() }; size_t cut = path.find(L'\\'); auto label = lower(path.substr(0, cut)), rest = cut == std::wstring::npos ? path : path.substr(cut + 1);
-            for (auto* id : { &FOLDERID_Downloads, &FOLDERID_Desktop, &FOLDERID_Videos, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Documents, &FOLDERID_Profile }) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &p))) roots.push_back(p); CoTaskMemFree(p); }
-            for (auto& r : roots) { if (exists(r + L"\\" + path)) { path = r + L"\\" + path; break; } if (lower(r.substr(r.find_last_of(L'\\') + 1)) == label && exists(r + L"\\" + rest)) { path = r + L"\\" + rest; break; } } }
-        k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3, {}, time(nullptr), secret })); }
-    (*k)->cameFrom(L"video", link); store.saveDownloads(); tellPages();
+static int minuteOf(long long at) { return (int)(at / 60); }
+void Shared::keptBy(const std::wstring& news, bool secret) { keep(param(news, L"p"), param(news, L"l"), param(news, L"d") == L"1", 0, secret); if (!secret) { store.number[L"heardto"] = minuteOf(time(nullptr)); store.saveNumbers(); } store.saveDownloads(); tellPages(); }
+// `at` 0: it was saved just now. Otherwise it is older news, and only a file that is really there counts.
+void Shared::keep(std::wstring path, const std::wstring& link, bool folder, long long at, bool secret) {
+    std::replace(path.begin(), path.end(), L'/', L'\\'); if (path.size() < 2 || path.size() > 1000 || path.find(L"..\\") != std::wstring::npos) return; for (wchar_t c : path) if (c < 32) return;
+    auto& all = store.downloads; bool whole = path[1] == L':'; if (!folder && !whole) return;
+    if (!whole) {   // an extension only learns the folder's name, so look where such folders usually are
+        auto exists = [](const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }; std::vector<std::wstring> roots = { downloadFolder() }; size_t cut = path.find(L'\\'); auto label = lower(path.substr(0, cut)), rest = cut == std::wstring::npos ? path : path.substr(cut + 1);
+        for (auto* id : { &FOLDERID_Downloads, &FOLDERID_Desktop, &FOLDERID_Videos, &FOLDERID_Pictures, &FOLDERID_Music, &FOLDERID_Documents, &FOLDERID_Profile }) { PWSTR p = nullptr; if (SUCCEEDED(SHGetKnownFolderPath(*id, 0, nullptr, &p))) roots.push_back(p); CoTaskMemFree(p); }
+        for (auto& r : roots) { if (exists(r + L"\\" + path)) { path = r + L"\\" + path; break; } if (lower(r.substr(r.find_last_of(L'\\') + 1)) == label && exists(r + L"\\" + rest)) { path = r + L"\\" + rest; break; } } }
+    auto k = std::find_if(all.begin(), all.end(), [&](auto& d) { return lower(d->path) == lower(path); });
+    if (k == all.end()) { if (at && (path[1] != L':' || GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES)) return; k = all.insert(all.begin(), std::make_shared<Saved>(Saved{ path, path[1] == L':' ? 1 : 3, {}, at ? at : time(nullptr), secret })); }
+    (*k)->cameFrom(L"video", link);
+}
+// RedDot tells its own list once after the engine starts. Whatever is newer than the last thing Peek heard was missed; anything older was heard, and may have been taken off the list by hand.
+void Shared::missedBy(const std::string& list, bool secret) {
+    Json j; if (secret || !Json::parse(list, j) || j.kind != Json::Array) return; auto had = store.downloads.size(); auto known = store.number.find(L"heardto"); const long long now = time(nullptr), since = known == store.number.end() ? now - 3 * 86400 : known->second * 60ll;
+    for (auto i = j.items.rbegin(); i != j.items.rend(); ++i) { long long at = (long long)((*i)[L"t"].number / 1000); if (at > since && at <= now + 60) keep((*i)[L"p"].text, (*i)[L"l"].text, (*i)[L"d"].number == 1, at, false); }
+    store.number[L"heardto"] = minuteOf(now); store.saveNumbers(); if (store.downloads.size() == had) return; note("extension", L"RedDot had " + std::to_wstring(store.downloads.size() - had) + L" files Peek didn't know about");
+    std::stable_sort(store.downloads.begin(), store.downloads.end(), [](auto& a, auto& b) { return (a->state == 0) != (b->state == 0) ? a->state == 0 : a->at > b->at; }); store.saveDownloads(); tellPages();
+}
+void Shared::fetchesNow(const std::string& list, bool secret) {
+    Json j; if (!Json::parse(list, j) || j.kind != Json::Array) return; auto& now = fetching[secret]; std::map<int, Fetching> next;
+    for (auto& x : j.items) { int id = (int)x[L"i"].number; auto was = now.find(id); TabRef tab = was == now.end() ? nullptr : was->second.tab.lock();   // once found it stays that tab, also when it goes to another page
+        if (!tab || !tab->win) { tab = nullptr; for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); (t->room != 0) == secret && samePage(t->url, x[L"u"].text) && (!tab || t->turn > tab->turn)) tab = t; }
+        if (tab && tab->suspended && !(store.number.count(L"nofetchguard") && store.number.at(L"nofetchguard") == 1)) if (ComPtr<ICoreWebView2_3> v3; tab->view && SUCCEEDED(tab->view.As(&v3)) && SUCCEEDED(v3->Resume())) { tab->suspended = false; tab->seen = GetTickCount64(); if (tab->win) tab->win->refresh(); note("tab", L"tab " + std::to_wstring(tab->id) + L" woken, RedDot is downloading on it"); }
+        if (tab) next[id] = { tab, x[L"n"].text, GetTickCount64() }; }
+    if (next.size() != now.size()) note("extension", L"RedDot is downloading on " + std::to_wstring(next.size()) + (next.size() == 1 ? L" tab" : L" tabs")); now = std::move(next);
+}
+const std::wstring* Shared::fetchesOn(const Tab& t) const {
+    if (auto off = store.number.find(L"nofetchguard"); off != store.number.end() && off->second == 1) return nullptr;
+    for (auto& all : fetching) for (auto& [id, f] : all) if (GetTickCount64() - f.at < 3600000) if (auto k = f.tab.lock(); k.get() == &t) return &f.name; return nullptr;
 }
 // Size, and when: written down since 0.10.8, for older ones the file's own time.
 static std::wstring facts(const Saved& d) {
@@ -305,10 +326,11 @@ std::wstring param(const std::wstring& url, const std::wstring& name) {
         std::string o, v = toUtf8(p.substr(name.size() + 1)); for (size_t i = 0; i < v.size(); i++) if (v[i] == '+') o += ' '; else if (v[i] == '%' && i + 2 < v.size()) { o += (char)strtol(v.substr(i + 1, 2).c_str(), nullptr, 16); i += 2; } else o += v[i]; return toWide(o); }
     return L"";
 }
-void Shared::extensionTells(const std::wstring& url, bool secret) {
-    static std::vector<std::wstring> had; auto z = param(url, L"z"); if (z.empty() || std::find(had.begin(), had.end(), z) != had.end()) return; had.push_back(z); if (had.size() > 80) had.erase(had.begin()); extensionSays(url, secret);
+void Shared::extensionTells(const std::wstring& url, bool secret, const std::string& body) {
+    static std::vector<std::wstring> had; auto z = param(url, L"z"); if (z.empty() || std::find(had.begin(), had.end(), z) != had.end()) return; had.push_back(z); if (had.size() > 80) had.erase(had.begin()); extensionSays(url, secret, body);
 }
-void Shared::extensionSays(const std::wstring& url, bool secret) {
+void Shared::extensionSays(const std::wstring& url, bool secret, const std::string& body) {
+    if (startsWith(url, L"busy?")) { fetchesNow(body, secret); return; } if (startsWith(url, L"past?")) { missedBy(body, secret); return; }
     std::wstring u = param(url, L"u"), n = param(url, L"n"); ULONGLONG now = GetTickCount64();
     behind.erase(std::remove_if(behind.begin(), behind.end(), [&](auto& b) { return now - b.second > 5000; }), behind.end());
     note("extension", L"asked Peek: " + url.substr(0, url.find(L'?')) + L" " + (secret ? L"<private>" : logUrl(param(url, L"u"))));
@@ -372,7 +394,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         s->call.end();
         if (s->starting || !s->engine.ready() || (int)w != s->engineRun) return 0;
         s->engineRun++;
-        s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->tools.lost(); s->engine.drop(); s->ext = Extensions(); s->hookExtensions(); s->ext.load(s->data);
+        s->saving.lost(); for (auto& x : s->windows) x->dropViews(); s->ext.release(); s->tools.lost(); s->engine.drop(); s->ext = Extensions(); for (auto& f : s->fetching) f.clear(); s->hookExtensions(); s->ext.door = s->ear.begin(s->data); s->ext.load(s->data);
         s->refreshAll(); s->failed("engine", L"The page engine stopped", L"Peek restarted it and your tabs are loading again. If you were signing in, please try again.", L""); s->startEngine(); return 0;
     }
     return DefWindowProcW(h, m, w, l);

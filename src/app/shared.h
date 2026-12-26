@@ -1,6 +1,7 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
 #include <set>
+#include "app/ear.h"
 #include "app/google.h"
 #include "app/icons.h"
 #include "app/launch.h"
@@ -28,6 +29,7 @@
 #include "browser/zoom.h"
 #include "app/tab_drag.h"
 #include "app/updater.h"
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -46,6 +48,7 @@ struct Shared {
     ULONGLONG showUntil = 0;   // an intro plays: heavy work, such as making the next tab ready, waits for its end
     int intros = 0;   // new tabs shown since the start, see Window::playIntro
     Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Importer importer{ *this }; Saving saving{ *this }; Zooms zooms; Extras extras{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    Ear ear{ *this };   // where extensions tell Peek something
     PrivateRoom room{ *this }; PrivateTabs priv{ *this }; Shortcuts shortcuts{ *this }; PrintBox printBox{ *this }; Call call{ *this }; Tools tools{ *this }; Engine& engineFor(const Tab& t); Extensions& extFor(const Tab& t);   // private tabs have an engine and extensions of their own
     bool quiet = false;   // an agent is moving things: no window comes to the front
     std::vector<std::unique_ptr<Window>> windows; Window* last = nullptr, *main = nullptr;   // last: the one used most recently. main: closing it closes Peek; the others are side windows
@@ -84,12 +87,14 @@ struct Shared {
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring
     std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news, bool secret); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from
-    void keptBy(const std::wstring& news, bool secret);
+    void keptBy(const std::wstring& news, bool secret); void keep(std::wstring path, const std::wstring& link, bool folder, long long at, bool secret); void missedBy(const std::string& list, bool secret);   // missedBy: what RedDot saved while Peek didn't hear it
+    // Tabs RedDot is downloading on, by the number the engine gives a tab. They stay awake, and closing one asks first
+    struct Fetching { std::weak_ptr<Tab> tab; std::wstring name; ULONGLONG at = 0; }; std::map<int, Fetching> fetching[2]; void fetchesNow(const std::string& list, bool secret); const std::wstring* fetchesOn(const Tab& t) const; bool sureFetch = false;   // the name of what it gets there, or null
     void tellPages(const Tab* only = nullptr); std::wstring extensionMore(const Extension& e) const;
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
-    void extensionSays(const std::wstring& news, bool secret = false);                // "tab?u=..." or "behind?u=...", see Extensions::bridge
+    void extensionSays(const std::wstring& news, bool secret = false, const std::string& body = "");                // "tab?u=..." or "behind?u=...", see Extensions::bridge
     bool testing = GetEnvironmentVariableW(L"PEEK_TEST_MENU", nullptr, 0) != 0;   // the tests ask for more in the log
-    void extensionTells(const std::wstring& url, bool secret);   // the same news reaches every open view: heard once
+    void extensionTells(const std::wstring& url, bool secret, const std::string& body = "");   // heard once, also if it is said again
     bool takeBehind(const std::wstring& url);                    // should this new tab open behind the current one?
     std::vector<std::pair<std::wstring, ULONGLONG>> behind;
     void saveAll();

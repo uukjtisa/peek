@@ -28,7 +28,7 @@ void PrivateRoom::open(std::function<void(bool)> then) {
     if (state_ == Up) { then(true); return; } waiting_.push_back(std::move(then)); if (state_ == Down) start();
 }
 void PrivateRoom::start() {
-    state_ = Starting; shieldOn_ = guarded_ = false; pid_ = 0; int run = ++run_; folder_ = s_.data + L"\\" + kName + std::to_wstring(GetTickCount64()); ULONGLONG from = GetTickCount64(); const bool have = there(s_.data + kNext + L"\\Profile") && MoveFileW((s_.data + kNext).c_str(), folder_.c_str()); if (!have) CreateDirectoryW(folder_.c_str(), nullptr); forgetLater(s_.root, folder_);
+    state_ = Starting; shieldOn_ = guarded_ = false; pid_ = 0; s_.ear.room = 0; int run = ++run_; folder_ = s_.data + L"\\" + kName + std::to_wstring(GetTickCount64()); ULONGLONG from = GetTickCount64(); const bool have = there(s_.data + kNext + L"\\Profile") && MoveFileW((s_.data + kNext).c_str(), folder_.c_str()); if (!have) CreateDirectoryW(folder_.c_str(), nullptr); forgetLater(s_.root, folder_);
     std::thread([this, run, from, have, folder = folder_, root = s_.root, hub = s_.hub, next = s_.data + kNext] {   // the empty engine folder is about 5 MB in 200 files
         bool ok = have; if (!ok && busy) { for (int i = 0; i < 400 && busy; i++) Sleep(50); if (there(next + L"\\Profile")) { RemoveDirectoryW(folder.c_str()); ok = MoveFileW(next.c_str(), folder.c_str()) != 0; if (!ok) CreateDirectoryW(folder.c_str(), nullptr); } }   // one is being made right now: two at once would only slow each other down
         ok = ok || plantSeed(root, folder); note("private", L"its folder stands after " + std::to_wstring(GetTickCount64() - from) + L" ms"); auto f = folder + L"\\Profile\\EBWebView\\Default\\Preferences"; std::string p; if (ok && !have && readFile(f, p) && quietDevTools(p)) writeFile(f, p);
@@ -42,7 +42,7 @@ void PrivateRoom::start() {
         if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
 }
 void PrivateRoom::attach(ICoreWebView2* v) {
-    if (state_ != Up || ext.attached()) return; v->get_BrowserProcessId(&pid_); ext.attach(s_.hub, &engine, v); ext.saveTo(s_.downloadFolder()); int run = run_;
+    if (state_ != Up || ext.attached()) return; v->get_BrowserProcessId(&pid_); s_.ear.room = pid_; ext.attach(s_.hub, &engine, v); ext.saveTo(s_.downloadFolder()); int run = run_;
     if (!ext.blocking()) ready(); else if (s_.last) s_.last->after(3000, [this, run] { if (run == run_ && !shieldOn_) { note("private", L"the shield took too long, pages go on without waiting"); ready(); } });
     began_ = GetTickCount64();
     if (s_.last) s_.last->after(1500, [this, run] { if (run == run_ && on()) bringSettings(); }), s_.last->after(9000, [this] { readyNext(s_.root, s_.data); });   // the one after this, already now: somebody who closes the last private tab may open another right away

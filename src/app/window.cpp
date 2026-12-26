@@ -39,7 +39,7 @@ bool Window::create(const RECT* at, bool floating) {
     SetWindowPos(h_, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);   // drops the system title bar
     darkFrame(h_); wear(); bar_.create(h_); marksBarSetUp(); sideSetUp(); DragAcceptFiles(h_, TRUE);   // files dropped on the bar or a new tab; pages take their own
     bar_.press = [this](Part p, int i) { press(p, i); };
-    bar_.closeTab = [this](int i) { closeTab(upright() ? cur_ : i); };
+    bar_.closeTab = [this](int i) { closeByHand(upright() ? cur_ : i); };
     bar_.extensionMenu = [this](int i) { auto b = barExtensions(); if (i < (int)b.size() && b[i] >= 0) extensionMenu(b[i], bar_.below(Part::Extension, i, true)); };
     bar_.tabMenu = [this](int i, POINT at) { if (upright()) i = cur_; if (i < count()) tabActions(i, at); };
     bar_.agentSide = [this](bool left) { s_.pilot.side(left); };
@@ -283,6 +283,11 @@ void Window::select(int i, bool focus) {
     layout(); refresh(); InvalidateRect(h_, nullptr, FALSE); if (focus) focusPage(); later(); watchScene(); SetTimer(h_, kBadge, 400, nullptr);
 }
 void Window::focusPage() { auto t = current(); if (GetForegroundWindow() != h_) return; if (t->ctl && (!t->url.empty() || t->home == 2)) t->ctl->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC); else SetFocus(h_); }
+bool Window::guards(const std::vector<TabPtr>& go, const wchar_t* what, const wchar_t* yes, std::function<void()> then) {
+    if (s_.quiet || s_.sureFetch) return false; std::wstring name; int n = 0; for (auto& t : go) if (auto* f = s_.fetchesOn(*t)) { if (!n++) name = f->empty() ? t->title : *f; } if (!n) return false; if (name.size() > 80) name = name.substr(0, 79) + L"\u2026";
+    askThen(n == 1 ? L"RedDot is still downloading" : L"RedDot is still downloading on " + std::to_wstring(n) + L" tabs", (n == 1 ? L"\u201c" + name + L"\u201d isn\u2019t finished. " : std::wstring(L"They aren\u2019t finished. ")) + what, yes, [this, then] { s_.sureFetch = true; then(); s_.sureFetch = false; }); return true;
+}
+void Window::closeByHand(int i) { if (i < 0 || i >= count()) return; auto t = tabs_[i]; if (!guards({ t }, L"Closing this tab can stop it.", L"Close the tab", [this, t] { if (int k = indexOf(t.get()); k >= 0) closeTab(k); })) closeTab(i); }
 void Window::closeTab(int i) {
     if (i < 0 || i >= (int)tabs_.size()) return;
     auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret && !picker(t)) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
@@ -296,6 +301,7 @@ void Window::closeTab(int i) {
         select(back); } else { if (beside) { showNow(); layout(); InvalidateRect(h_, nullptr, FALSE); } refresh(); later(); }
 }
 void Window::closeAll(bool sure) {
+    if (guards(tabs_, L"Closing these tabs can stop it.", L"Close them", [this] { closeAll(true); })) return;
     if (!sure && count() > 5 && store_.number[L"nowarn"] != 1) { askThen(L"Close all " + std::to_wstring(count()) + L" tabs?", s_.shortcuts.named(L"reopen") + L" brings them back, and groups stay saved.", L"Close all", [this] { closeAll(true); }); return; }
     s_.syncGroups();   // groups close whole and stay saved
     int n = 0; bar_.stopEdit();
@@ -312,6 +318,8 @@ void Window::pin(const TabPtr& t, bool on) {
 }
 // Closes several at once, and ends on `keep`. Ctrl+Shift+T brings them back one by one.
 void Window::closeWhere(const TabPtr& keep, const std::function<bool(int)>& which, bool sure) {
+    { std::vector<TabPtr> go; for (int i = 0; i < count(); i++) if (which(i) && tabs_[i] != keep) go.push_back(tabs_[i]);
+      if (guards(go, L"Closing these tabs can stop it.", L"Close them", [this, keep, go] { closeWhere(keep, [this, go](int k) { return std::find(go.begin(), go.end(), tabs_[k]) != go.end(); }, true); })) return; }
     if (int n = 0; !sure && store_.number[L"nowarn"] != 1) { for (int i = 0; i < count(); i++) n += which(i); if (n > 5) { std::vector<const Tab*> go; for (int i = 0; i < count(); i++) if (which(i)) go.push_back(tabs_[i].get()); askThen(L"Close " + std::to_wstring(n) + L" tabs?", s_.shortcuts.named(L"reopen") + L" brings them back one by one.", L"Close them", [this, keep, go] { closeWhere(keep, [this, go](int k) { return std::find(go.begin(), go.end(), tabs_[k].get()) != go.end(); }, true); }); return; } }
     s_.syncGroups(); std::vector<TabPtr> stay; int n = 0; auto front = current(); bar_.stopEdit();
     for (int i = 0; i < count(); i++) {
@@ -364,7 +372,7 @@ void Window::tabActions(int i, POINT at) {
         case 27: unpair(t); break; case 28: swapSides(); break; case 29: if (t != current()) select(indexOf(t.get())); splitPick(); break;   // always the picker, also from another tab: "Open beside this one" didn't say split view to the user (2026-12-24)
         case 25: letGoNow(t); break; case 30: s_.priority.menu(this, t, at); break; case 26: t->priv = !t->priv; refresh(); bar_.relayout(); later(); break;
         case 5: { auto d = t->secret ? addSecret(t->url, i + 1, false) : addTab(t->url, t->title, false, i + 1); d->group = t->group; fixGroups(); select(indexOf(d.get())); break; }
-        case 6: pin(t, !t->pinned); break; case 7: mute(t, !t->muted); break; case 8: closeTab(i); break;
+        case 6: pin(t, !t->pinned); break; case 7: mute(t, !t->muted); break; case 8: closeByHand(i); break;
         case 9: closeWhere(t, [this](int k) { return !tabs_[k]->pinned; }); break;
         case 10: closeWhere(t, [this, i](int k) { return k < i && !tabs_[k]->pinned; }); break;
         case 11: closeWhere(t, [this, i](int k) { return k > i && !tabs_[k]->pinned; }); break;
@@ -518,10 +526,9 @@ void Window::wire(const TabPtr& t) {
     v->AddWebResourceRequestedFilter(L"peek://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); if (t->secret && (!t->room || !s_.room.guarded())) { s_.shield.readHosts(); v->AddWebResourceRequestedFilter(L"http://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); v->AddWebResourceRequestedFilter(L"https://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); }
     // Files with a viewer keep their own address; the viewer answers for them.
     v->AddWebResourceRequestedFilter(L"file://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT); v->AddWebResourceRequestedFilter(L"https://lib.peekfile/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
-    if (ComPtr<ICoreWebView2_22> v22; SUCCEEDED(v->QueryInterface(IID_PPV_ARGS(&v22)))) v22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"https://peek.invalid/*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);   // what extensions tell Peek, also from their workers
     v->add_WebResourceRequested(Callback<ICoreWebView2WebResourceRequestedEventHandler>([shared, weak](ICoreWebView2* w, ICoreWebView2WebResourceRequestedEventArgs* a) {
         ComPtr<ICoreWebView2WebResourceRequest> r; a->get_Request(&r); CoText u; if (r) r->get_Uri(&u);
-        if (startsWith(u.str(), L"https://peek.invalid/")) { auto k = weak.lock(); bool room = k && k->room; auto& e = room ? shared->room.ext : shared->ext; if (!startsWith(u.str(), e.bridgeUrl())) return S_OK; /* a page that tries it learns nothing */ ComPtr<ICoreWebView2WebResourceResponse> no; if (auto* env = (k ? shared->engineFor(*k) : shared->engine).environment(); env && SUCCEEDED(env->CreateWebResourceResponse(nullptr, 204, L"Heard", L"", &no))) a->put_Response(no.Get()); shared->extensionTells(u.str().substr(e.bridgeUrl().size()), room); return S_OK; } if (startsWith(u.str(), L"http") && !startsWith(u.str(), L"https://lib.peekfile/")) { auto k = weak.lock(); if (k && k->next && k->next->web && shared->viewer.serve(k, w, a, u.str())) return S_OK; if (!k || !k->secret) return S_OK; if (k->room && shared->room.guarded()) { w->RemoveWebResourceRequestedFilter(L"http://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); w->RemoveWebResourceRequestedFilter(L"https://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); return S_OK; } if (!shared->shield.blocks(k, u.str())) return S_OK; ComPtr<ICoreWebView2WebResourceResponse> no; if (SUCCEEDED(shared->engineFor(*k).environment()->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &no))) a->put_Response(no.Get()); return S_OK; }
+        if (startsWith(u.str(), L"http") && !startsWith(u.str(), L"https://lib.peekfile/")) { auto k = weak.lock(); if (k && k->next && k->next->web && shared->viewer.serve(k, w, a, u.str())) return S_OK; if (!k || !k->secret) return S_OK; if (k->room && shared->room.guarded()) { w->RemoveWebResourceRequestedFilter(L"http://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); w->RemoveWebResourceRequestedFilter(L"https://*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL); return S_OK; } if (!shared->shield.blocks(k, u.str())) return S_OK; ComPtr<ICoreWebView2WebResourceResponse> no; if (SUCCEEDED(shared->engineFor(*k).environment()->CreateWebResourceResponse(nullptr, 403, L"Blocked", L"", &no))) a->put_Response(no.Get()); return S_OK; }
         auto k0 = weak.lock(); if (startsWith(u.str(), L"peek:")) { if (u.str() == kHome) shared->ownOpen(w); shared->serve(a, k0 ? shared->engineFor(*k0).environment() : shared->engine.environment()); } else shared->viewer.serve(weak.lock(), w, a, u.str()); return S_OK; }).Get(), nullptr);
     if (ComPtr<ICoreWebView2_11> v11; SUCCEEDED(t->view.As(&v11))) v11->add_ContextMenuRequested(Callback<ICoreWebView2ContextMenuRequestedEventHandler>([weak](ICoreWebView2*, ICoreWebView2ContextMenuRequestedEventArgs* a) { if (auto k = weak.lock(); k && k->win) k->win->pageMenu(k, a); return S_OK; }).Get(), nullptr);
     s_.permissions.wire(v); wireAsks(t);
@@ -648,7 +655,6 @@ void Window::becomeFloat(int w, int h, HWND beside) {
 void Window::onNewWindow(const TabPtr& k, ICoreWebView2NewWindowRequestedEventArgs* a) {
     if (float_ && s_.last && s_.last != this) { s_.last->onNewWindow(k, a); return; }   // links in a floating player open in the real window
     CoText u; a->get_Uri(&u); BOOL user = FALSE; a->get_IsUserInitiated(&user); a->put_Handled(TRUE);
-    if (startsWith(u.str(), ext_.bridgeUrl())) { s_.extensionSays(u.str().substr(ext_.bridgeUrl().size()), k->room); return; }
     // Pages may not open tabs on their own; extensions may.
     ComPtr<ICoreWebView2NewWindowRequestedEventArgs3> a3; ComPtr<ICoreWebView2FrameInfo> from; CoText src; a->QueryInterface(IID_PPV_ARGS(&a3)); if (a3) a3->get_OriginalSourceFrameInfo(&from); if (from) from->get_Source(&src);
     bool fromExtension = !src.p || !*src.p || startsWith(src.str(), L"chrome-extension:");
@@ -684,6 +690,7 @@ void Window::rest(const TabPtr& t, bool drop, std::function<void(const wchar_t*)
     if (kept && t->loading) { kept(L"That tab is still loading, so it stays."); return; }
     if (shows(t) || !t->ctl || t->loading || t->leaving) return;
     if (t->home) { dropView(t); return; }   // it holds nothing, and is back in a moment
+    if (s_.fetchesOn(*t)) { t->seen = GetTickCount64(); if (kept) kept(L"RedDot is downloading on that tab, so it stays."); return; }
     if (drop && !kept && (t->pinned || isLocalSite(t->url))) return;
     if (auto c = t->child.lock(); c && c->win && c->win->floating()) { if (kept) kept(L"Its floating player is open, so it stays."); return; }
     ComPtr<ICoreWebView2_8> v8; BOOL loud = FALSE; if (SUCCEEDED(t->view.As(&v8))) v8->get_IsDocumentPlayingAudio(&loud); if (loud) { t->seen = GetTickCount64(); if (kept) kept(L"That tab is playing sound, so it stays."); return; }
@@ -702,7 +709,7 @@ void Window::sleepTabs() {
     bool saver = store_.number[L"saver"] == 1;   // the user's switch: with it off a tab is only ever frozen, so nothing on a page is lost
     for (int i = 0; i < count(); i++) {
         auto t = tabs_[i]; if (auto c = t->child.lock(); c && c->win && c->win->floating()) { t->seen = now; continue; }   // its floating player runs on this page
-        if (s_.priority.on(*t)) { t->seen = now; continue; }   // never slowed down
+        if (s_.priority.on(*t) || s_.fetchesOn(*t)) { t->seen = now; continue; }   // never slowed down
         if (shows(t) || !t->ctl || t->loading || t->leaving || now - t->seen < (std::min)(sleepMs, dropMs)) continue;
         bool drop = saver && !t->secret && now - t->seen >= dropMs && !t->pinned && !isLocalSite(t->url); if (t->suspended && !drop) continue;
         rest(t, drop);
@@ -839,7 +846,7 @@ void Window::press(Part p, int i) {
     case Part::Back: if (!jump(t, true) && v) v->GoBack(); break; case Part::Forward: { BOOL own = FALSE; if (v) v->get_CanGoForward(&own); if (own) v->GoForward(); else jump(t, false); break; }
     case Part::Reload: if (!v) ensureView(t); else if (t->loading) { v->Stop(); t->loading = false; refresh(); } else v->Reload(); break;
     case Part::Tab: if (i == cur_) editAddress(); else select(i); break;
-    case Part::Star: starMenu(); break; case Part::CloseTab: closeTab(i); break;
+    case Part::Star: starMenu(); break; case Part::CloseTab: closeByHand(i); break;
     case Part::Sound: if (i < count()) { mute(tabs_[i], !tabs_[i]->muted); } break; case Part::AllTabs: tabMenu(); break;
     case Part::Group: if (Group* g = store_.group(i)) foldGroup(i, !g->folded); break;
     case Part::Add: if (float_) { backToTab(); break; } addTab(L"", L"New tab", true); restFocus(); break;
@@ -972,7 +979,7 @@ void Window::groupsMenu(const POINT* here) {
 }
 void Window::tabMenu() {
     if (tabListOpen(h_)) { closeTabList(); return; } TabList l; bar_.stopEdit(); bar_.listOpen(true);
-    l.corner = [this] { return bar_.below(Part::AllTabs, 0, true); }; l.closed = [this] { bar_.listOpen(false); }; l.pick = [this](int i) { select(i); }; l.close = [this](int i) { closeTab(i); };
+    l.corner = [this] { return bar_.below(Part::AllTabs, 0, true); }; l.closed = [this] { bar_.listOpen(false); }; l.pick = [this](int i) { select(i); }; l.close = [this](int i) { closeByHand(i); };
     l.fold = [this](int id) { if (Group* g = store_.group(id)) foldGroup(id, !g->folded); }; l.moveGroup = [this](int id, int at) { moveGroupTo(id, at); };
     l.moveTab = [this](int from, int to, int group) {
         if (from < 0 || from >= count()) return; auto t = tabs_[from]; auto front = current(); to = slotFor(t, std::clamp(to, 0, count() - 1)); tabs_.erase(tabs_.begin() + from); tabs_.insert(tabs_.begin() + to, t); t->group = inPins(t) ? 0 : group;
@@ -1177,6 +1184,7 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
             if (!tabs_.empty() && current()->aside) { closeTab(0); return 0; }
             if (!tabs_.empty() && current()->view && !closing_) { closing_ = true; auto t = current(); t->view->ExecuteScript(L"window.close()", nullptr); after(1200, [t] { if (t->win && t->win->floating()) t->win->closeTab(t->win->indexOf(t.get())); }); }
             else if (!tabs_.empty()) closeTab(0); else closeEmpty(); return 0; }
+        if (!s_.quitting) { std::vector<TabPtr> go; if (side()) go = tabs_; else for (auto& w : s_.windows) go.insert(go.end(), w->tabs_.begin(), w->tabs_.end()); if (guards(go, side() ? L"Closing this window can stop it." : L"Closing Peek stops it.", side() ? L"Close the window" : L"Close Peek", [this] { SendMessageW(h_, WM_CLOSE, 0, 0); })) return 0; }
         if (side() && !s_.quitting) {   // only a side window goes; Ctrl+Shift+T brings all of it back. Closing the main one closes Peek, and every window is there next time
             s_.syncGroups();
             { auto v = std::make_shared<SavedWindow>(saved()); if (std::any_of(tabs_.begin(), tabs_.end(), [](auto& t) { return !t->url.empty() && !t->secret; })) { s_.closed.push_back({ {}, v }); s_.store.saveClosed(s_.closed); } }

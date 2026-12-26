@@ -41,7 +41,8 @@ public:
     void press(int i, HWND over, ICoreWebView2* page, const std::wstring& url, POINT anchor);
     int byShortcut(UINT vk) const;                            // _execute_action keys
     const std::wstring& bridge() const { return bridge_; }    // the script itself; extension pages get it too
-    const std::wstring& bridgeUrl() const { return bridgeUrl_; }   // where its news goes: https://peek.invalid/<secret>/
+    std::wstring bridgeMark() const { auto i = bridgeUrl_.find(L'/', 8); return i == std::wstring::npos ? L"" : bridgeUrl_.substr(i); }   // where its news goes on Peek's own door (app/ear): /<secret>/
+    int door = 0;                                              // that door's number, set before load()
     void reload(int i) { if (i >= 0 && i < (int)list_.size() && !list_[i].missing && profile_) addLive(std::wstring(list_[i].folder), true); }
     void refreshBadges(ICoreWebView2* page, const std::wstring& url);
     // Posts a new Fetched*. With `have`, it only downloads when the store has another version.

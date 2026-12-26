@@ -119,7 +119,7 @@ void fillProfile(const std::wstring& root, const std::wstring& from, const std::
         if (!settings) f[2] = L"on"; for (size_t i = 0; i < f.size(); i++) list += (i ? L"\t" : L"") + f[i]; list += L"\n"; any = true; }
     if (any) { writeFile(b + L"\\extensions.txt", toUtf8(list)); CopyFileW((a + L"\\bridge.txt").c_str(), (b + L"\\bridge.txt").c_str(), FALSE); }   // the copies already carry that code
     if (!settings) return;
-    if (readFile(a + L"\\window.txt", t)) { static const wchar_t* const keep[] = { L"closenext", L"startnew", L"pinsplit", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate", L"reddot", L"blocker", L"phone" };
+    if (readFile(a + L"\\window.txt", t)) { static const wchar_t* const keep[] = { L"closenext", L"startnew", L"pinsplit", L"nowarn", L"nofetchguard", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"noupdate", L"reddot", L"blocker", L"phone" };
         std::wstring o; for (auto& l : split(toWide(t), L'\n')) for (auto k : keep) if (startsWith(l, std::wstring(k) + L"=")) o += l + L"\n"; writeFile(b + L"\\window.txt", toUtf8(o)); }
     for (auto f : { L"\\viewers.json", L"\\download-folder.txt" }) CopyFileW((a + f).c_str(), (b + f).c_str(), FALSE);
     Json j; if (readFile(a + L"\\home.json", t) && Json::parse(t, j) && j[L"S"].kind == Json::Object) writeFile(b + L"\\home.json", toUtf8(L"{\"S\":" + jsonText(j[L"S"]) + L"}"));   // its look; the shortcuts on it are each profile's own

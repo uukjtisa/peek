@@ -8,11 +8,11 @@
 #include <algorithm>
 #include <commdlg.h>
 
-static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"pinsplit", L"nowarn", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"graphsapart", L"privstrict", L"privlook", L"privlock", L"privshot", L"vertical", L"railnarrow", L"marksbar", L"asknotify", L"askplace", L"noupdate", L"suggest", L"noapps", L"graphslide" };   // what a backup holds, besides the home screen and the shield
+static const wchar_t* const kKept[] = { L"closenext", L"startnew", L"pinsplit", L"nowarn", L"nofetchguard", L"theme", L"nofill", L"nosave", L"noleak", L"noreuse", L"dlask", L"dlextask", L"dlnopics", L"dlcards", L"saver", L"graphsapart", L"privstrict", L"privlook", L"privlock", L"privshot", L"vertical", L"railnarrow", L"marksbar", L"asknotify", L"askplace", L"noupdate", L"suggest", L"noapps", L"graphslide" };   // what a backup holds, besides the home screen and the shield
 static int engineOf(const std::wstring& data) { std::string s; Json j; return readFile(data + L"\\home.json", s) && Json::parse(s, j) ? (int)j[L"S"][L"eng"].number : 0; }
 std::wstring Shared::settingsJson() const {
     auto n = [&](const wchar_t* k) { auto i = store.number.find(k); return i == store.number.end() ? 0 : i->second; }; auto yes = [](bool b) { return b ? L"true" : L"false"; };
-    return L"{\"settings\":{\"closenext\":" + std::to_wstring(n(L"closenext")) + L",\"startnew\":" + std::to_wstring(n(L"startnew")) + L",\"pinsplit\":" + std::to_wstring(n(L"pinsplit")) + L",\"warn\":" + yes(n(L"nowarn") != 1) + L",\"theme\":" + std::to_wstring(n(L"theme")) + L",\"engine\":" + std::to_wstring(engineOf(data)) + L",\"level\":" + jsonQuote(levelName(shield.start())) + L",\"fill\":" + yes(n(L"nofill") != 1) + L",\"save\":" + yes(n(L"nosave") != 1) + L",\"leak\":" + yes(n(L"noleak") != 1)
+    return L"{\"settings\":{\"closenext\":" + std::to_wstring(n(L"closenext")) + L",\"startnew\":" + std::to_wstring(n(L"startnew")) + L",\"pinsplit\":" + std::to_wstring(n(L"pinsplit")) + L",\"warn\":" + yes(n(L"nowarn") != 1) + L",\"guard\":" + yes(n(L"nofetchguard") != 1) + L",\"theme\":" + std::to_wstring(n(L"theme")) + L",\"engine\":" + std::to_wstring(engineOf(data)) + L",\"level\":" + jsonQuote(levelName(shield.start())) + L",\"fill\":" + yes(n(L"nofill") != 1) + L",\"save\":" + yes(n(L"nosave") != 1) + L",\"leak\":" + yes(n(L"noleak") != 1)
         + L",\"reuse\":" + yes(n(L"noreuse") != 1) + L",\"dlask\":" + yes(n(L"dlask") == 1) + L",\"dlextask\":" + yes(n(L"dlextask") == 1) + L",\"folder\":" + jsonQuote(downloadFolder()) + L",\"saver\":" + yes(n(L"saver") == 1) + L",\"vertical\":" + yes(n(L"vertical") == 1) + L",\"marksbar\":" + yes(n(L"marksbar") == 1) + L",\"perm\":" + permissions.json() + L",\"update\":" + yes(n(L"noupdate") != 1) + L",\"version\":\"" PEEK_VERSION L"\"" + L",\"priv\":" + priv.json() + L",\"google\":" + google.settings() + const_cast<Shared*>(this)->peopleJson() + L"}}";
 }
 void Shared::tellSettings() { auto j = settingsJson(); for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://settings")) t->view->PostWebMessageAsJson(j.c_str()); }
@@ -29,7 +29,7 @@ static void searchEngine(Shared& s, int e) {   // the home screen keeps it, with
 void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
     auto& n = store_.number; auto flip = [&](const wchar_t* k) { n[k] = n[k] == 1 ? 0 : 1; store_.saveNumbers(); }; int v = std::clamp(_wtoi(id.c_str()), 0, 9);
     if (what == L"closenext" || what == L"startnew") { n[what] = v == 1; store_.saveNumbers(); }
-    else if (what == L"pinsplit") splitPins(s_, (std::min)(v, 2)); else if (what == L"warn") flip(L"nowarn");
+    else if (what == L"pinsplit") splitPins(s_, (std::min)(v, 2)); else if (what == L"warn") flip(L"nowarn"); else if (what == L"guard") flip(L"nofetchguard");
     else if (what == L"theme") { n[L"theme"] = (std::min)(v, 2); store_.saveNumbers(); s_.applyTheme(); }
     else if (what == L"engine") searchEngine(s_, (std::min)(v, 3));
     else if (what == L"level") s_.shield.setStart(levelOf(id, s_.shield.start()));

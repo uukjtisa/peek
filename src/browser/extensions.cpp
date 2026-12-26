@@ -231,17 +231,16 @@ void Extensions::refreshBadges(ICoreWebView2* page, const std::wstring& url) {
 // WebView2 ignores an extension that asks for another tab, calls every tab a pop-up window and can't open one
 // behind the current. This wraps those calls. It has to be there before the extension's own first line: a worker is
 // often woken by the very click that wants another tab. So Peek runs its own copy of each extension, with the bridge
-// loaded first (see prepare). News reaches Peek as a silent request for https://peek.invalid/<secret>/... (never as a
-// tab: with another window in front the engine opened one of its own for that). Every page's view hears it, and it is never
-// loaded (.invalid can't exist). The engine reports an extension's request as if the page made it, so the secret is
-// what stops a website from steering tabs. It is kept, not remade each run: Chromium caches worker scripts.
+// loaded first (see prepare). News reaches Peek through a door on this PC only (app/ear), never as a tab (with another
+// window in front the engine opened one of its own for that) and never as a request the engine should pass on (it left out
+// those of background workers, so downloads went missing). The secret stops a website from steering tabs. It is kept, not remade each run: Chromium caches worker scripts.
 void Extensions::makeBridge() {
     std::string s; std::wstring file = data_ + L"\\bridge.txt";
     if (!readFile(file, s) || s.size() != 32) { unsigned char b[16]; BCryptGenRandom(nullptr, b, sizeof b, BCRYPT_USE_SYSTEM_PREFERRED_RNG); s.clear(); for (auto c : b) { char h[3]; sprintf_s(h, "%02x", c); s += h; } writeFile(file, s); }
-    bridgeUrl_ = L"https://peek.invalid/" + toWide(s) + L"/";
+    bridgeUrl_ = L"http://127.0.0.1:" + std::to_wstring(door) + L"/" + toWide(s) + L"/";
     bridge_ = L"(()=>{if(self.__peekBridge||!self.location||location.protocol!=='chrome-extension:'||!self.chrome||!chrome.tabs||!chrome.windows)return;self.__peekBridge=1;const PEEK='" + bridgeUrl_ + L"';"
         L"const T=chrome.tabs,W=chrome.windows,up=T.update.bind(T),mk=T.create.bind(T),wu=W.update.bind(W);"
-        L"const tell=(what,o)=>{try{fetch(PEEK+what+'?'+new URLSearchParams({...o,z:Math.random().toString(36).slice(2)}),{mode:'no-cors',cache:'no-store',keepalive:true}).catch(()=>{})}catch(e){}};"
+        L"const tell=(what,o,body)=>{try{fetch(PEEK+what+'?'+new URLSearchParams({...o,z:Math.random().toString(36).slice(2)}),{mode:'no-cors',cache:'no-store',...(body?{method:'POST',body}:{keepalive:true})}).catch(()=>{})}catch(e){}};"
         L"const back=(p,cb)=>{if(cb){p.then(cb,()=>cb());return}return p};const last=a=>typeof a[a.length-1]==='function'?a.pop():null;const set=(o,k,f)=>{try{o[k]=f}catch(e){}if(o[k]!==f)try{Object.defineProperty(o,k,{value:f})}catch(e){}};"
         L"set(T,'update',(...a)=>{const cb=last(a),[id,o]=typeof a[0]==='number'?a:[null,a[0]];return back((async()=>{const was=id!=null&&o&&o.active?(await T.get(id)).url:'';const t=id!=null?await up(id,o):await up(o);if(was)tell('tab',{u:was,n:o.url||''});if(o&&'muted' in o){const g=t||(id!=null?await T.get(id):null);if(g)tell('sound',{u:g.url,m:o.muted?1:0})}return t})(),cb)});"
         L"set(T,'create',(...a)=>{const cb=last(a),o=a[0]||{};return back((async()=>{if(o.active===false&&o.url)tell('behind',{u:new URL(o.url,location.href).href});const had=new Set((await T.query({})).map(t=>t.id));let t=await mk(o);for(let i=0;!t&&i<60;i++){t=(await T.query({})).find(x=>!had.has(x.id)&&!(x.url||'').startsWith('peek://home'));if(!t)await new Promise(r=>setTimeout(r,50))}return t})(),cb)});"
@@ -250,7 +249,12 @@ void Extensions::makeBridge() {
         L"const D=chrome.downloads;if(D&&D.download){const dl=D.download.bind(D),find=D.search.bind(D),news=(id,state)=>find({id}).then(([f])=>{if(f&&f.filename)tell('saved',{p:f.filename,s:state,u:f.url.slice(0,3000),f:(f.finalUrl||'').slice(0,3000),r:(f.referrer||'').slice(0,3000)})},()=>{});"
         L"set(D,'download',(...a)=>{const cb=last(a);return back(dl(" + std::wstring(askFirst_ ? L"{...a[0],saveAs:true}" : L"a[0]") + L"),cb)});"
         L"try{D.onChanged.addListener(c=>{if(c.filename&&c.filename.current)news(c.id,'in_progress');if(c.state&&c.state.current!=='in_progress')news(c.id,c.state.current)})}catch(e){}}"
-        L"if(typeof document==='undefined'&&chrome.runtime.id==='" + std::wstring(kRedDot) + L"'&&chrome.storage)chrome.storage.onChanged.addListener((c,area)=>{const n=area==='local'&&c.history&&c.history.newValue,was=(c.history&&c.history.oldValue)||[];if(!Array.isArray(n)||was.length>n.length)return;for(const h of n.slice(0,20)){if(was[0]&&h.id===was[0].id)break;if(h.path&&Date.now()-h.at<60000)tell('kept',{p:h.path,d:h.folder?1:0,l:(h.link||'').slice(0,3000)})}});"
+        L"if(typeof document==='undefined'&&chrome.runtime.id==='" + std::wstring(kRedDot) + L"'&&chrome.storage){const L=chrome.storage.local,N=chrome.storage.session;"
+        // Which tabs it is downloading on: Peek keeps those awake. Said again when it changes, and when its worker wakes.
+        L"let turn=Promise.resolve(),said='',when=0;const busy=j=>{turn=turn.then(async()=>{const o=[];for(const v of Object.values(j||{})){if(!v||!v.phase||['saved','error','cancelled','skipped'].includes(v.phase)||Date.now()-v.at>36e5)continue;const i=v.tabId??v.from;if(i==null)continue;const t=await T.get(i).catch(()=>null);if(t&&t.url)o.push({i,u:t.url,n:String(v.title||v.name||'').slice(0,200)})}const s=JSON.stringify(o);if(s!==said||(o.length&&Date.now()-when>6e5)){said=s;when=Date.now();tell('busy',{},s)}}).catch(()=>{})};N.get('jobs').then(o=>busy(o.jobs)).catch(()=>{});"
+        // Once for each start of the engine: what it saved lately, in case Peek missed some of it.
+        L"N.get('peekTold').then(async o=>{if(o.peekTold)return;await N.set({peekTold:1});const h=(await L.get('history')).history;if(!Array.isArray(h))return;const o2=h.slice(0,300).filter(x=>x&&x.path&&Date.now()-x.at<12096e5).map(x=>({p:x.path,d:x.folder?1:0,l:String(x.link||'').slice(0,3000),t:x.at}));if(o2.length)tell('past',{},JSON.stringify(o2))}).catch(()=>{});"
+        L"chrome.storage.onChanged.addListener((c,area)=>{if(area==='session'&&c.jobs)busy(c.jobs.newValue);const n=area==='local'&&c.history&&c.history.newValue,was=(c.history&&c.history.oldValue)||[];if(!Array.isArray(n)||was.length>n.length)return;for(const h of n.slice(0,20)){if(was[0]&&h.id===was[0].id)break;if(h.path&&Date.now()-h.at<60000)tell('kept',{p:h.path,d:h.folder?1:0,l:(h.link||'').slice(0,3000)})}})}"
         L"set(chrome.runtime,'reload',()=>tell('reload',{u:chrome.runtime.id}))})()";
 }
 // Where an extension really runs from. Store downloads are Peek's already; a folder of the user's is copied, never edited.
