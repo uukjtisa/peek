@@ -65,8 +65,10 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Your home screen elsewhere.** `peek://extras` puts it on the new tabs of your other browsers, and on your phone over your own
   Wi-Fi. A phone can send links, photos and files to Peek, and any screen can become a clock with your scene behind it.
 - **Priority tabs.** Tell Peek which tab must never slow down, or never notice you left. Everything else rests as usual.
-- **Games** at `peek://games`, also when a page won't open: chess with hints that leave you something to find, a fast arena
-  and a ragdoll lab. They are paused the moment your page is back.
+- **Games** at `peek://games`, also when a page won't open. Chess with hints that leave you something to find, a fast arena with dungeons,
+  a ragdoll lab, and a dinosaur whose eggs hatch into little ones. In **Peek-a-boo** you go into buildings full of robots that learn how you play,
+  take what you find and get out again. They are paused the moment your page is back.
+  More places, detailed models and dungeons are downloads you pick on the same page.
 - **Your own shortcuts.** Click any keys on the Shortcuts page and press others. Or make a new one: open a site, a file or a
   tab group, search a site, type a text, or do several things in a row. Start it with keys, with a word in the address box, from
   the home screen, or while another program is in front.
@@ -86,6 +88,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 - **Floating players.** A site's mini player opens in its own small window that stays on top.
 - **The shield** at `peek://shield`: Off, Light, Strong or Aggressive, for every site or just one. It stops ads, trackers,
   pop-ups and clicks that send your tab to an ad. Point at anything to hide it, or let Peek catch a bad click and remember it.
+  A click on a video or an empty spot that would send you to another site is held, and Peek asks first; links, sign-ins and payments go on. Every such answer can be undone.
   When a click opens an ad, Peek offers to stop that on the site. When a page opens itself twice to turn the first tab into an ad, it
   closes that one, and can open the site already started next time. It also cleans tracking off links and tells sites not to sell your data.
   The blocking engine is uBlock Origin Lite.
@@ -169,11 +172,12 @@ servers, and tabs that are playing or have something typed in them are never let
 
 | Part | Size | For |
 |---|---|---|
-| Peek itself | under 7 MB | everything not listed here |
-| Document tools | 1.7 MB | the code editor, math and diagrams |
+| Peek itself | under 8 MB | everything not listed here |
+| Document tools | 3.3 MB | PDFs, the print preview, the code editor, math and diagrams |
 | RedDot | 0.9 MB | downloading videos and sound |
-| Games | 0.2 MB | the games |
+| Games | 0.4 MB | the games |
 | Chess engine | 1.2 MB | chess against the computer |
+| More for the games | 5.4 MB in all | places, dungeons, detailed soldier and robots, one by one |
 
 Everything is fetched and checked before anything on your PC changes, so a lost connection never leaves half an install. Opening `peek.exe`
 again offers Update, Change, Repair, Move and Remove. Moving can take your data along to the other drive. Windows' list of apps has it too.
@@ -203,6 +207,7 @@ peek --reload mock.html     the same, and load it again if it was already open
 peek --add-extension DIR    add an unpacked extension
 peek --profile ID ...       open it in that profile; its shortcut has the ID
 peek --guest ...            open it in a guest window, which keeps nothing
+peek --headless ...         a page for tests that never shows on screen
 ```
 
 The command returns at once; the window stays open.
