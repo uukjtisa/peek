@@ -1,6 +1,6 @@
 // The arena's heart: the world around you as you walk through it, what it remembers, effects, hurting and falling apart.
 'use strict';
-const { $, rnd, pick, clamp, lerp, TAU, store, opt, key } = K, cv = $('#c'), G = GL3(cv, { boxes: 7000, rounds: 5000, cyls: 1600, wedges: 60, parts: 3000, view: 260, blur: .55, timer: /timer/.test(location.hash) });
+const { $, rnd, pick, clamp, lerp, TAU, store, opt, key } = K, cv = $('#c'), G = GL3(cv, { boxes: 7000, rounds: 5000, cyls: 1600, wedges: 60, parts: 3000, view: 260, first: 1, blur: .55, timer: /timer/.test(location.hash) });
 if (!G) { K.pause(true, { title: 'This PC can\u2019t draw it', html: '<p>The arena needs WebGL 2.</p>', acts: [['Back', () => history.back()]] }); throw 0; }
 const NW = 288, MOD = v => ((v % NW) + NW) % NW, NAV = new Float32Array(NW * NW * LAYERS).fill(NONE), WAY = new Int16Array(NW * NW * LAYERS).fill(9999), NQ = new Int32Array(NW * NW), W = Solids(); G.volume(NW, TALL, NW, LOW);
 let P = mover(0, 0, 0), M = [], shots = [], bits = [], dust = [], items = [], props = [], stains = [], rings = [], marks = [], glows = [], fires = [], T = 0, mode = 'menu', S = null, here = null, plans = {}, helper = null, shake = 0, stop = 0, hurtT = 0, hitT = 0, fovK = 0, yaw = 0, pitch = 0, combo = 0, comboT = 0, slowT = 0, boss = null, sky = null, cheat = {}, mercy = true;

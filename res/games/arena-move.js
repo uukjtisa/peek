@@ -37,7 +37,8 @@ function shift(W, b, dt, step = .74) {
   b.slope = null; b.on = null;
   if (s) { if (b.vy <= 0) { const t = W.top(b.x, b.z); if (t - b.y < 1.2) { if (b.vy < -(b.soft || 9)) b.landed = -b.vy; b.y = t; b.ground = true; if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } b.vy = 0; } else { b.y = Math.max(b.y, W.bottom() - b.h - .01); b.vy = 0; } }
   else { // stay on a slope going down, but fly off one that ends
-    const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 2.4)) { b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
+    const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 2.4) && !(f < b.y - .1 && W.hit(b.x, f + .03, b.z, b.r, b.h))) {   // not into the thing whose edge you stand on
+      b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
   // past the high end of a ramp with nothing beyond it: the climb becomes a flight
   if (b.slope && b.climbV > 2.4) { const q = b.slope; if ((b.x < q[0] || b.x > q[3] || b.z < q[2] || b.z > q[5]) && W.floor(b.x, b.y, b.z, 3) < b.y - .62) { b.vy = Math.min(16, b.climbV * 1.15); b.ground = false; b.slope = null; b.climbV = 0; } }
   if (b.slope) { const q = b.slope, k = q[6], m = (q[4] - q[1]) / (k < 3 ? q[3] - q[0] : q[5] - q[2]); b.sx = k == 1 ? m : k == 2 ? -m : 0; b.sz = k == 3 ? m : k == 4 ? -m : 0; b.climbV = b.vx * b.sx + b.vz * b.sz; } else { if (was && !b.ground && b.climbV > 2.4 && b.vy <= 0) b.vy = Math.min(16, b.climbV * .95); b.climbV = 0; b.sx = b.sz = 0; }
