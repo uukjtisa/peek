@@ -92,8 +92,10 @@ std::wstring engineRules(const ShieldState& s, const Radar& r) {
     std::wstring o = L"["; for (auto& x : rules) o += (o.size() > 1 ? L"," : L"") + x; return o + L"]";
 }
 bool trustedWindow(const std::wstring& url) {
-    static const wchar_t* const ok[] = { L"google.com", L"microsoftonline.com", L"live.com", L"microsoft.com", L"apple.com", L"facebook.com", L"github.com", L"gitlab.com", L"discord.com", L"twitter.com", L"x.com", L"linkedin.com", L"amazon.com", L"yahoo.com", L"okta.com", L"auth0.com", L"steamcommunity.com", L"steampowered.com", L"twitch.tv", L"spotify.com", L"reddit.com", L"tiktok.com",
-        L"paypal.com", L"stripe.com", L"klarna.com", L"adyen.com", L"checkout.com", L"braintreegateway.com", L"shopify.com", L"gcash.com", L"maya.ph", L"paymongo.com", L"xendit.co", L"dragonpay.ph" };
+    static const wchar_t* const ok[] = { L"google.com", L"microsoftonline.com", L"live.com", L"microsoft.com", L"apple.com", L"facebook.com", L"github.com", L"gitlab.com", L"discord.com", L"twitter.com", L"x.com", L"linkedin.com", L"amazon.com", L"yahoo.com", L"okta.com", L"auth0.com", L"steamcommunity.com", L"steampowered.com", L"twitch.tv", L"spotify.com", L"reddit.com", L"tiktok.com", L"line.me", L"kakao.com", L"naver.com", L"qq.com",
+        L"paypal.com", L"stripe.com", L"klarna.com", L"adyen.com", L"checkout.com", L"braintreegateway.com", L"shopify.com", L"squareup.com", L"worldpay.com", L"authorize.net", L"paddle.com", L"2checkout.com", L"affirm.com", L"afterpay.com", L"wise.com", L"payoneer.com", L"revolut.com",
+        L"mollie.com", L"ideal.nl", L"przelewy24.pl", L"swish.nu", L"vipps.no", L"iyzipay.com", L"mercadopago.com", L"mercadopago.com.br", L"payu.com", L"razorpay.com", L"paytm.in", L"paytm.com", L"phonepe.com", L"alipay.com", L"tenpay.com", L"paypay.ne.jp", L"kakaopay.com", L"tosspayments.com", L"omise.co", L"midtrans.com", L"xendit.co", L"billplz.com", L"momo.vn",
+        L"vnpayment.vn", L"gcash.com", L"maya.ph", L"paymongo.com", L"dragonpay.ph", L"paystack.com", L"flutterwave.com", L"payfast.co.za", L"paytabs.com", L"tap.company", L"cardinalcommerce.com" };
     for (auto h : ok) if (sameSite(std::wstring(L"https://") + h, url)) return true; return url.empty() || startsWith(url, L"about:") || startsWith(url, L"blob:");
 }
 ClickOn clickOn(const std::wstring& w) { return w == L"link" ? ClickOn::Link : w == L"named" || w == L"key" ? ClickOn::Named : w == L"bare" ? ClickOn::Bare : w == L"frame" ? ClickOn::Frame : ClickOn::Nothing; }

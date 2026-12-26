@@ -27,7 +27,7 @@ function time(){const d=dur()||1,t=spotNow(),s=seg(),u=$$('u',trk),w=trk.clientW
 // One seek at a time: the next one goes out when the last has landed, and the last place asked for always gets its turn.
 let want=null;function seek(t,fine){t=clamp(t,0,Math.max(0,dur()-(fine?.001:.05)));if(v.seeking){want=t}else{want=null;v.currentTime=t}time()}
 const flash=(i,t)=>{$('.flash')?.remove();const f=document.createElement('div');f.className='flash';f.innerHTML=(i?I(i):'')+'<span>'+esc(t)+'</span>';X.append(f);setTimeout(()=>f.remove(),650)},wake=()=>{X.classList.remove('idle');idleAt=Date.now()};
-// ---- the small preview. Little pictures of the whole video are made ahead, the middle first, then the quarters and so on, so the bar only reads memory (the way Filet does it).
+// ---- the small preview. Little pictures of the whole video are made ahead, the middle first, then the quarters and so on, so the bar only reads memory.
 // A second player nobody hears makes them, and looks up the exact frame when the pointer rests.
 const board=new Map;let plan=[],pv=null,pvEl=null,pvAt=null,exact=null,rush=null,shownAt=null,busy=null,fillAt=0,fillT=0;
 const boxOf=()=>{const k=Math.min(196/(v.videoWidth||16),130/(v.videoHeight||9));return[Math.max(2,Math.round((v.videoWidth||16)*k)),Math.max(2,Math.round((v.videoHeight||9)*k))]};
@@ -91,7 +91,7 @@ const frame=()=>{const c=document.createElement('canvas'),t=rot%180!=0;c.width=t
 async function shot(){const r=await save({data:frame().toDataURL('image/png').split(',')[1],name:C.name.replace(/\.[^.]+$/,'')+' '+tm(v.currentTime).replace(/:/g,'.')+'.png'},true);if(r.ok)toast('Saved '+r.name);else if(r.why!='cancelled')toast('It couldn\u2019t be saved there.')}
 const copyShot=()=>copyPicture(frame(),'Copied this frame');
 let fps=0;v.requestVideoFrameCallback?.(function f(n,m){if(f.t!=null&&m.mediaTime>f.t){const d=m.mediaTime-f.t;if(d>.008&&d<.2&&!v.paused){const a=f.a??=[];a.push(d);if(a.length>90)a.shift();const q=[...a].sort((x,y)=>x-y)[Math.floor(a.length*.15)],near=a.filter(x=>x<q*1.35);fps=near.length/near.reduce((x,y)=>x+y)}}f.t=seen=m.mediaTime;frameDraw();v.requestVideoFrameCallback(f)});
-// ---- frame by frame, after Filet's FrameBar: steps go to the frames the file really has. Where they can't be read (WebM), by its rate, and the number says so with an almost-equal sign ----
+// ---- frame by frame: steps go to the frames the file really has. Where they can't be read (WebM), by its rate, and the number says so with an almost-equal sign ----
 let seen=null,framing=false,stepBy=1;v.addEventListener('seeking',()=>{seen=null});const frm=$('.frm');
 const atFrame=t=>{const F=info.times;let a=0,b=F.length-1;while(a<b){const m=a+b+1>>1;F[m]<=t+.0005?a=m:b=m-1}return a},rateNow=()=>fps>4?(Math.abs(fps-Math.round(fps))<.2?Math.round(fps):fps):30;
 const frameNow=()=>{const t=want==null&&!v.seeking&&seen!=null&&Math.abs(seen-v.currentTime)<.25?seen:spotNow();return info.times?atFrame(t):Math.floor(t*rateNow()+.01)};   // the frame on the screen, not where the clock is

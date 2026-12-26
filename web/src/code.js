@@ -55,7 +55,7 @@ const look = EditorView.theme({
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'color-mix(in srgb,var(--accent) 24%,transparent)', outline: 'none' }, '.cm-foldPlaceholder': { background: 'var(--high)', border: 'none', color: 'var(--fg2)', padding: '0 6px' }, '.cm-ghost': { color: 'var(--fg3)' }, '.cm-panels': { display: 'none' },
 });
 
-// One faint suggestion at the end of the line: the word used most in this file that starts the way he is typing. Tab takes it.
+// One faint suggestion at the end of the line: the word used most in this file that starts the way the word being typed does. Tab takes it.
 class Ghost extends WidgetType { constructor(x) { super(); this.x = x; } eq(o) { return o.x === this.x; } toDOM() { const s = document.createElement('span'); s.className = 'cm-ghost'; s.textContent = this.x; return s; } }
 const suggest = on => ViewPlugin.fromClass(class {
   constructor() { this.deco = Decoration.none; this.words = null; this.at = -1; this.rest = ''; }
