@@ -108,7 +108,7 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   and a check that shows whether a bad connection is your PC, router or provider. Its graphs keep the whole session: drag the strip below one to look back.
 - **Viewers for the files on your PC.** Text and code with an editor, Markdown the way GitHub shows it (with math and
   diagrams), pictures you can crop and draw on, a video player with instant previews, frame by frame, bookmarks, a repeat you can drag, chapters and subtitles, a music player that
-  moves with the beat, shows lyrics, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. Unsaved writing is kept if something closes.
+  moves with the beat, shows lyrics, can be scratched like a record and styled your way, ebooks with pages that turn, and comics. HEVC, AVI, WMV and other formats play without buying or installing a codec, MIDI files too. Unsaved writing is kept if something closes.
 - **The music player** goes from song to song without a gap, or lets them flow into each other. It has a queue, playlists as normal `.m3u8`
   files, the same loudness for every song, and lyrics that light up word by word. When only the start of each line is known, the words dance to it instead. No timed lyrics? Tap them in yourself. Fix a song's title,
   artist and cover, turn a line into a picture, and share your whole look as a code. Nearly everything about how it looks is a slider.
@@ -175,6 +175,7 @@ servers, and tabs that are playing or have something typed in them are never let
 | Peek itself | under 8 MB | everything not listed here |
 | Document tools | 3.3 MB | PDFs, the print preview, the code editor, math and diagrams |
 | RedDot | 0.9 MB | downloading videos and sound |
+| More video and music formats | 2.8 MB | HEVC videos from phones, AVI, WMV, TV recordings, AC-3 and DTS sound, APE and many more |
 | Games | 0.4 MB | the games |
 | Chess engine | 1.2 MB | chess against the computer |
 | More for the games | 5.4 MB in all | places, dungeons, detailed soldier and robots, one by one |

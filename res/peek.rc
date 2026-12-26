@@ -99,6 +99,8 @@
 115 RCDATA "view/pdf.js"
 116 RCDATA "view/print.js"
 117 RCDATA "view/printhost.js"
+118 RCDATA "view/decode.js"
+119 RCDATA "view/midi.js"
 1 VERSIONINFO
 FILEVERSION PEEK_VERSION_NUM
 PRODUCTVERSION PEEK_VERSION_NUM

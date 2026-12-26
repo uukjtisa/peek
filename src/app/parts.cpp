@@ -15,19 +15,19 @@
 bool downloadTo(const std::wstring& url, const std::wstring& to, long long most, std::string& print, const std::function<void(long long)>& came = {});   // updater.cpp
 static std::wstring packName(const std::wstring& name, const std::string& sha) { return name + L"-" + toWide(sha.substr(0, 8)) + L".pack"; }
 static std::wstring besideExe() { wchar_t e[MAX_PATH]; GetModuleFileNameW(nullptr, e, MAX_PATH); return std::wstring(e).substr(0, std::wstring(e).find_last_of(L'\\')) + L"\\Parts"; }
-static const std::map<std::wstring, std::pair<const wchar_t*, const wchar_t*>> kSay = { { L"documents", { L"Document tools", L"The text and code editor, Markdown, books, maths and diagrams" } }, { L"reddot", { L"RedDot", L"Downloads videos and music from the pages you open" } }, { L"games", { L"Games", L"Chess, a fast arena, Peek-a-boo, a ragdoll lab and the dinosaur" } } };
+static const std::map<std::wstring, std::pair<const wchar_t*, const wchar_t*>> kSay = { { L"media", { L"More video and music formats", L"Plays HEVC videos from phones, AVI, WMV, AC-3 sound, APE and many more" } }, { L"documents", { L"Document tools", L"The text and code editor, Markdown, books, maths and diagrams" } }, { L"reddot", { L"RedDot", L"Downloads videos and music from the pages you open" } }, { L"games", { L"Games", L"Chess, a fast arena, Peek-a-boo, a ragdoll lab and the dinosaur" } } };
 
 const PartFile* Parts::find(const std::wstring& n) { for (auto& p : kParts) if (n == p.name) return &p; return nullptr; }
 std::wstring Parts::folder() const { return s_.root + L"\\Parts"; }
 std::wstring Parts::fileOf(const PartFile& p) const { return folder() + L"\\" + packName(p.name, p.sha256); }
 // Unless the user said otherwise: the document tools always, RedDot until it is refused in this profile, the games when asked for.
-bool Parts::wanted(const std::wstring& n) const { auto k = choice_.find(n); if (k != choice_.end()) return k->second == 1; if (n == L"reddot") { auto r = s_.store.number.find(L"reddot"); return r == s_.store.number.end() || r->second != 2; } if (n == L"chess_engine") { auto* g = find(L"games"); return wanted(L"games") || (g && GetFileAttributesW(fileOf(*g).c_str()) != INVALID_FILE_ATTRIBUTES); } return n == L"documents"; }
+bool Parts::wanted(const std::wstring& n) const { auto k = choice_.find(n); if (k != choice_.end()) return k->second == 1; if (n == L"reddot") { auto r = s_.store.number.find(L"reddot"); return r == s_.store.number.end() || r->second != 2; } if (n == L"chess_engine") { auto* g = find(L"games"); return wanted(L"games") || (g && GetFileAttributesW(fileOf(*g).c_str()) != INVALID_FILE_ATTRIBUTES); } return n == L"documents" || n == L"media"; }
 std::vector<std::wstring> Parts::wantedNow() const { std::vector<std::wstring> o; for (auto& p : kParts) if (wanted(p.name) || GetFileAttributesW(fileOf(p).c_str()) != INVALID_FILE_ATTRIBUTES) o.push_back(p.name); return o; }
 void Parts::begin() {
     std::string s; readFile(s_.root + L"\\parts.txt", s); for (auto& l : split(toWide(s), L'\n')) if (auto f = split(l, L'\t'); f.size() == 2 && find(f[0])) choice_[f[0]] = _wtoi(f[1].c_str());
 }
 void Parts::settle() {
-    if (!s_.last) return; s_.last->after(6000, [this] { if (s_.guest()) return; for (auto& p : kParts) if (wanted(p.name) && !have(p.name)) get(p.name); }); s_.last->after(90000, [this] { clean(); });
+    if (!s_.last) return; s_.last->after(6000, [this] { if (s_.guest()) return; for (auto& p : kParts) if (wanted(p.name) && !(std::wstring(p.name) == L"media" ? here(p.name) : have(p.name))) get(p.name); }); s_.last->after(90000, [this] { clean(); });
 }
 // The whole pack is checked once, when it is first opened. A damaged one is thrown away and comes again.
 bool Parts::have(const std::wstring& n) {
@@ -57,12 +57,12 @@ void Parts::get(const std::wstring& n, std::function<void(bool)> then) {
 }
 void Parts::want(const std::wstring& n, bool on) {
     auto* p = find(n); if (!p) return; choice_[n] = on ? 1 : 0; std::wstring o; for (auto& [k, v] : choice_) o += k + L"\t" + std::to_wstring(v) + L"\n"; writeFile(s_.root + L"\\parts.txt", toUtf8(o));
-    if (on) { if (n == L"reddot") { s_.store.number[L"reddot"] = 0; s_.store.saveNumbers(); } get(n, [this, n](bool ok) { if (ok && n == L"reddot") s_.redDot(); }); } else { open_.erase(n); DeleteFileW(fileOf(*p).c_str()); note("parts", n + L" removed"); tell(); }
+    if (on) { if (n == L"reddot") { s_.store.number[L"reddot"] = 0; s_.store.saveNumbers(); } get(n, [this, n](bool ok) { if (ok && n == L"reddot") s_.redDot(); }); } else { open_.erase(n); DeleteFileW(fileOf(*p).c_str()); if (n == L"media") DeleteFileW((folder() + L"\\media-" + toWide(std::string(p->sha256).substr(0, 8)) + L".exe").c_str()); note("parts", n + L" removed"); tell(); }
 }
 // Packs of versions that are gone. Not while an update waits, since those may be its own.
 void Parts::clean() {
-    if (s_.updater.ready()) return; std::set<std::wstring> keep; for (auto& p : kParts) keep.insert(lower(packName(p.name, p.sha256))); std::error_code e;
-    for (auto& f : std::filesystem::directory_iterator(folder(), e)) if (auto n = lower(f.path().filename().wstring()); !keep.count(n) && n.size() > 5 && (n.ends_with(L".pack") || n.ends_with(L".part"))) DeleteFileW(f.path().c_str());
+    if (s_.updater.ready()) return; std::set<std::wstring> keep; for (auto& p : kParts) keep.insert(lower(packName(p.name, p.sha256))), keep.insert(L"media-" + toWide(std::string(p.sha256).substr(0, 8)) + L".exe"); std::error_code e;
+    for (auto& f : std::filesystem::directory_iterator(folder(), e)) if (auto n = lower(f.path().filename().wstring()); !keep.count(n) && n.size() > 5 && (n.ends_with(L".pack") || n.ends_with(L".part") || (startsWith(n, L"media-") && n.ends_with(L".exe")))) DeleteFileW(f.path().c_str());
 }
 long long Parts::size() const { long long n = 0; std::error_code e; for (auto& f : std::filesystem::directory_iterator(folder(), e)) { std::error_code x; n += (long long)f.file_size(x); } return n; }
 std::wstring Parts::json() {

@@ -79,4 +79,8 @@ for the shield's Aggressive level. Source: https://github.com/duckduckgo/tracker
 
 **Microsoft Edge WebView2 Runtime**, under Microsoft's own terms.
 
+**FFmpeg 8.0.1** by the FFmpeg developers, LGPL-2.1 or later. The part "More video and music formats" is a small, unchanged build of it that Peek
+starts as a program of its own. Source: https://github.com/FFmpeg/FFmpeg/tree/n8.0.1. How it is built: `tools/media/build.sh`; you can put your
+own build in its place. Some formats it reads, HEVC among them, are covered by patents in some countries.
+
 **In the viewers:** CodeMirror and Lezer (the editor), markdown-it with its footnote and emoji plugins, DOMPurify, KaTeX and its fonts (math), Mermaid (diagrams), and PDF.js by Mozilla (PDFs and the print preview, Apache 2.0) with its JBIG2, OpenJPEG and qcms decoders, Adobe's character maps and two Foxit fonts, with the packages they use. Most of the rest are MIT; every licence is in `web/LICENCES.txt`.
