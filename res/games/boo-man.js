@@ -40,7 +40,7 @@ function drawMan(P, S, set) {
 }
 // what your things look like on you. k: what you have on by its name (helm1, vest2, rig1, ...), parts: what the workshop added
 function lookOf(k, parts = [], gun = null) {
-  const has = n => k.includes(n), add = n => parts.includes(n), s = { c: add('black') ? 1 : add('desert') ? 2 : 0, kit: 0, helm: 1, mask: 0, head: ['skin', 'mask', 'smoke', 'frame'], body: [], hips: ['belt', 'holst'], over: k.filter(n => OVER[n]), knees: 1, gun }; s.kit = s.c;
+  const has = n => k.includes(n), add = n => parts.includes(n) || parts.includes('p-' + n), s = { c: add('black') ? 1 : add('desert') ? 2 : 0, kit: 0, helm: 1, mask: 0, head: ['skin', 'mask', 'smoke', 'frame'], body: [], hips: ['belt', 'holst'], over: k.filter(n => OVER[n]), knees: 1, gun }; s.kit = s.c;
   if (has('helm1')) s.head.push('shell', 'straps'); else if (has('helm2')) { s.helm = 0; s.head = ['skin', 'mask', 'amber', 'frame', 'shell', 'hooks', 'straps', 'rails', 'shroud', 'cups']; } else { s.helm = 0; s.head.push('cap'); }
   if (has('nvg') || has('therm')) s.head.push(...(has('helm2') ? ['mount'] : has('helm1') ? ['shroud', 'mount'] : []), 'nvg'); if (has('helm2')) for (const n of ['box', 'strobe', 'lamp']) if (add(n)) s.head.push(n);
   if (has('vest1')) { s.kit = s.c || 1; s.body = ['slick']; } if (has('vest2')) s.body = ['slick', 'admin', 'radio', 'sides']; if (has('vest3')) { s.kit = 1; s.body = ['armor']; } if (s.body.length && !has('vest3')) { if (!has('rig1') && !has('rig2')) s.body.push('magp'); for (const n of ['pads', 'drop', 'tour', 'admin', 'radio']) if (add(n) && !s.body.includes(n)) s.body.push(n); } if (has('rig2') || add('rig3')) s.hips = ['rig3', 'holst']; if (s.c == 1) s.gloves = .75; return s;

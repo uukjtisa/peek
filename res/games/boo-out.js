@@ -21,7 +21,7 @@ const OUT = (() => {
     if (o.open) return go(o); if (o.dead) { snd('click', o.x, 1.2, o.z, .5, .7); return say1('No power. There is a switch somewhere'); } if (o.on) return; if (o.k == 'stairs' && !calm1()) return say1('Not while they are after you'); for (const q of L) if (q.on && !q.open && q.k != 'box') q.on = 0; o.on = 1; snd(o.k == 'lift' ? 'relay' : 'latch', o.x, 1.2, o.z, .8, .8); if (o.k == 'lift' && !team) raid(31);
     if (!store('boo-out')) { store('boo-out', 1); say1('Stay close until it opens', 4); }
   }
-  const go = o => { if (o.k == 'stairs' && !calm1()) return say1('Not while they are after you'); RUN.way = o; RAID.leave(o); };
+  const go = o => { if (o.k == 'stairs' && !calm1()) return say1('Not while they are after you'); const cap = WAYS[o.k][4]; if (HAUL.got && !cap) return say1('That doesn\u2019t fit through here'); RUN.big = cap ? HAUL.out(o, cap) : []; RUN.way = o; RAID.leave(o); };
   // ---- the call for help, and who comes ----
   const POOL = () => DIFF.fear === 0 ? ['shield', 'heavy', 'hunter', 'hunter'] : DIFF.fear > .8 ? ['shield', 'hunter'] : ['shield', 'hunter', 'hunter'];
   function raid(sec) { if (team) return; team = { t: sec, in: 0 }; }
@@ -55,5 +55,5 @@ const OUT = (() => {
       else if (o.k == 'locker' && hide != o) { const c = [.1, .15, .185]; F1.R([0, .98, .24], [.32, .97, .245], c, 42, .006); F1.R([0, .98, .492], [.3, .95, .008], c.map(v => v * 1.15), 42, .004); for (let i = 0; i < 5; i++) F1.B([0, 1.52 + i * .045, .5015], [.13, .009, .0015], [.012, .016, .02], 0); F1.R([.22, .98, .51], [.014, .06, .012], ST, 25, .005); F1.B([0, 1.82, .5015], [.06, .022, .001], [.6, .6, .55], 24); } }
     if (hide) { const e = eyes(), y = Math.atan2(hide.d[0], hide.d[2]), q = QT.yaw(y), at = p => V.add(e, QT.rot(q, p)), c = [.03, .042, .052], z = -.24; G.box(...at([0, .42, z]), .5, .3, .004, q, c, 42); G.box(...at([0, -.5, z]), .5, .38, .004, q, c, 42); for (let i = 0; i < 8; i++) G.round(...at([0, .105 - i * .0305, z - .004]), .5, .0082, .004, QT.mul(q, QT.ax(1, 0, 0, .62)), c.map(v => v * 1.25), 42, .003); for (const s of [-1, 1]) G.box(...at([s * .42, 0, z]), .2, .8, .0045, q, c, 42); }
   }
-  return { name, jam, place, near, use, step, draw, solids, leaveIt, raid, get list() { return L; }, get hidden() { return hide; }, get team() { return team; }, get call() { return call; }, WAYS, enter };
+  return { name, jam, place, wall, near, use, step, draw, solids, leaveIt, raid, get list() { return L; }, get hidden() { return hide; }, get team() { return team; }, get call() { return call; }, WAYS, enter };
 })();
