@@ -35,7 +35,7 @@ function shift(W, b, dt, step = .74) {
   }
   const y = b.y + b.vy * dt; let s = b.vy < -20 ? null : W.hit(b.x, y, b.z, b.r, b.h); if (b.vy < -20) { const f = W.floor(b.x, b.y, b.z); if (y < f) { s = 1; W.last = [0, 0, 0, 0, f, 0, 0, 0]; W.at = 0; } else s = W.hit(b.x, y, b.z, b.r, b.h); }
   b.slope = null; b.on = null;
-  if (s) { if (b.vy <= 0) { const t = W.top(b.x, b.z); if (t - b.y < 1.2) { if (b.vy < -9) b.landed = -b.vy; b.y = t; b.ground = true; if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } b.vy = 0; } else { b.y = Math.max(b.y, W.bottom() - b.h - .01); b.vy = 0; } }
+  if (s) { if (b.vy <= 0) { const t = W.top(b.x, b.z); if (t - b.y < 1.2) { if (b.vy < -(b.soft || 9)) b.landed = -b.vy; b.y = t; b.ground = true; if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } b.vy = 0; } else { b.y = Math.max(b.y, W.bottom() - b.h - .01); b.vy = 0; } }
   else { // stay on a slope going down, but fly off one that ends
     const f = was && b.vy <= 0 && b.vy > -6 ? W.floor(b.x, b.y, b.z, 2) : -99; if (f > b.y - .62 && f > -90 && !(b.climbV > 2.4)) { b.y = f; b.ground = true; b.vy = 0; if (W.hit(b.x, f - .05, b.z, b.r, .2)) { if (W.last[W.at + 6]) b.slope = W.last.slice(W.at, W.at + 7); b.on = W.last; } } else b.y = y; }
   // past the high end of a ramp with nothing beyond it: the climb becomes a flight
