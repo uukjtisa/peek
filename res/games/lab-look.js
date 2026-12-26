@@ -50,6 +50,7 @@ function openLook(b) {
 }
 // ---- faces ----
 // asleep, afraid, losing balance, relieved, angry, in pain: what it feels is on it
+const feelOf = b => { const o = b.org, h = b.h, look = b.dread || (held && held.p.b != b && !held.p.b.parts && Math.hypot(held.x - h.x, held.y - h.y) < 420 ? [held.x, held.y] : [mouse.x, mouse.y]); return { out: !!o.end || o.mind < .15, shut: o.ko > 0 || o.mind < .35, afraid: b.panic || 0, pain: Math.max(b.hurtT > 0 ? 1.2 : 0, o.pain || 0), glad: T - (b.phew || -9) < 1.5, angry: !!b.hunt, blink: (T + b.blink) % 3.4 < .12, x: clamp((look[0] - h.x) / 90, -1, 1), y: clamp((look[1] - h.y) / 120, -1, 1) }; };
 function faceLook(b, z, col) {
   const o = b.org, bot = KINDS[b.kind].metal, k0 = b.parts[0], bone = KINDS[b.kind].dry || k0.bare > .6, ink = bot ? '#7fe0f2' : K2, f = b.face * 3, out = o.end || o.mind < .15, shut = o.ko > 0 || o.mind < .35, pn = b.panic || 0, ow = b.hurtT > 0 || o.pain > 1, sh = T - (b.shockT || -9) < .15, h = b.h, phew = T - (b.phew || -9) < 1.5, mad = b.hunt && !pn > .5, look = b.dread || (held && held.p.b != b && !held.p.b.parts && Math.hypot(held.x - h.x, held.y - h.y) < 420 ? [held.x, held.y] : [mouse.x, mouse.y]), lx = clamp((look[0] - h.x) / 90, -1, 1), ly = clamp((look[1] - h.y) / 120, -1, 1), a = Math.atan2(k0.q.y - h.y, k0.q.x - h.x) - Math.PI / 2, ex = lx * Math.cos(a) + ly * Math.sin(a), ey = -lx * Math.sin(a) + ly * Math.cos(a); c0.lineCap = 'round'; c0.strokeStyle = c0.fillStyle = ink; c0.lineWidth = 2;
   for (const s of [-1, 1]) { const x = f + s * 5.4;
