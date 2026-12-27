@@ -37,7 +37,7 @@ const overlaps = (a, b, m = 0) => a.bb && b.bb && a.bb[0] < b.bb[2] + m && a.bb[
 function ordered(b, h) {
   if (b.grip && T - (b.took9 ?? -9) < 1.4) { const u = clamp((T - b.took9) / 1.3, 0, 1); for (const s of S) if (s.to9 && s.with == b.id) { s.l += (s.to9 - s.l) * Math.min(1, u * u * .12); if (u >= 1) { s.l = s.to9; s.to9 = 0; } } }
   const q = b.order9; if (!q) { b.reach9 && !b.hold9 && (b.reach9 = null); holding9(b, h); return; } if (b.belt || b.strap) return done9(b); q.t += h; holding9(b, h); const t = q.id != null ? B.find(o => o.id == q.id) : null; if (q.id != null && (!t || t.off)) return done9(b); const at = t ? t.c ? [t.c.x, t.c.y] : mid(t) : [q.x, b.h.y + 40]; if (q.do != 'hit' && b.hunt) { b.hunt = 0; } if (q.st < 3) b.eyeT9 = [at[0], at[1], T + .3]; if (q.t < q.wait) { b.go1 = 0; return; } const z = KINDS[b.kind].k * b.size;
-  if (q.do == 'go') { if (walkTo(b, q.x + q.off, 15 * z, h)) done9(b, 0); return; }
+  if (q.do == 'go') { if (walkTo(b, q.x + q.off, 15 * z, h, q.fast > 1)) done9(b, 0);   /* 2: for their life */ return; }
   if (q.do == 'hit') { if (!alive1(t)) { b.mad = b.anger = b.prey9 = 0; b.hunt = 0; return done9(b, 1); } b.mad = t.id; b.anger = T + 2; b.prey9 = t.id; b.look9 = .5; return; }
   // picking up: next to it, knees bent, a hand on it, then up with it. A miss is tried again
   if (t.stuck && t.stuck != b.id || t.worn || t.anchor || t.scen || t.inBody) return giveUp(b, 'can\u2019t take that'); if (q.st < 2 && B.some(c => c != b && c.hold9 == t.id)) return giveUp(b, 'somebody else has it'); t.pass = b.id; t.passT = T + .25; const G9 = gripSpot(b, t), dx = G9[0] - b.s.x, way = Math.sign(dx) || b.face;
