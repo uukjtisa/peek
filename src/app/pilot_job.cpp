@@ -3,6 +3,7 @@
 #include "app/version.h"
 #include "app/shared.h"
 #include "app/window.h"
+#include "app/xray.h"
 #include "browser/address.h"
 #include "common/log.h"
 #include "ui/site_box.h"
@@ -81,6 +82,9 @@ struct AgentJob {
     void glance(const TabRef& t, int how = 0) { ui([&] { if (!p.r_.cursor || !t->win || t != t->win->current() || IsIconic(t->win->h_) || !IsWindowVisible(t->win->h_)) return; RECT r = t->win->viewRect(t); MapWindowPoints(t->win->h_, nullptr, (POINT*)&r, 2); glanceAgentCursor(t->win->h_, r, name, how); }); }
     void taps(const TabRef& t, size_t letters) { ui([&] { if (p.r_.cursor && t->win) tapAgentCursor(t->win->h_, (int)std::clamp<size_t>(letters * 28, 350, 2600)); }); }
 
+    std::wstring shieldCommand(const std::wstring& what); std::wstring w(int i) { return c.word(i); }
+    Xray::Call eyes(const TabRef& t) { return [this, t](const wchar_t* m, const std::wstring& a, const std::wstring& ses) { try { return cdp(t, m, a, 8000, ses); } catch (Cut& e) { throw std::runtime_error(toUtf8(e.why)); } }; }
+    static std::wstring saw(const Thing& k) { return k.name + L"  " + k.sel + (k.host.empty() ? L"" : L"  in " + k.host) + (k.to.empty() ? L"" : L"  leads to " + k.to) + (k.thru ? L"  lets clicks through" : L"") + (k.z.empty() ? L"" : L"  " + k.z) + L"  " + str((int)k.x) + L"," + str((int)k.y) + L" " + str((int)k.w) + L"x" + str((int)k.h); }
     // ---- inside the page ----
     int frameWorld(const TabRef& t, std::wstring& session) {
         auto want = c.get(L"frame"); if (want.empty()) { int w = ui([&] { auto i = p.worlds_.find(t->id); return i == p.worlds_.end() ? 0 : i->second; }); if (w) return w; }
@@ -234,7 +238,36 @@ std::wstring AgentJob::pageCommand(const std::wstring& v) {
 }
 
 // ---- Peek itself ----
+// ---- teaching the shield: look through the page, try something in this tab, keep it when it works ----
+std::wstring AgentJob::shieldCommand(const std::wstring& what) {
+    auto rest = c.rest(2); auto line9 = [](const Fix& f) { return sayFix(f) + L"  (" + f.kind + (f.what.empty() ? L"" : L" " + f.what) + (f.value.empty() ? L"" : L" " + f.value) + L")" + (f.site.empty() ? L"" : L"  on " + f.site) + (f.by.empty() ? L"" : L"  by " + f.by); };
+    if (what == L"taught") return ui([&] { std::wstring o; int n = 0; for (auto& f : s.shield.fixes()) { n++; if (f.tab || (!rest.empty() && !fixFor(f, lower(rest))) || (!p.r_.full && !f.site.empty() && privateSite(p.r_, L"https://" + f.site))) continue; o += str(n) + L"  " + line9(f) + L"\n"; } return o.empty() ? std::wstring(L"nothing taught") + (rest.empty() ? L" yet" : L" about " + rest) : o + L"Take one back with  shield unteach N"; });
+    if (what == L"unteach") return ui([&]() -> std::wstring { int n = _wtoi(rest.c_str()); auto& l = s.shield.fixes(); if (n < 1 || n > (int)l.size()) throw Cut{ 1, L"Which one? Run  shield taught" }; auto say = sayFix(l[n - 1]); if (!p.r_.full && !l[n - 1].site.empty() && privateSite(p.r_, L"https://" + l[n - 1].site)) throw Cut{ 1, L"There is no number " + str(n) }; s.shield.unteach(n - 1); p.did(name, L"Made the shield forget: " + say, L""); return L"forgotten: " + say; });
+    auto t = tab(); if (!startsWith(ui([&] { return t->url; }), L"http")) throw Cut{ 1, L"Only websites can be taught" }; if (what == L"undo") { auto k = turn(t, L"undoing what it tried"); int n = ui([&] { return s.shield.dropTried(t, true); }); did(t, L"Took back what it tried with the shield"); return n ? L"taken back: " + str(n) : std::wstring(L"nothing was being tried in this tab"); }
+    if (what == L"keep") { auto [n, site] = ui([&] { auto l = s.shield.tried(*t); auto h = shieldHost(t->url); int n = s.shield.keepTried(t, name); if (n) s.shield.taught(t, name, l); return std::pair(n, h); }); if (!n) throw Cut{ 1, L"Nothing is being tried in this tab. First  shield try ..." }; did(t, L"Taught the shield " + str(n) + (n == 1 ? L" thing" : L" things")); return L"kept: " + str(n) + L" on " + site + L". The user sees a card and can take it back"; }
+    if (what == L"try" || what == L"rule") {
+        std::vector<Fix> l; std::wstring why; auto site = ui([&] { return shieldHost(t->url); }); if (rest.empty()) throw Cut{ 1, L"See  help shield" };
+        if (what == L"rule") { if (!readRule(rest, site, l, why)) throw Cut{ 1, why }; }
+        else { Fix f; f.kind = lower(w(2)); if (f.kind == L"remove") f.kind = L"out"; if (f.kind == L"allow") f.kind = L"let"; f.site = c.has(L"everywhere") ? L"" : site; bool pair = f.kind == L"set" || f.kind == L"block" || f.kind == L"let"; f.what = pair ? w(3) : c.rest(3); if (pair) f.value = c.rest(4); l.push_back(f); }
+        auto k = turn(t, L"teaching the shield"); Xray x(eyes(t)); try { x.open(); } catch (std::exception&) { throw Cut{ 1, L"This page can't be looked through now. Try again in a moment" }; } auto want = lower(c.get(L"frame")), named = c.get(L"name").substr(0, 90); std::wstring o; bool again = false;
+        for (auto& f : l) { int n = -1; if (f.kind == L"hide" || f.kind == L"out" || f.kind == L"press") { if (want.empty()) { auto k = x.of(f.what); n = k.n; if (k.n && !k.host.empty()) { f.site = k.host; if (named.empty()) f.name = k.name; } } else { for (auto& h : x.hosts()) if (h.find(want) != std::wstring::npos) { f.site = h; break; } } if (!n) throw Cut{ 1, L"Nothing on this page matches " + f.what + L". It looked in: " + [&] { std::wstring q; for (auto& h : x.hosts()) q += (q.empty() ? L"" : L", ") + h; return q; }() }; }
+            else if (!f.site.empty() && f.kind != L"set") for (auto& h : x.hosts()) if (h != f.site) f.in.push_back(h); if (f.kind == L"set") for (auto& h : x.hosts()) if (!want.empty() ? h.find(want) != std::wstring::npos : false) f.site = h; if (f.site != site && !f.site.empty()) f.in.push_back(site); if (!named.empty()) f.name = named; again |= !(f.kind == L"hide" || f.kind == L"out" || f.kind == L"press" || f.kind == L"free" || f.kind == L"skip" || f.kind == L"scroll");
+            why = ui([&] { return s.shield.teach(t, f, false); }); if (!why.empty()) throw Cut{ 1, why }; o += L"trying: " + line9(f) + L"\n"; }
+        x.close(); did(t, L"Tried something with the shield: " + sayFix(l.back())); if (again) { Sleep(700); loaded(t, 20000); } return o + (again ? L"The page was loaded again. " : L"") + L"Only in this tab until you say  shield keep .  shield undo  takes it back.  shield check  says how the page does now"; }
+    if (what == L"at") { auto xy = split(w(2), L','); Xray x(eyes(t)); Under u; try { x.open(); double a = _wtof(xy[0].c_str()), b = xy.size() > 1 ? _wtof(xy[1].c_str()) : _wtof(w(3).c_str()); if (rest.empty() || (!iswdigit(rest[0]))) { auto k = x.of(rest); if (!k.n) throw Cut{ 1, L"Nothing on this page matches " + rest }; a = k.x + k.w / 2; b = k.y + k.h / 2; } u = x.at(a, b); } catch (std::exception&) { throw Cut{ 1, L"This page can't be looked through now. Try again in a moment" }; } did(t, L"Looked at what lies over what"); std::wstring o = L"front to back, * is what a person most likely means:\n"; for (int i = 0; i < (int)u.list.size(); i++) o += (i == u.pick ? L"* " : L"  ") + saw(u.list[i]) + L"\n"; return u.list.empty() ? L"nothing is there" : o; }
+    if (what == L"check") {
+        if (c.has(L"reload")) { auto k = turn(t, L"loading the page again"); ui([&] { if (t->view) t->view->Reload(); }); Sleep(500); loaded(t, 20000); Sleep(2500); } }
+    // look, and what is left after a check
+    Survey v; std::wstring o; try { Xray x(eyes(t)); x.open(); v = x.look(); } catch (std::exception&) { throw Cut{ 1, L"This page can't be looked through now. Try again in a moment" }; } auto given = std::make_shared<std::promise<std::map<std::wstring, int>>>(); auto got = given->get_future(); ui([&] { s.shield.blockedBy(t, [given](std::map<std::wstring, int> by) { given->set_value(std::move(by)); }); }); std::map<std::wstring, int> by; if (got.wait_for(std::chrono::seconds(6)) == std::future_status::ready) by = got.get();
+    auto ad = [&](const std::wstring& h) { return !h.empty() && ui([&] { return s.shield.adHost(h); }); }; did(t, what == L"check" ? L"Checked how the page does" : L"Looked through the page for ads and tricks");
+    o = L"FRAMES\n"; for (auto& [h, u] : v.frames) o += L"  " + (h.empty() ? L"(no site)" : h) + L"  " + u.substr(0, 120) + L"\n"; static const std::map<std::wstring, const wchar_t*> kinds = { { L"over", L"over a player, leads away" }, { L"clear", L"a clear layer that takes clicks" }, { L"bar", L"stays in front at an edge" }, { L"front", L"stays in front" }, { L"ad", L"looks like an ad" } };
+    o += v.things.empty() ? L"LOOKS LIKE ADS\n  nothing\n" : L"LOOKS LIKE ADS\n"; for (auto& k : v.things) { auto i = kinds.find(k.kind); o += L"  " + (i == kinds.end() ? L"" : i->second + std::wstring(L":  ")) + saw(k) + (ad(k.to) ? L"  (a known ad server)" : L"") + L"\n"; }
+    if (what == L"look") { o += v.ears.empty() ? L"HEARS CLICKS ANYWHERE ON THE PAGE\n  nobody\n" : L"HEARS CLICKS ANYWHERE ON THE PAGE\n"; for (auto& e : v.ears) o += L"  " + e.host + L"  " + (e.script.empty() ? L"(a script in the page itself)" : e.script.substr(0, 200)) + L"  " + e.types + (e.opens ? L"  CAN OPEN TABS" : L"") + (!e.script.empty() && ad(shieldHost(e.script)) ? L"  (a known ad server)" : L"") + L"\n"; }
+    o += L"PLAYERS\n"; for (auto& f : v.films) o += L"  " + f + L"\n"; if (v.films.empty()) o += L"  no video found\n"; o += L"LOADED FROM\n"; for (auto& k : v.servers) o += L"  " + k.host + L"  " + k.what + (by.count(k.host) ? L"  blocked " + str(by[k.host]) : L"") + (ad(k.host) ? L"  (a known ad server)" : L"") + L"\n"; std::wstring gone; for (auto& [h, n] : by) if (!h.empty() && std::none_of(v.servers.begin(), v.servers.end(), [&](auto& k) { return k.host == h; })) gone += L"  " + h + L"  " + str(n) + L"\n"; if (!gone.empty()) o += L"BLOCKED\n" + gone;
+    auto now9 = ui([&] { return s.shield.tried(*t); }); if (!now9.empty()) { o += L"BEING TRIED\n"; for (auto& f : now9) o += L"  " + line9(f) + L"\n"; } return o;
+}
 std::wstring AgentJob::appCommand(const std::wstring& v) {
+    if (v == L"shield") if (auto k = lower(c.word(1)); k == L"look" || k == L"at" || k == L"try" || k == L"rule" || k == L"keep" || k == L"undo" || k == L"check" || k == L"taught" || k == L"unteach") return shieldCommand(k);
     auto w1 = c.word(1), w2 = c.word(2); auto log = [&](const std::wstring& what, const std::wstring& at = L"Peek") { p.did(name, what, at); me().actions++; me().active = GetTickCount64(); me().doing = what; };
     if (v == L"who") return ui([&] { auto a = p.r_.find(key); std::wstring o; if (!a) return o; for (auto& b : p.r_.in) if (b.key != key) o += L"\nalso connected: " + p.called(b, true); return L"You are " + p.called(*a, true) + (o.empty() ? L"\nnobody else is connected" : o); });
     if (v == L"see") return ui([&] {

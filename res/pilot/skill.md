@@ -85,6 +85,28 @@ keep --site                       put it in again each time this site opens
 hide ".ad"                        the shield hides it on this site for good
 ```
 
+## Teach the ad shield
+When ads get through, find out how they work and teach the shield. Try first, keep only what works.
+```
+shield look                       every frame, what looks like an ad and where it leads, scripts that hear every click, players, servers and what was blocked
+shield at 640,300                 everything at that spot, front to back, also inside an embedded player. shield at ".player" works too
+shield try hide ".ad-box"         also: remove SELECTOR (taken out each time it turns up)   press SELECTOR (pressed once, as soon as it shows)
+shield try free                   whatever lies over a video and leads to another site is hidden, also when its name changes daily
+shield try skip | scroll | time   presses "Skip" by itself | a locked page scrolls again | one-second countdowns run out at once
+shield try block HOST [script,3p] nothing from that server on this site. --everywhere: on every site. allow HOST: let it through
+shield try deaf pop.js            scripts with that in their address don't hear clicks on the page. This stops tabs that open on any click
+shield try set NAME VALUE         a value of the page never changes: true, false, null, undefined, a number, '', [], {} or noop
+shield try timer WORD             timers with that word in their code never run
+shield rule "##.ad"               one line as uBlock writes it: ##selector, ||server^$script, @@||server^, ##+js(set, name, true)
+shield check --reload             loads the page again and says what is left and whether the player still works
+shield keep | undo                for good, or as it was. The user sees a card about what you kept and can take it back
+shield taught [SITE]              everything it was taught.  unteach N  forgets one
+```
+- `--name "Ad over the player"` says it in the user's words. `--frame PART` picks the frame when a selector fits in several.
+- Prefer what lasts: a server, a script or `free` over a selector with random letters. `shield at` and `look` already give the steadiest selector they find.
+- After each try, `shield check --reload`, then `shot`, and start the video. If the player broke, `shield undo`.
+- Leave alone what isn't an ad: the player's own buttons, sign-in, cookie choices, and scripts that merely hear clicks.
+
 ## The rest of Peek
 ```
 show, close, duplicate, pin, unpin, mute, unmute, letgo, reload N [N ...]     move N --window 2     reopen
@@ -95,7 +117,7 @@ profile [new|open|close|delete NAME]        --profile NAME on any command works 
 ext [on|off|press|reload|remove NAME]       ext add FOLDER or STORE-ID       ext NAME      ext js NAME CODE
 ext access NAME [every|clicked|SITE ...]    where it may work; more than now asks the user
 shield [SITE] Off|Light|Strong|Aggressive   settings      set NAME VALUE     home ADDRESS NAME
-shield learned|forget N|set [NAME on|off]   permissions [SITE]   permissions forget SITE   stats (memory and processor per tab)
+shield learned|forget N|set [NAME on|off]   (teaching: see above)   permissions [SITE]   permissions forget SITE   stats (memory and processor per tab)
 open ADDRESS --private               a tab with no logins that leaves nothing behind
 split N [--left]     N beside your tab in one window     split     which two, and how wide
 split even|size 30|swap|off           split ask     the user picks the other tab

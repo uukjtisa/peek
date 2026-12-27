@@ -2,6 +2,7 @@
 #include "app/shield.h"
 #include "app/shared.h"
 #include "app/window.h"
+#include "app/xray.h"
 #include "browser/address.h"
 #include "common/log.h"
 #include "common/text.h"
@@ -63,11 +64,11 @@ void Shield::offerIntro(const TabRef& t, int tries) {
 }
 
 // ---- in every page, before its own scripts ----
-std::wstring Shield::pageScript() const {
+std::wstring Shield::pageScript(const Tab& t) const {
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring o = L"{d:" + std::to_wstring((int)st_.start) + L",g:" + yes(st_.gpc) + L",h:" + yes(st_.hide) + L",s:{"; bool first = true; for (auto& [h, l] : st_.sites) { o += (first ? L"" : L",") + jsonQuote(h) + L":" + std::to_wstring((int)l); first = false; }
-    o += L"},i:{"; first = true; for (auto& l : st_.learned) if (l.kind == L"intro" && !l.data.empty()) { o += (first ? L"" : L",") + jsonQuote(l.site) + L":" + l.data; first = false; } o += L"}}";
+    o += L"},i:{"; first = true; for (auto& l : st_.learned) if (l.kind == L"intro" && !l.data.empty()) { o += (first ? L"" : L",") + jsonQuote(l.site) + L":" + l.data; first = false; } o += L"}}"; std::vector<Fix> own; for (auto& f : st_.fixes) if (!f.tab || f.tab == t.id || (f.tab < 0 && t.secret)) own.push_back(f); auto words = fixWords(own); if (words.size() > 2) { auto js = pilotText(120); words = L"(" + trim(js.substr(js.find(L'\n') + 1)) + L")(" + words + L",h);"; } else words.clear();
     return LR"JS((C=>{if(!/^http/.test(location.protocol))return;let h='';const A=location.ancestorOrigins;try{h=(self===top?location:new URL(A[A.length-1])).hostname.replace(/^www\./,'')}catch{return}
-let L=C.d;for(let k=h;k;k=k.includes('.')?k.slice(k.indexOf('.')+1):'')if(k in C.s){L=C.s[k];break}if(L<1)return;
+let L=C.d;for(let k=h;k;k=k.includes('.')?k.slice(k.indexOf('.')+1):'')if(k in C.s){L=C.s[k];break}if(L<1)return;)JS" + words + LR"JS(
 const give=(o,k,v)=>{const p=o&&o.prototype,d=p&&Object.getOwnPropertyDescriptor(p,k);if(d&&d.get)Object.defineProperty(p,k,{...d,get:{[k](){d.get.call(this);return v}}[k]})};
 if(C.g&&!('globalPrivacyControl'in navigator))Object.defineProperty(Navigator.prototype,'globalPrivacyControl',{get(){return true},enumerable:true,configurable:true});
 if(C.h&&L>2){give(self.Screen,'width',1920);give(self.Screen,'height',1080);give(self.Screen,'availWidth',1920);give(self.Screen,'availHeight',1040);give(self.Screen,'colorDepth',24);give(self.Screen,'pixelDepth',24);give(Navigator,'hardwareConcurrency',8);give(Navigator,'deviceMemory',8);for(const k of['vendor','architecture','device','description'])give(self.GPUAdapterInfo,k,'');
@@ -78,7 +79,7 @@ if(I.p===location.pathname){const U=new URL(location.href);for(const n in I.q||{
 }
 void Shield::dress(const TabRef& t) {
     if (!t->view) return; if (!t->pageScript.empty()) t->view->RemoveScriptToExecuteOnDocumentCreated(t->pageScript.c_str()); t->pageScript.clear(); std::weak_ptr<Tab> w = t;
-    t->view->AddScriptToExecuteOnDocumentCreated(pageScript().c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([w](HRESULT, LPCWSTR id) { if (auto k = w.lock(); k && id) k->pageScript = id; return S_OK; }).Get());
+    t->view->AddScriptToExecuteOnDocumentCreated(pageScript(*t).c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([w](HRESULT, LPCWSTR id) { if (auto k = w.lock(); k && id) k->pageScript = id; return S_OK; }).Get());
 }
 void Shield::dressAll() { for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) { dress(w->tab(i)); strictness(w->tab(i)->view.Get()); } }
 void Shield::strictness(ICoreWebView2* v) const {   // the engine has one setting for all sites of a profile
