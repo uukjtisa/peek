@@ -5,9 +5,9 @@
 // ---- a spot on a thing, as shares of its points: it stays the same spot however the thing moves ----
 function spotOn(b, x, y) {
   if (b.parts) { let e = 1e9, g = null, n = 0; b.parts.forEach((k, i) => { if (k.off) return; const ex = k.q.x - k.p.x, ey = k.q.y - k.p.y, t = clamp(((x - k.p.x) * ex + (y - k.p.y) * ey) / (ex * ex + ey * ey || 1), 0, 1), d = Math.hypot(x - k.p.x - ex * t, y - k.p.y - ey * t) - k.r; if (d < e) { e = d; n = i; g = [[k.p, 1 - t], [k.q, t]]; } }); if (g) g.part = n; return g || [[b.pts[0], 1]]; }
-  if (!b.polys) return [[b.pts[0], 1]]; let best = 1e9, g = null;
+  if (!b.polys) return [[b.pts[0], 1]]; let best = Infinity, g = null;
   for (const q of b.polys) { const [a, c, , d] = q.map(i => b.pts[i]), ax = c.x - a.x, ay = c.y - a.y, bx = d.x - a.x, by = d.y - a.y, D = ax * by - ay * bx || 1, X = x - a.x, Y = y - a.y, u = (X * by - Y * bx) / D, v = (ax * Y - ay * X) / D, U = clamp(u, 0, 1), V = clamp(v, 0, 1), o = Math.abs(u - U) * Math.hypot(ax, ay) + Math.abs(v - V) * Math.hypot(bx, by); if (o < best) { best = o; g = mesh(b, q, U, V); } }
-  return g;
+  return g || [[b.pts[0], 1]];   // something pressed completely flat has no inside
 }
 const mesh = (b, q, u, v) => [[b.pts[q[0]], (1 - u) * (1 - v)], [b.pts[q[1]], u * (1 - v)], [b.pts[q[2]], u * v], [b.pts[q[3]], (1 - u) * v]], at9 = g => { let x = 0, y = 0; for (const [p, c] of g) { x += p.x * c; y += p.y * c; } return [x, y]; }, at8 = g => { let x = 0, y = 0; for (const [p, c] of g) { x += p.px * c; y += p.py * c; } return [x, y]; };
 // how easily a spot gives way: one over the weight you feel there. shove: moves the spot by so much, and the thing follows as it would
@@ -67,6 +67,8 @@ const inIt = (b, c) => b.in && b.in.some(q => q.c == c.id), rises = b => b.bal &
 let wid = 0;
 // blade C meets A (its part i) at x, y, moving there with vx, vy. true: it went in or through, so the two don't push each other away
 // at: where on the blade, if it was found on its way there and has moved on since
+// a weapon in the hand of whoever you are. It dents steel as well, or a robot could never be beaten
+const yours9 = C => C.stuck && B.some(o => o.id == C.stuck && o.you);
 function bite(C, A, i, x, y, vx, vy, at) {
   if (apart(C, A)) return true; if (T - (C.cutT || -9) < .07 && C.cutI == A.id) return false; const v = Math.hypot(vx, vy); if (C.needle && C.used) return false; const mine = held && held.p.b == C && !held.hit, pull9 = mine ? Math.hypot(held.x - at9(held.g)[0], held.y - at9(held.g)[1]) : 0; if (v < 90 && pull9 < 16) return false;
   const doll = !!A.parts, sk = doll ? SKIN[skinOf(A, i)] : null, hard = doll ? sk.cut * (A.org.drug.iron > 0 ? 8 : 1) * (A.parts[i].guard ? 5 : 1) : A.tough && A.t != 'dart1' ? 0 : SOFT[A.mat] || 0; if (!hard) return false; const steel = doll && skinOf(A, i) == 'steel';
@@ -75,7 +77,7 @@ function bite(C, A, i, x, y, vx, vy, at) {
     if (E < 5 * hard * (C.needle ? .3 : 1)) { if (steel) spark9(x, y, 6); return false; } if (C.needle) { inject(A, C); say('flesh', x, .4, 1.4); }
     const g = where(A, i, x, y), X = at9(gripOf(A, g)), r = doll ? A.parts[i].r : 9, q = { ...g, c: A.id, k: 0, a: C.R ? 0 : angle(C) - dirOf(A, g), r, f: (doll ? sk.rub : 1.1) * (C.needle ? 2.5 : 1), at: T }; q.u = C.R ? 0 : ((X[0] - x) * ux + (X[1] - y) * uy + u) / l - (C.needle ? 14 : 6) / l; q.u0 = q.u + 8 / l; if (C.R) q.k = 1; (C.in ||= []).push(q); if (doll && !C.needle) { hurt(A, i, 'stab', clamp(Math.sqrt(E) / 15, .2, 1.1), x, y); q.w = plug(A, i); } else if (!doll) chipped(A, E, x, y); say(doll && !steel ? 'stab' : SOFT[A.mat] > 1 ? 'lodge' : 'flesh', x, .5 + Math.min(.6, E / 200), rnd(.92, 1.08)); if (steel) spark9(x, y, 10); thrownIn(C, A, i); return true;
   }
-  const side = Math.abs(-vx * uy + vy * ux); if (side < 230 && !(C.edge == -1 && side > 120)) return false; const e = joules(C, x, y, side, A) * (C.keen || 1) / (150 * hard); if (e < .035) { C.cutT = -9; if (steel && v > 250) { say('clang', x, .5, 1.3); spark9(x, y, 5); } return false; }
+  const side = Math.abs(-vx * uy + vy * ux); if (side < 230 && !(C.edge == -1 && side > 120)) return false; const e = joules(C, x, y, side, A) * (C.keen || 1) / (150 * hard); if (e < .035) { C.cutT = -9; if (steel && v > 250 && yours9(C)) { C.cutT = T + .15; hurt(A, i, 'blunt', .12, x, y); provoked(A, B.find(o => o.id == C.stuck)); } if (steel && v > 250) { say('clang', x, .5, 1.3); spark9(x, y, 5); } return false; }
   if (!doll) { if (!C.hack && !(e > .5) || e < .1) return false; const go = chipped(A, e * 150 * hard, x, y); if (A.off || go) return false; lodge(C, A, null, x, y, vx / v, vy / v, 4 + Math.min(12, e * 10), at); say('lodge', x, .5 + Math.min(.7, e), 1); shook(Math.min(.25, e * .2)); return true; }
   const k = A.parts[i], limb = i > 2, need = i == 0 ? C.hack ? 7.5 : 2 : limb ? (C.hack ? 4 : 1.1) * k.r / 6.6 * (k.hacked ? .5 : 1) : MESS() == 2 ? 9 : 1e9;
   if (e > need && !k.cut && MESS() == 2) { hurt(A, i, 'cut', Math.min(1.2, e), x, y); if (!limb && i) { if (i == 1) i = 2; } sever(A, i); say(limb ? 'chop' : 'bone', x, 1, rnd(.9, 1.1), 0); pause9(.035); shook(.2); sail(C, A, .2); reddened(C, A, i); if (MESS() == 2) meat(A, x, y, 3, vx * .3, vy * .3, i); for (const p of C.pts) { p.px += (p.x - p.px) * .2; p.py += (p.y - p.py) * .2; } return true; }
