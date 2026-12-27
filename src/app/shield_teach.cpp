@@ -41,7 +41,7 @@ void Shield::apply(const TabRef& t, const std::vector<Fix>& fresh) {
     std::thread([css, words, site, call = pageCall(s_, t, std::make_shared<bool>(false))] { try { Xray x(call); x.open(); x.in(L"", L"SC.hide(" + css + L".filter(f=>SC.own==f[0]||SC.own.endsWith('.'+f[0])).map(f=>f[1]))"); if (words.size() > 2) { auto js = pilotText(120); js = js.substr(js.find(L'\n') + 1); x.in(L"", L"(" + trim(js) + L")(" + words + L"," + jsonQuote(site) + L")", true); } } catch (std::exception&) {} }).detach();
 }
 std::wstring Shield::teach(const TabRef& t, Fix f, bool keep) {
-    std::wstring why; if (!t->view || !goodFix(f, &why)) return why.empty() ? L"That tab was closed" : why; if (off(t->url)) return L"The shield is off on this site, so nothing it is taught would work. Turn it on first"; if (std::any_of(st_.fixes.begin(), st_.fixes.end(), [&](auto& k) { return sameFix(k, f); })) return L"";
+    std::wstring why; if (!t->view || !goodFix(f, &why)) return why.empty() ? L"That tab was closed" : why; if (off(t->url)) return L"The shield is off on this site, so nothing it is taught would work. Turn it on first"; if (keep) std::erase_if(st_.fixes, [&](auto& k) { return k.tab == t->id && sameFix(k, f); }); if (std::any_of(st_.fixes.begin(), st_.fixes.end(), [&](auto& k) { return sameFix(k, f) && (!k.tab || k.tab == t->id || (k.tab < 0 && t->secret)); })) return L"";
     f.at = time(nullptr); f.tab = keep ? (t->secret ? -1 : 0) : t->id; st_.fixes.push_back(f); if (keep && f.kind == L"hide") engineHides(t, f, true); if (keep && !t->secret) save();
     if (f.kind == L"block" || f.kind == L"let") change(t); else if (atOnce(f.kind)) { dressAll(); apply(t, { f }); tell(); } else { dressAll(); tell(); std::weak_ptr<Tab> w = t; if (t->win) t->win->after(120, [w] { if (auto k = w.lock(); k && k->view) k->view->Reload(); }); }
     note("shield", L"taught: " + f.kind + (keep ? L"" : L", being tried")); return L"";
@@ -49,7 +49,7 @@ std::wstring Shield::teach(const TabRef& t, Fix f, bool keep) {
 void Shield::engineHides(const TabRef& t, const Fix& f, bool on) { (t ? s_.extFor(*t) : s_.ext).message(kBlocker, std::wstring(L"chrome.runtime.sendMessage({what:'") + (on ? L"add" : L"remove") + L"CustomFilters',hostname:" + jsonQuote(f.site) + L",selectors:[" + jsonQuote(f.what) + L"]}).then(()=>1)", {}); }
 std::vector<Fix> Shield::tried(const Tab& t) const { std::vector<Fix> o; for (auto& f : st_.fixes) if (f.tab == t.id) o.push_back(f); return o; }
 int Shield::keepTried(const TabRef& t, const std::wstring& by) {
-    int n = 0; for (auto& f : st_.fixes) if (f.tab == t->id) { f.tab = t->secret ? -1 : 0; f.by = by; n++; if (f.kind == L"hide") engineHides(t, f, true); } if (n) { if (!t->secret) save(); dressAll(); tell(); note("shield", L"kept " + std::to_wstring(n) + L" things it was taught"); } return n;
+    int n = 0; bool net = false; for (auto& f : st_.fixes) if (f.tab == t->id) { f.tab = t->secret ? -1 : 0; f.by = by; n++; net |= f.kind == L"block" || f.kind == L"let"; if (f.kind == L"hide") engineHides(t, f, true); } if (n) { if (!t->secret) save(); dressAll(); tell(); if (net) push({}); note("shield", L"kept " + std::to_wstring(n) + L" things it was taught"); } return n;
 }
 int Shield::dropTried(const TabRef& t, bool show) {
     bool net = false, back = false; int n = 0; for (auto& f : st_.fixes) if (f.tab == t->id) { n++; net |= f.kind == L"block" || f.kind == L"let"; back |= f.kind != L"hide"; } if (!n) return 0; std::erase_if(st_.fixes, [&](auto& f) { return f.tab == t->id; });
@@ -58,7 +58,7 @@ int Shield::dropTried(const TabRef& t, bool show) {
 void Shield::untry(const TabRef& t, const Fix& f) {
     auto i = std::find_if(st_.fixes.begin(), st_.fixes.end(), [&](auto& k) { return k.tab == t->id && sameFix(k, f); }); if (i == st_.fixes.end()) return; const auto k = i->kind; st_.fixes.erase(i); if (k == L"block" || k == L"let") { change(t); return; } dressAll(); tell(); if (k == L"hide") apply(t, {}); else if (t->view) t->view->Reload();
 }
-bool Shield::unteach(size_t i, const TabRef& reload) { if (i >= st_.fixes.size()) return false; auto f = st_.fixes[i]; st_.fixes.erase(st_.fixes.begin() + i); if (f.kind == L"hide" && !f.tab) engineHides(nullptr, f, false); change(reload); return true; }
+bool Shield::unteach(size_t i, const TabRef& reload) { if (i >= st_.fixes.size()) return false; auto f = st_.fixes[i]; st_.fixes.erase(st_.fixes.begin() + i); if (f.kind == L"hide" && f.tab <= 0) { if (!f.tab) engineHides(nullptr, f, false); else if (reload && reload->secret) engineHides(reload, f, false); } change(reload); return true; }
 bool Shield::adHost(const std::wstring& h) { readHosts(); if (hostsLoading_.valid() && hostsLoading_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) hosts_ = hostsLoading_.get(); return isAd(L"https://" + h) || hosts_.has(h); }
 // An agent kept something: the user hears of it at once, and can take all of it back.
 void Shield::taught(const TabRef& t, const std::wstring& who, std::vector<Fix> l) {

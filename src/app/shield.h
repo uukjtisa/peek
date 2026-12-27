@@ -15,7 +15,7 @@ using TabRef = std::shared_ptr<Tab>;
 struct Caught { bool clicked = false; int clicks = 0; unsigned long long since = 0; std::wstring selector, name, link, opened, moved, host; bool cover = false; };
 class Shield {
 public:
-    void privateGone() { quiet_.clear(); }   // what private tabs taught it goes with the last of them
+    void privateGone() { quiet_.clear(); roomSent_.clear(); std::erase_if(st_.fixes, [](auto& f) { return f.tab < 0; }); }   // what private tabs taught it goes with the last of them
     explicit Shield(Shared& s) : s_(s) {}
     void begin(); void tick(); void radarDone(std::string body);
     void arm(Extensions& x, std::function<void()> then, int tries = 14); std::wstring orders(int part = 0) const;   // the same orders for the engine of private tabs
@@ -35,7 +35,7 @@ public:
     void blockedBy(const TabRef& t, std::function<void(std::map<std::wstring, int>)> done);   // what was stopped on that page, by server
     void readHosts(); bool blocks(const TabRef& t, const std::wstring& url);   // for private tabs, where the engine runs no extensions
 private:
-    friend class Shortcuts; struct Eye; std::shared_ptr<Eye> eye_; void watch(const TabRef& t); void unwatch(); void pointed(double x, double y, bool click); void picked(const TabRef& t, const struct Under& u); void apply(const TabRef& t, const std::vector<Fix>& fresh); void engineHides(const TabRef& t, const Fix& f, bool on);
+    friend class Shortcuts; struct Eye; std::shared_ptr<Eye> eye_; void watch(const TabRef& t); void unwatch(); void pointed(double x, double y, bool click); void picked(const TabRef& t, const struct Under& u); void apply(const TabRef& t, const std::vector<Fix>& fresh); void engineHides(const TabRef& t, const Fix& f, bool on); std::wstring rulesFor(bool priv) const; TabRef tabOf(int id) const; std::wstring roomSent_;
     void remember(const TabRef& t, const Lesson& l); bool knows(const TabRef& t, const wchar_t* kind, const std::wstring& site, const std::wstring& ad = L"") const; void caughtOne(const TabRef& t); std::vector<Lesson> quiet_; std::wstring watcher(const TabRef& t); void offerStop(const TabRef& t, const std::wstring& url, const std::wstring& from); void twins(const TabRef& old, const TabRef& now); void offerIntro(const TabRef& t, int tries = 0); std::wstring pageScript(const Tab& t) const; std::set<std::wstring> told_;
 public:
     void dress(const TabRef& t); void dressAll(); void strictness(ICoreWebView2* v) const;   // the lines Peek runs in every page, and the engine's own tracking level

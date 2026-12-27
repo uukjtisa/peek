@@ -64,7 +64,7 @@ std::vector<Fix> readFixes(const Json& j) {
 std::vector<std::wstring> fixRules(const std::vector<Fix>& l) {
     std::vector<std::wstring> o; for (auto& f : l) { if (f.kind != L"block" && f.kind != L"let") continue; std::wstring c, why; if (!options(f.value, c, why)) continue; auto here = f.in; if (!f.site.empty()) here.insert(here.begin(), f.site); else here.clear();
         if (!here.empty() && c.find(L"\"initiatorDomains\"") == std::wstring::npos) c += L",\"initiatorDomains\":" + array(here);
-        o.push_back(L"\"priority\":" + std::wstring(f.kind == L"let" ? L"3000001" : L"3000000") + L",\"action\":{\"type\":\"" + (f.kind == L"let" ? L"allow" : L"block") + L"\"},\"condition\":{" + (hostly(f.what) ? L"\"requestDomains\":" + array({ f.what }) : L"\"urlFilter\":" + jsonQuote(f.what)) + c + L"}"); } return o;   // above every list: the user's own word counts most
+        o.push_back((f.tab > 0 ? L"\"peekTab\":" + std::to_wstring(f.tab) + L"," : std::wstring()) + L"\"priority\":" + std::wstring(f.kind == L"let" ? L"3000001" : L"3000000") + L",\"action\":{\"type\":\"" + (f.kind == L"let" ? L"allow" : L"block") + L"\"},\"condition\":{" + (hostly(f.what) ? L"\"requestDomains\":" + array({ f.what }) : L"\"urlFilter\":" + jsonQuote(f.what)) + c + L"}"); } return o;   // above every list: the user's own word counts most
 }
 std::wstring fixWords(const std::vector<Fix>& l) {
     std::wstring o = L"["; for (auto& f : l) { if (f.kind == L"block" || f.kind == L"let" || (f.kind == L"hide" && !f.tab)) continue; auto on = f.in; on.insert(on.begin(), f.site); o += (o.size() > 1 ? L"," : L"") + std::wstring(L"[") + array(on) + L"," + jsonQuote(f.kind) + L"," + jsonQuote(f.what) + L"," + jsonQuote(f.value) + L"]"; } return o + L"]";

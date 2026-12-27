@@ -25,5 +25,5 @@ bool fixFor(const Fix& f, const std::wstring& host);                      // doe
 std::wstring sayFix(const Fix& f);                                        // for people: "Ad over the player hidden"
 bool readRule(const std::wstring& line, const std::wstring& site, std::vector<Fix>& out, std::wstring& why);   // one line as uBlock and Adblock write it
 std::wstring writeFixes(const std::vector<Fix>& l); std::vector<Fix> readFixes(const Json& j);
-std::vector<std::wstring> fixRules(const std::vector<Fix>& l);            // for the engine: {"priority":..,"action":..,"condition":..} without a number
+std::vector<std::wstring> fixRules(const std::vector<Fix>& l);            // for the engine: {"priority":..,"action":..,"condition":..} without a number. "peekTab" marks one that is only being tried in that tab
 std::wstring fixWords(const std::vector<Fix>& l);                         // for the page: [[hosts, kind, what, value], ...]
