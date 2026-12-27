@@ -13,6 +13,7 @@ const wchar_t* const kSay[] = { L"Nothing is blocked", L"Ads and trackers. The p
 struct Line { int id; wchar_t icon; std::wstring text, more; };
 std::vector<Line> lines() {
     std::vector<Line> l; if (!p.v.host.empty()) { l.push_back({ 10, 0xED1A, L"Hide something on this page", L"Point at it and it stays gone" }); l.push_back({ 11, 0xE7C9, L"Catch a bad click", L"Click what annoys you. Peek learns the trick" });
+        if (p.v.level != Guard::Off) l.push_back({ 14, 0xE82F, L"Teach the shield", L"See everything on this page and decide what goes" });
         if (p.v.level != Guard::Off) l.push_back({ 12, 0xE90F, L"This page looks broken", L"Turns this site down to " + std::wstring(levelName((Guard)((int)p.v.level - 1))) + L" and reloads" }); } l.push_back({ 13, 0xE713, L"Shield home", L"" }); return l;
 }
 float sayH() { float h = 18; Canvas::measure(kSay[(int)p.v.level] + std::wstring(p.v.level != p.v.start ? L". Only on this site" : L""), { 12, false, Align::Left, true }, kWide - 2 * kPad, &h); return h; }

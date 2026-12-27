@@ -24,12 +24,13 @@ void Shield::watch(const TabRef& t) {
     std::thread([this, e, w, token, &s = s_, call = pageCall(s_, t, e->stop)] {
         try { Xray x(call, token); x.open(); for (;;) {
             std::pair<double, double> p; bool click; { std::unique_lock l(e->m); e->cv.wait(l, [&] { return e->end || e->at; }); if (e->end) break; p = *e->at; click = e->click; e->at.reset(); e->click = false; } auto u = x.at(p.first, p.second);
-            auto* go = new std::function<void()>([this, e, w, token, u, click] { auto t = w.lock(); if (*e->stop || !t || !t->view || t->picking != token) return; if (u.pick < 0) return; auto& k = u.list[u.pick]; t->view->ExecuteScript((L"document.getElementById(" + jsonQuote(token) + L")?.peekShow?.(" + show(k) + L")").c_str(), nullptr); if (click) picked(t, k); });
+            auto* go = new std::function<void()>([this, e, w, token, u, click] { auto t = w.lock(); if (*e->stop || !t || !t->view || t->picking != token) return; if (u.pick < 0) return; outline(t, u.list[u.pick]); if (click) picked(t, u); });
             if (!PostMessageW(s.hub, kLater, 0, (LPARAM)go)) { delete go; break; } } } catch (std::exception&) { logLine(Level::Warn, "shield", L"this page can't be looked through"); } }).detach();
 }
 void Shield::unwatch() { if (!eye_) return; *eye_->stop = true; { std::lock_guard l(eye_->m); eye_->end = true; } eye_->cv.notify_all(); eye_.reset(); }
 void Shield::pointed(double x, double y, bool click) { if (!eye_) return; { std::lock_guard l(eye_->m); eye_->at = { x, y }; eye_->click |= click; } eye_->cv.notify_all(); }
-void Shield::picked(const TabRef& t, const Thing& k) { auto c = std::make_shared<Caught>(); c->clicked = true; c->selector = k.sel; c->name = k.name; c->cover = k.clear; c->host = k.host; t->caught = c; judge(t); }
+void Shield::outline(const TabRef& t, const Thing& k) { if (t->view && !t->picking.empty()) t->view->ExecuteScript((L"document.getElementById(" + jsonQuote(t->picking) + L")?.peekShow?.(" + show(k) + L")").c_str(), nullptr); }
+void Shield::picked(const TabRef& t, const Under& u) { if (s_.teach.on(t)) { s_.teach.picked(t, u); return; } auto& k = u.list[u.pick]; auto c = std::make_shared<Caught>(); c->clicked = true; c->selector = k.sel; c->name = k.name; c->cover = k.clear; c->host = k.host; t->caught = c; judge(t); }
 
 // ---- what is taught ----
 static bool atOnce(const std::wstring& k) { return k == L"hide" || k == L"out" || k == L"press" || k == L"free" || k == L"skip" || k == L"scroll"; }   // works on the page as it is. The rest has to be there before the page's own scripts
@@ -54,7 +55,10 @@ int Shield::dropTried(const TabRef& t, bool show) {
     bool net = false, back = false; int n = 0; for (auto& f : st_.fixes) if (f.tab == t->id) { n++; net |= f.kind == L"block" || f.kind == L"let"; back |= f.kind != L"hide"; } if (!n) return 0; std::erase_if(st_.fixes, [&](auto& f) { return f.tab == t->id; });
     if (net) change(show ? t : nullptr); else { dressAll(); tell(); if (show && back && t->view) t->view->Reload(); else if (show) apply(t, {}); } return n;
 }
-bool Shield::unteach(size_t i) { if (i >= st_.fixes.size()) return false; auto f = st_.fixes[i]; st_.fixes.erase(st_.fixes.begin() + i); if (f.kind == L"hide" && !f.tab) engineHides(nullptr, f, false); change({}); return true; }
+void Shield::untry(const TabRef& t, const Fix& f) {
+    auto i = std::find_if(st_.fixes.begin(), st_.fixes.end(), [&](auto& k) { return k.tab == t->id && sameFix(k, f); }); if (i == st_.fixes.end()) return; const auto k = i->kind; st_.fixes.erase(i); if (k == L"block" || k == L"let") { change(t); return; } dressAll(); tell(); if (k == L"hide") apply(t, {}); else if (t->view) t->view->Reload();
+}
+bool Shield::unteach(size_t i, const TabRef& reload) { if (i >= st_.fixes.size()) return false; auto f = st_.fixes[i]; st_.fixes.erase(st_.fixes.begin() + i); if (f.kind == L"hide" && !f.tab) engineHides(nullptr, f, false); change(reload); return true; }
 bool Shield::adHost(const std::wstring& h) { readHosts(); if (hostsLoading_.valid() && hostsLoading_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) hosts_ = hostsLoading_.get(); return isAd(L"https://" + h) || hosts_.has(h); }
 // An agent kept something: the user hears of it at once, and can take all of it back.
 void Shield::taught(const TabRef& t, const std::wstring& who, std::vector<Fix> l) {

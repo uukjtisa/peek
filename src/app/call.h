@@ -18,6 +18,7 @@ public:
     explicit Call(Shared& s) : s_(s) {}
     void toggle(Window* w, POINT at, bool lone); void shut();                      // lone: from the pill above all windows, so it belongs to no window of Peek
     bool waits(const std::wstring& key) const; CallMail take(const std::wstring& key); void listens(const std::wstring& key, int by); bool calls(const std::wstring& key);   // calls: something is waiting that it wasn't woken for yet   // an agent's side of it
+    bool write(const std::wstring& key, const std::wstring& text);   // the user's words from another part of Peek
     bool said(const std::wstring& key, const std::wstring& name, const std::wstring& text);   // true: the user can see it here
     void changed(); void gone(const Window* w); void end();                        // the agents changed; a window closed; the engine or Peek ends
     float dock(const Window* w) const; void place(Window* w); std::string picture(int id) const;

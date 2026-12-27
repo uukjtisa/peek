@@ -99,6 +99,8 @@ void Call::heard(const Json& m) {
     }
 }
 
+bool Call::write(const std::wstring& key, const std::wstring& text) { auto* a = s_.pilot.rules().find(key); if (!a) return false; CallMsg k; k.text = text; k.at = time(nullptr); k.put = GetTickCount64(); names_[key] = a->name; talk_[key].push_back(std::move(k)); s_.pilot.wrote(a->name); tell(); return true; }
+
 // ---- the agent's side ----
 bool Call::waits(const std::wstring& key) const { auto t = talk_.find(key); return t != talk_.end() && std::any_of(t->second.begin(), t->second.end(), [](auto& m) { return m.mine && !m.seen; }); }
 CallMail Call::take(const std::wstring& key) {

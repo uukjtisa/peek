@@ -91,6 +91,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   A click on a video or an empty spot that would send you to another site is held, and Peek asks first; links, sign-ins and payments go on. Every such answer can be undone.
   When a click opens an ad, Peek offers to stop that on the site. When a page opens itself twice to turn the first tab into an ad, it
   closes that one, and can open the site already started next time. It also cleans tracking off links and tells sites not to sell your data.
+  **Teach the shield** opens a panel beside the page: what looks like an ad, also inside an embedded player, which scripts listen to your clicks,
+  and where the page loads from. Try something, keep it when it helps, and take it back any time. Agents can do this for you.
   The blocking engine is uBlock Origin Lite.
 - **Settings** at `peek://settings`, with a backup file that holds no passwords.
 - **Chromium extensions,** from the Chrome Web Store or a folder. Keep the ones you use in the bar; the rest wait in a list.
@@ -122,6 +124,8 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   manage tabs, profiles and settings. Off until you switch it on at `peek://agents`. You see their cursor, their name
   is in the bar with a Stop button, and they pause when you click in the page they are using.
   The instructions Peek gives them update with Peek, unless you changed them yourself.
+- **Makeovers.** Ask your agent to make a site calm, dark or fancy. You see it at once, and the site opens like that every time. Switch it off and on in the menu,
+  go back to an earlier version, or remove it.
 - **Call an agent from any page.** Click its name in the bar and write to it, with pictures, a piece you crop from the page, or the very thing
   you point at. It answers in the same small window, which floats or docks at the side.
 - **Its own pages when something fails.** No internet, a wrong address, a site that is down: a plain reason, what to try, and

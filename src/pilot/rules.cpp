@@ -23,7 +23,7 @@ bool privateSite(const AgentRules& r, const std::wstring& url) {
     auto h = hostIn(u); for (auto& s : r.sites) if (h == s || (h.size() > s.size() && h.compare(h.size() - s.size() - 1, std::wstring::npos, L"." + s) == 0)) return true; return false;
 }
 std::wstring agentName(const std::wstring& n) { std::wstring o; for (wchar_t c : n) if (c >= 32 && c != 127 && !(c >= 0x202A && c <= 0x202E) && !(c >= 0x2066 && c <= 0x2069)) o += c; o = trim(o); if (o.size() > 32) o.resize(32); return o; }
-bool sealedPage(const std::wstring& url) { auto u = lower(url); return startsWith(u, L"peek://agents") || startsWith(u, L"peek://accounts") || startsWith(u, L"peek://extras") || startsWith(u, L"peek://call") || startsWith(u, L"peek://split") || startsWith(u, L"devtools:"); }
+bool sealedPage(const std::wstring& url) { auto u = lower(url); return startsWith(u, L"peek://agents") || startsWith(u, L"peek://accounts") || startsWith(u, L"peek://extras") || startsWith(u, L"peek://call") || startsWith(u, L"peek://teach") || startsWith(u, L"peek://split") || startsWith(u, L"devtools:"); }
 
 // Words, not proof: a page can call its button anything. This is why the rule is also told to the agent.
 Risk riskOf(const Target& t) {
@@ -45,7 +45,7 @@ std::vector<std::wstring> agentWords(const std::wstring& s) {
 std::wstring AgentCall::rest(size_t from) const { std::wstring s; for (size_t i = from; i < words.size(); i++) s += (i > from ? L" " : L"") + words[i]; return s; }
 int AgentCall::number(const wchar_t* k, int otherwise) const { auto v = get(k); return v.empty() || !iswdigit(v[0]) ? otherwise : _wtoi(v.c_str()); }
 bool readAgentCall(const std::vector<std::wstring>& args, AgentCall& c, std::wstring& why) {
-    static const wchar_t* const valued[] = { L"as", L"tab", L"profile", L"window", L"out", L"next", L"pages", L"scroll", L"urls", L"timeout", L"frame", L"css", L"text", L"html", L"attr", L"width", L"height", L"max", L"name", L"color", L"slow", L"group", L"folder", L"before", L"after", L"to", L"on", L"js", L"min", L"find", L"url" };
+    static const wchar_t* const valued[] = { L"as", L"tab", L"profile", L"window", L"out", L"next", L"pages", L"scroll", L"urls", L"timeout", L"frame", L"css", L"text", L"html", L"attr", L"width", L"height", L"max", L"name", L"color", L"slow", L"group", L"folder", L"before", L"after", L"to", L"on", L"js", L"min", L"find", L"url", L"path" };
     static const wchar_t* const flags[] = { L"wake", L"ok", L"json", L"links", L"full", L"add", L"enter", L"site", L"file", L"here", L"new", L"force", L"all", L"csv", L"copy", L"double", L"right", L"idle", L"gone", L"load", L"images", L"left", L"remove", L"private", L"last", L"inputs", L"quiet", L"everywhere", L"reload" };
     for (size_t i = 0; i < args.size(); i++) { auto& a = args[i]; if (a == L"--") { for (i++; i < args.size(); i++) c.words.push_back(args[i]); break; } if (!startsWith(a, L"--") || a.size() < 3) { c.words.push_back(a); continue; }
         auto k = a.substr(2); std::wstring v; bool given = false; if (size_t e = k.find(L'='); e != std::wstring::npos) { v = k.substr(e + 1); k = k.substr(0, e); given = true; }

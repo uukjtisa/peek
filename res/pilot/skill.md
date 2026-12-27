@@ -81,9 +81,25 @@ inspect X                         its HTML, size, styles and the rules behind th
 edit X "New text"                 or --html, --css "color:red", --attr "href=/x". --all with a selector: every match
 remove X      css "body{...}"     undo [--all]      changes
 keep --file                       write it into the HTML file this page was opened from
-keep --site                       put it in again each time this site opens
+keep --site                       from now on each time this site opens (see makeovers)
 hide ".ad"                        the shield hides it on this site for good
 ```
+
+## Give a site a makeover
+"Make this page calm and dark", "fancy up my mail": a makeover is how a site looks **each time the user opens it**. It is put in before the site draws itself, so nothing flickers.
+```
+shot                              look first, then  map  and  inspect X  for the parts and the rules behind them
+makeover try "Cosy night" style.css [extra.js]     on at once, in this tab only. Change the file and run it again. - takes the CSS from the input
+makeover keep [--path /watch]     from now on, each time. --path: only addresses that start like that
+makeover undo                     takes off what is being tried
+makeover [--all]                  what this site has.  on|off|back|show|remove N    back: the version before
+keep --site --name "Less noise"   the same for small changes made with  css ,  edit  and  remove
+```
+- Look at every kind of page the site has (`go`, then `shot`), also long ones, a menu that is open, and a narrow window, before you keep it. Words must stay easy to read.
+- Style by what lasts: roles, tags, `[data-...]`, the site's own `--variables`. Not names with random letters.
+- Don't hide what the user needs: sign-in, prices, warnings, who a message is from. Use `!important` where the site fights back. No `@import`.
+- A script is asked about first, and only when CSS can't do it. It can't use the page's own variables.
+- The user can switch it off, go back or remove it any time in the ⋯ menu and under Agents. Tell them so.
 
 ## Teach the ad shield
 When ads get through, find out how they work and teach the shield. Try first, keep only what works.
