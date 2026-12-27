@@ -26,7 +26,7 @@ function aboutFace(b, f) { b.face = f; const x = b.c.x, vx = b.c.x - b.c.px; for
 // ---- standing and walking on two legs or four ----
 const LEGS4 = [[4, 5, 1, 3], [10, 11, 3, 9], [6, 7, 1, 5], [8, 9, 3, 7]], LEGS2 = [[8, 9, 3, 7], [10, 11, 3, 9]];
 function standBeast(b, h, m) {
-  const o = b.org, K0 = KINDS[b.kind], W9 = K0.beast, z = b.size, R9 = W9.rest, f = b.face, g = grav * h * h; if (m <= 0 || grav <= 0 || b.float || b.parts[2].cut || b.taken > T || b.strap) { b.bal = null; if (m > 0) tense(b, .05); return; }
+  const o = b.org, K0 = KINDS[b.kind], W9 = K0.beast, z = b.size, R9 = W9.rest, f = b.face, g = grav * h * h; if (m <= 0 || grav <= 0 || b.float || b.parts[2].cut || b.taken > T || b.strap) { b.bal = null; if (m > 0 && !b.strap) tense(b, .05); return; }
   const mid9 = b.c.x - R9[2][0] * f * z, S0 = b.bal ||= { how: 'stand', t: 0, still: 0, k: 1 }, L9 = W9.two ? LEGS2 : LEGS4, F9 = b.feet9 ||= L9.map(() => ({ x: null, k: 1 })), str = (o.drug.strong > 0 ? 2 : 1) * m; S0.t += h; const good = L9.map(([, , , i]) => !b.parts[i].cut && !b.parts[i + 1].cut && !b.parts[i].broken && !b.parts[i + 1].broken), n = good.filter(Boolean).length, grip = heldPart(b); if (F9.length != L9.length) b.feet9 = null;
   if ((S0.look = (S0.look || 0) - 1) < 0) { S0.look = 3; L9.forEach(([, i], j) => { const q = good[j] ? footing(b, b.pts[i], (S0.how == 'stand' ? 30 : 14) * z) : null; F9[j].y = q ? q[0] + b.pts[i].r * 0 : null; F9[j].b = q ? q[1] : null; }); }
   const on = F9.filter((q, j) => good[j] && q.y != null).length, v = Math.hypot(b.c.x - b.c.px, b.c.y - b.c.py) * 120, tall = -R9[3][1] * z, axis = wrap(Math.atan2(b.n.y - b.s.y, b.n.x - b.s.x) - Math.atan2(R9[1][1] - R9[3][1], (R9[1][0] - R9[3][0]) * f));
