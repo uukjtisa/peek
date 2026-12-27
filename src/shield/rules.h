@@ -1,6 +1,7 @@
 // What the shield does where: levels, extras, what it learned, and the orders that follow for the blocking engine.
 // Text in, text out: no browser here. The engine is uBlock Origin Lite's; see app/shield for how it is told.
 #pragma once
+#include "shield/fixes.h"
 #include <map>
 #include <string>
 #include <vector>
@@ -23,13 +24,13 @@ struct ShieldState {
     Guard start = Guard::Strong; std::map<std::wstring, Guard> sites;      // hosts without "www."; a site covers what is below it
     bool links = true, scam = true, cookies = false, social = false, traps = true, nag = true, notice = true, intro = true, stay = true, strict = true, gpc = true, hide = true; int twin = 1;   // twin: 1 close the old tab right away, 2 ask first on each site
     bool ads = true, trackers = true, radar = true, malware = true; std::vector<std::wstring> regions, lists;   // `lists`: addresses of the user's own
-    std::vector<Lesson> learned; bool moved = false;                       // `moved`: the old blocker's exceptions were taken over
+    std::vector<Lesson> learned; std::vector<Fix> fixes; bool moved = false;                       // `moved`: the old blocker's exceptions were taken over
 };
 ShieldState readShield(const std::string& json); std::string writeShield(const ShieldState& s);
 std::wstring shieldHost(const std::wstring& url);                          // the site a level belongs to, or empty: only web pages have one
 Guard levelFor(const ShieldState& s, const std::wstring& url, std::wstring* by = nullptr);   // `by`: the site whose own level applies, empty for the start level
 void setLevel(ShieldState& s, const std::wstring& host, Guard l);          // the start level again removes the site's own
-void learn(ShieldState& s, const Lesson& l); bool learned(const ShieldState& s, const std::wstring& kind, const std::wstring& site);
+bool blocksAd(const Lesson& l); void learn(ShieldState& s, const Lesson& l); bool learned(const ShieldState& s, const std::wstring& kind, const std::wstring& site);
 
 // Trackers from DuckDuckGo's list: who owns them, and which to block. Peek downloads it; its licence doesn't allow shipping it.
 struct Radar { std::map<std::wstring, std::wstring> owner; std::map<std::wstring, std::vector<std::wstring>> sites, block; };   // host -> company; company -> its own sites; company -> hosts to block

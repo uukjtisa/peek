@@ -19,7 +19,7 @@ ShieldState readShield(const std::string& text) {
     on(L"links", s.links); on(L"scam", s.scam); on(L"cookies", s.cookies); on(L"social", s.social); on(L"traps", s.traps); on(L"stay", s.stay); on(L"nag", s.nag); on(L"ads", s.ads); on(L"trackers", s.trackers); on(L"radar", s.radar); on(L"malware", s.malware); on(L"moved", s.moved); on(L"notice", s.notice); on(L"intro", s.intro); on(L"strict", s.strict); on(L"gpc", s.gpc); on(L"hide", s.hide); if (j[L"twin"].number == 2) s.twin = 2;
     for (auto& v : j[L"regions"].items) s.regions.push_back(v.text); for (auto& v : j[L"lists"].items) if (startsWith(v.text, L"https://")) s.lists.push_back(v.text);
     for (auto& v : j[L"learned"].items) { Lesson l{ v[L"kind"].text, v[L"site"].text, v[L"ad"].text, (int)v[L"stopped"].number, v[L"everywhere"].flag, v[L"data"].text }; if (!l.kind.empty() && (l.ad.empty() || hostLike(l.ad))) s.learned.push_back(l); }
-    return s;
+    s.fixes = readFixes(j[L"fixes"]); return s;
 }
 std::string writeShield(const ShieldState& s) {
     auto yes = [](bool b) { return std::wstring(b ? L"true" : L"false"); }; auto list = [](const std::vector<std::wstring>& v) { std::wstring o = L"["; for (auto& x : v) o += (o.size() > 1 ? L"," : L"") + jsonQuote(x); return o + L"]"; };
@@ -27,7 +27,7 @@ std::string writeShield(const ShieldState& s) {
     o += L"},\"links\":" + yes(s.links) + L",\"scam\":" + yes(s.scam) + L",\"cookies\":" + yes(s.cookies) + L",\"social\":" + yes(s.social) + L",\"traps\":" + yes(s.traps) + L",\"stay\":" + yes(s.stay) + L",\"nag\":" + yes(s.nag) + L",\"ads\":" + yes(s.ads) + L",\"trackers\":" + yes(s.trackers) + L",\"radar\":" + yes(s.radar) + L",\"malware\":" + yes(s.malware) + L",\"moved\":" + yes(s.moved) + L",\"notice\":" + yes(s.notice) + L",\"intro\":" + yes(s.intro) + L",\"strict\":" + yes(s.strict) + L",\"gpc\":" + yes(s.gpc) + L",\"hide\":" + yes(s.hide) + L",\"twin\":" + std::to_wstring(s.twin);
     o += L",\"regions\":" + list(s.regions) + L",\"lists\":" + list(s.lists) + L",\"learned\":["; first = true;
     for (auto& l : s.learned) { o += (first ? L"" : L",") + std::wstring(L"{\"kind\":") + jsonQuote(l.kind) + L",\"site\":" + jsonQuote(l.site) + L",\"ad\":" + jsonQuote(l.ad) + L",\"stopped\":" + std::to_wstring(l.stopped) + L",\"everywhere\":" + yes(l.everywhere) + (l.data.empty() ? L"" : L",\"data\":" + jsonQuote(l.data)) + L"}"; first = false; }
-    return toUtf8(o + L"]}");
+    return toUtf8(o + L"],\"fixes\":" + writeFixes(s.fixes) + L"}");
 }
 Guard levelFor(const ShieldState& s, const std::wstring& url, std::wstring* by) {
     if (by) by->clear(); auto h = shieldHost(url); if (h.empty()) return Guard::Off;
@@ -35,6 +35,7 @@ Guard levelFor(const ShieldState& s, const std::wstring& url, std::wstring* by) 
     return s.start;
 }
 void setLevel(ShieldState& s, const std::wstring& host, Guard l) { if (!hostLike(host)) return; s.sites.erase(host); if (levelFor(s, L"https://" + host) != l) s.sites[host] = l; }
+bool blocksAd(const Lesson& l) { return !l.ad.empty() && l.kind != L"fine"; }   // "fine" names a site the user wants to reach
 void learn(ShieldState& s, const Lesson& l) { for (auto& o : s.learned) if (o.kind == l.kind && o.site == l.site && o.ad == l.ad) { o.everywhere = l.everywhere; o.data = l.data; return; } s.learned.push_back(l); }
 bool learned(const ShieldState& s, const std::wstring& kind, const std::wstring& site) { return std::any_of(s.learned.begin(), s.learned.end(), [&](auto& l) { return l.kind == kind && (l.everywhere || l.site == site); }); }
 
@@ -88,7 +89,8 @@ std::wstring engineRules(const ShieldState& s, const Radar& r) {
     if (s.gpc) { std::vector<std::wstring> none, any; for (auto& [h, l] : s.sites) (l == Guard::Off ? none : any).push_back(h); if (s.start != Guard::Off || !any.empty()) rule(5, L"{\"type\":\"modifyHeaders\",\"requestHeaders\":[{\"header\":\"Sec-GPC\",\"operation\":\"set\",\"value\":\"1\"}]}", L"\"resourceTypes\":[\"main_frame\",\"sub_frame\",\"script\",\"image\",\"xmlhttprequest\",\"ping\",\"other\"]" + (s.start == Guard::Off ? L",\"requestDomains\":" + array(any) : none.empty() ? L"" : L",\"excludedRequestDomains\":" + array(none))); }
     if ((most || !on.empty()) && s.links) { std::wstring p; for (auto k : kTracking) p += (p.empty() ? L"" : L",") + jsonQuote(k); rule(10, L"{\"type\":\"redirect\",\"redirect\":{\"transform\":{\"queryTransform\":{\"removeParams\":[" + p + L"]}}}}", L"\"resourceTypes\":[\"main_frame\"],\"requestMethods\":[\"get\"]" + strong()); }
     if (some && s.radar) for (auto& [who, hosts] : r.block) { auto own = r.sites.find(who); rule(1, L"{\"type\":\"block\"}", L"\"requestDomains\":" + array(hosts) + L",\"domainType\":\"thirdParty\"" + where(L"initiator", own == r.sites.end() ? std::vector<std::wstring>{} : own->second)); }
-    std::set<std::wstring> ads; for (auto& l : s.learned) if (!l.ad.empty()) ads.insert(l.ad); if (!ads.empty()) rule(20, L"{\"type\":\"block\"}", L"\"requestDomains\":" + array({ ads.begin(), ads.end() }) + L",\"resourceTypes\":[\"main_frame\",\"sub_frame\",\"script\",\"image\",\"xmlhttprequest\",\"ping\",\"other\"]");
+    std::set<std::wstring> ads; for (auto& l : s.learned) if (blocksAd(l)) ads.insert(l.ad); if (!ads.empty()) rule(20, L"{\"type\":\"block\"}", L"\"requestDomains\":" + array({ ads.begin(), ads.end() }) + L",\"resourceTypes\":[\"main_frame\",\"sub_frame\",\"script\",\"image\",\"xmlhttprequest\",\"ping\",\"other\"]");
+    for (auto& x : fixRules(s.fixes)) if (id < kLastRule) rules.push_back(L"{\"id\":" + std::to_wstring(id++) + L"," + x + L"}");
     std::wstring o = L"["; for (auto& x : rules) o += (o.size() > 1 ? L"," : L"") + x; return o + L"]";
 }
 bool trustedWindow(const std::wstring& url) {

@@ -295,7 +295,7 @@ void Window::closeByHand(int i) { if (i < 0 || i >= count()) return; auto t = ta
 void Window::closeTab(int i) {
     if (i < 0 || i >= (int)tabs_.size()) return;
     auto t = tabs_[i]; if (!t->url.empty() && !float_ && !t->secret && !picker(t)) { s_.closed.push_back({ t->url, t->title }); if (s_.closed.size() > 200) s_.closed.erase(s_.closed.begin()); }
-    auto beside = mateOf(t); unpair(t, false); i = indexOf(t.get()); bar_.stopEdit(); s_.priority.closing(*t); dropView(t, true); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
+    auto beside = mateOf(t); unpair(t, false); i = indexOf(t.get()); bar_.stopEdit(); s_.priority.closing(*t); s_.shield.closing(*t); dropView(t, true); t->win = nullptr; tabs_.erase(tabs_.begin() + i);
     if (float_) for (auto& w : s_.windows) for (auto& k : w->tabs_) if (k->child.lock() == t) { k->child.reset(); if (!w->shows(k) || IsIconic(w->h_)) w->showView(k, false); }   // its page may rest again
     if (t->secret) secretGone(); if (startsWith(t->url, L"peek://games")) { bool more = false; for (auto& w : s_.windows) for (auto& k : w->tabs_) more |= startsWith(k->url, L"peek://games"); if (!more) s_.parts.rest(); }
     if (tabs_.empty() && (float_ || side())) { closeEmpty(); return; }
@@ -550,7 +550,7 @@ void Window::wire(const TabPtr& t) {
                 if (what == L"login") keep.field(k, id); else if (what == L"login-off") k->win->after(180, [k] { if (k->win) k->win->s_.keeper.field(k, L""); }); else if (what == L"login-user") keep.typed(k, id.substr(0, 300), L""); else if (what == L"login-sent" && Json::parse(toUtf8(id), p) && p.items.size() == 2) keep.typed(k, p.items[0].text, p.items[1].text); return S_OK; }
             if (startsWith(what, L"rec-")) { k->win->s_.priority.heard(k, what, id); return S_OK; }
             if (what == L"drawn") { k->win->drawn(k, id == L"check"); return S_OK; } if (startsWith(what, L"oops-")) { k->win->oopsSaid(k, what, id); return S_OK; }
-            if (what == L"clicked" || what == L"before" || what == L"pick" || what == L"caught" || what == L"pick-off") { k->win->s_.shield.heard(k, what, id); return S_OK; }
+            if (what == L"clicked" || what == L"before" || what == L"pick-at" || what == L"pick-here" || what == L"caught" || what == L"pick-off") { k->win->s_.shield.heard(k, what, id); return S_OK; }
             if (what != L"float") return S_OK;
             auto size = split(m[L"id"].text, L'x'); k->floatW = _wtoi(size[0].c_str()); k->floatH = size.size() > 1 ? _wtoi(size[1].c_str()) : 0; k->floatAsked = GetTickCount64();
             if (auto n = k->child.lock(); n && n->win && !n->win->floating() && k->floatAsked - k->childAt < 1500) { k->floatAsked = 0; n->win->floatOut(n, k->floatW, k->floatH); k->win->refresh(); }   // the window came first

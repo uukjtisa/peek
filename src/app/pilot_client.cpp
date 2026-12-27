@@ -57,6 +57,7 @@ int standby(const std::wstring& root, const std::vector<std::wstring>& always) {
 // What an agent that read an older guide has to know, and nothing else.
 const wchar_t kNews[] = L"New in 0.25\n"
     L"- peek --headless --remote-debugging-port=N URL: a bare page for your tests that is never on screen, with headless Chrome's switches.\n"
+    L"- shield look, at, try, rule, check, keep, undo, taught: look through a page, also inside embedded players, and teach the ad shield what it doesn't know. help shield\n"
     L"  listen          waits until the user writes to you in Peek, then ends with their words and pictures. Run it in the background when you are idle\n"
     L"  say \"...\"       now also stands in that window as your answer. Long text: say -  with the text on the input\n"
     L"  In Claude Code you are woken when they write, so listen needn't run all the time. hello says if this session has that\n"
