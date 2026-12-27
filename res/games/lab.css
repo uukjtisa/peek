@@ -32,7 +32,7 @@ body{overflow:hidden;user-select:none}#c{position:fixed;inset:0;width:100vw;heig
 #over{bottom:136px}
 @media(max-width:1020px){#turns{bottom:74px}#turns output{display:none}#over{bottom:118px}}
 @media(max-width:700px){#turns .dim,#turns input{display:none}#turns{padding:4px}}
-@media(max-height:470px){#turns{display:none}}
+@media(max-height:510px){#turns{display:none}}
 #slowbox{top:74px;right:14px;align-items:center;gap:4px;padding:4px 6px 4px 13px;font-size:12.5px}#slowbox button{padding:4px 9px;font-size:12.5px}#slowbox input{width:112px;margin:0 4px;accent-color:var(--accent)}#slowbox output{min-width:34px;font-variant-numeric:tabular-nums}#slowbox .ic{font-size:11px}#slowbox[hidden]{display:none}@media(max-width:700px){#slowbox .dim,#slowbox [data-v]{display:none}}
 .skl{display:grid;grid-template-columns:76px 112px 26px;gap:8px;align-items:center;padding:5px 11px;font-size:12.5px}.skl input{width:112px;margin:0;accent-color:var(--accent)}.skl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}.cm.sub .seg button{padding:6px 8px}
 .cm.sub{max-width:312px;overflow-x:hidden}.cm.sub .seg button{padding:6px 5px}
@@ -41,3 +41,7 @@ body{overflow:hidden;user-select:none}#c{position:fixed;inset:0;width:100vw;heig
 @media(max-width:1020px){body:has(#add:not([hidden])) #turns{display:none}body:has(#add:not([hidden])) #tip{left:calc(50vw + 200px);max-width:calc(100vw - 440px)}}@media(max-width:700px){body:has(#add:not([hidden])) #tip{left:calc(50vw + 135px);max-width:calc(100vw - 290px)}}
 @media(max-width:700px){#add{left:70px;width:206px}}@media(max-width:700px) and (min-height:561px){#add{top:78px;transform:none;height:min(640px,calc(100vh - 156px))}}
 @media(max-width:970px) and (min-height:511px){#who{bottom:120px}}@media(min-width:1021px) and (max-width:1210px){#who{bottom:94px}}@media(min-width:1021px) and (max-width:1090px){#who{bottom:138px}}
+#gravbox{top:74px;right:14px;width:178px;flex-direction:column;gap:6px;padding:8px 8px 8px 12px}#gravbox[hidden]{display:none}body:has(#slowbox:not([hidden])) #gravbox{top:122px}#gravbox h3{margin:0;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:8px}#gravbox output{flex:1;text-align:right;font-variant-numeric:tabular-nums;color:var(--accent)}#gravbox h3 button{padding:5px 7px}#gravbox h3 .ic{font-size:11px;line-height:12px}
+.g9{display:flex;gap:8px}.g9 input{writing-mode:vertical-lr;direction:rtl;width:22px;height:184px;margin:auto 0;accent-color:var(--accent);cursor:ns-resize}.g9>div{flex:1;display:grid}.g9 button{display:flex;justify-content:space-between;align-items:center;height:26px;padding:0 9px;margin:1px 0;font-size:12.5px}.g9 small{font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}.g9 [aria-pressed=true] small{color:inherit}
+@media(max-height:690px){body:has(#gravbox:not([hidden])) #who{opacity:0;pointer-events:none}}
+body:has(#gravbox:not([hidden])) #new{right:204px}
