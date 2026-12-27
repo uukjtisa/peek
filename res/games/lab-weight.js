@@ -23,7 +23,7 @@ function shoving(b, on, u, dt) {
   const f = clamp(can / m, 0, 1.6) * (1 - tired), v = (f > .75 ? 3.1 : 1.5) * Math.min(1, f), low = b.n.y > b.s.y - 30 * b.size * KINDS[b.kind].k; if (v < .12) { say1(b, 'groan', .5); return; } const x = mid(on)[0], way = Math.sign(x - (low ? b.press9.x : b.c.x)) || pick([-1, 1]); for (const p of on.pts) if (!p.pin) { p.py += v; p.px -= way * v * .75; } const back = Math.min(1.2, v * m / weight(b) * .35); for (const p of b.pts) if (!p.pin) { p.py -= back; p.px += way * back * .3; }
   say1(b, 'groan', .6); if (on.bal && on.bal.how == 'stand' && f > .55) fall(on, on.bal); if (f > .75) find('offme');
 }
-function relief(b) { if (!(b.loadT > 0)) return; const was = b.loadT, on = b.last9b; b.loadT -= .25; if (b.loadT > 0) return; b.loadT = 0; b.heaves = 0; if (was > 0 && awake(b)) { if ((b.worst9 || 0) > .5) { b.phew = T; say1(b, 'gasp', .5); } if (on && on.parts && !on.off && (b.worst9 || 0) > .25) provoked(b, on); } b.worst9 = 0; b.last9b = null; }
+function relief(b) { if (!(b.loadT > 0)) return; const was = b.loadT, on = b.last9b; b.loadT -= .25; if (b.loadT > 0) return; b.loadT = 0; b.heaves = 0; if (was > 0 && awake(b)) { if ((b.worst9 || 0) > .5) { b.phew = T; say1(b, 'gasp', .5); } if (on && on.parts && !on.off && (b.worst9 || 0) > .5 && on.bal?.how == 'stand') provoked(b, on); } b.worst9 = 0; b.last9b = null; }
 // ---- and the one on top ----
 // Looks down, is startled, and steps off after a moment, unless this is who they are fighting
 function standsOn(b, h) {
