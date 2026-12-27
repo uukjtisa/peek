@@ -4,7 +4,7 @@
 #include <windows.h>
 #include <functional>
 
-enum class ShieldAct { Hide, Catch, Broken, Home };
+enum class ShieldAct { Hide, Catch, Broken, Home, Teach };
 struct ShieldView { std::wstring host; Guard level = Guard::Strong, start = Guard::Strong; int traps = 0; std::function<void(Guard)> set; std::function<void(ShieldAct)> act; };
 void showShieldPanel(HWND owner, POINT corner, ShieldView v);   // `corner`: its top right
 void updateShieldPanel(int blocked, std::vector<std::pair<std::wstring, int>> by);   // the count arrives a moment later
