@@ -20,8 +20,11 @@ void Shield::readHosts() {
     int i = s_.ext.find(kBlocker); if (hosts_.size() || hostsLoading_.valid() || i < 0) return;
     hostsLoading_ = std::async(std::launch::async, [dir = s_.ext.all()[i].folder + L"\\rulesets\\main\\"] { HostList h; std::string t; for (auto n : { L"ublock-filters", L"easylist", L"easyprivacy", L"pgl" }) if (readFile(dir + n + L".json", t)) h.add(t); h.done(); return h; });
 }
-bool Shield::blocks(const TabRef& t, const std::wstring& url) {
-    if (url == t->url || !s_.ext.blocking() || off(t->url) || sameOwner(url, t->url)) return false; if (hostsLoading_.valid()) { hosts_ = hostsLoading_.get(); note("shield", L"private tabs know " + std::to_wstring(hosts_.size()) + L" ad and tracker servers"); } return hosts_.has(lower(hostOf(url)));
+bool Shield::blocks(const TabRef& t, const std::wstring& url, int context) {
+    if (url == t->url || !s_.ext.blocking() || off(t->url)) return false;
+    static const std::map<int, const wchar_t*> kind = { { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT, L"sub_frame" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, L"stylesheet" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, L"image" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, L"media" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, L"font" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, L"script" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, L"xmlhttprequest" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, L"xmlhttprequest" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET, L"websocket" }, { COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING, L"ping" } };
+    auto k = kind.find(context); int said = 0; for (auto& f : st_.fixes) if ((f.kind == L"block" || f.kind == L"let") && (!f.tab || f.tab == t->id || (f.tab < 0 && t->secret))) { int v = fixSays(f, url, k == kind.end() ? L"other" : k->second, t->url); if (v < 0) return false; said |= v; }
+    if (said) return true; if (sameOwner(url, t->url)) return false; if (hostsLoading_.valid()) { hosts_ = hostsLoading_.get(); note("shield", L"private tabs know " + std::to_wstring(hosts_.size()) + L" ad and tracker servers"); } return hosts_.has(lower(hostOf(url)));
 }
 const Radar& Shield::radar() const { if (loading_.valid()) radar_ = loading_.get(); return radar_; }
 void Shield::restore(const std::string& t) { st_ = readShield(t); st_.moved = true; change({}); }

@@ -26,4 +26,5 @@ std::wstring sayFix(const Fix& f);                                        // for
 bool readRule(const std::wstring& line, const std::wstring& site, std::vector<Fix>& out, std::wstring& why);   // one line as uBlock and Adblock write it
 std::wstring writeFixes(const std::vector<Fix>& l); std::vector<Fix> readFixes(const Json& j);
 std::vector<std::wstring> fixRules(const std::vector<Fix>& l);            // for the engine: {"priority":..,"action":..,"condition":..} without a number. "peekTab" marks one that is only being tried in that tab
+int fixSays(const Fix& f, const std::wstring& url, const std::wstring& type, const std::wstring& page);   // where Peek blocks by itself: 1 not loaded, -1 loaded whatever a list says, 0 nothing. `type` as the engine names it, `page` the address the tab shows
 std::wstring fixWords(const std::vector<Fix>& l);                         // for the page: [[hosts, kind, what, value], ...]

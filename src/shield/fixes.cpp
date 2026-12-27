@@ -1,5 +1,7 @@
 #include "shield/fixes.h"
+#include "browser/address.h"
 #include "common/text.h"
+#include "vault/accounts.h"
 #include <algorithm>
 #include <map>
 
@@ -65,6 +67,29 @@ std::vector<std::wstring> fixRules(const std::vector<Fix>& l) {
     std::vector<std::wstring> o; for (auto& f : l) { if (f.kind != L"block" && f.kind != L"let") continue; std::wstring c, why; if (!options(f.value, c, why)) continue; auto here = f.in; if (!f.site.empty()) here.insert(here.begin(), f.site); else here.clear();
         if (!here.empty() && c.find(L"\"initiatorDomains\"") == std::wstring::npos) c += L",\"initiatorDomains\":" + array(here);
         o.push_back((f.tab > 0 ? L"\"peekTab\":" + std::to_wstring(f.tab) + L"," : std::wstring()) + L"\"priority\":" + std::wstring(f.kind == L"let" ? L"3000001" : L"3000000") + L",\"action\":{\"type\":\"" + (f.kind == L"let" ? L"allow" : L"block") + L"\"},\"condition\":{" + (hostly(f.what) ? L"\"requestDomains\":" + array({ f.what }) : L"\"urlFilter\":" + jsonQuote(f.what)) + c + L"}"); } return o;   // above every list: the user's own word counts most
+}
+// An address pattern as the lists write it: || starts at a server's name, | is an end, * anything, ^ whatever can't be part of a name.
+static bool fits(const wchar_t* p, const wchar_t* u) {
+    const wchar_t *star = nullptr, *from = nullptr;   // only the last * is ever tried again, so no pattern can take long
+    for (;;) {
+        if (*p == L'*') { while (*p == L'*') p++; star = p; from = u; }
+        if (!*p) return true; bool ok = *p == L'|' && !p[1] ? !*u : *p == L'^' ? !*u || (!iswalnum(*u) && !wcschr(L"_-.%", *u)) : *u && *p == *u;
+        if (ok) { if (*p == L'|' && !p[1]) return true; p++; if (*u) u++; continue; }
+        if (!star || !*from) return false; p = star; u = ++from;
+    }
+}
+static bool fitsUrl(std::wstring p, const std::wstring& url) {
+    p = lower(p); auto u = lower(url); size_t host = u.find(L"://"), end; host = host == std::wstring::npos ? 0 : host + 3; end = u.find_first_of(L"/?#", host); if (end == std::wstring::npos) end = u.size();
+    if (startsWith(p, L"||")) { for (size_t i = host; i < end; i++) if ((i == host || u[i - 1] == L'.') && fits(p.c_str() + 2, u.c_str() + i)) return true; return false; }
+    if (p[0] == L'|') return fits(p.c_str() + 1, u.c_str()); for (size_t i = 0; i <= u.size(); i++) if (fits(p.c_str(), u.c_str() + i)) return true; return false;
+}
+int fixSays(const Fix& f, const std::wstring& url, const std::wstring& type, const std::wstring& page) {   // reads the very rule the engine gets, so both always agree
+    auto rule = fixRules({ f }); Json j; if (rule.empty() || !Json::parse(toUtf8(L"{" + rule[0] + L"}"), j)) return 0; const Json& c = j[L"condition"]; auto to = lower(hostOf(url)), from = lower(hostOf(page));
+    auto under = [](const std::wstring& h, const Json& l) { return std::any_of(l.items.begin(), l.items.end(), [&](auto& x) { auto& s = x.text; return h == s || (h.size() > s.size() && h[h.size() - s.size() - 1] == L'.' && h.compare(h.size() - s.size(), s.size(), s) == 0); }); };
+    auto& types = c[L"resourceTypes"].items; if (std::none_of(types.begin(), types.end(), [&](auto& t) { return t.text == type; })) return 0;
+    if (auto& d = c[L"initiatorDomains"]; !d.items.empty() && !under(from, d)) return 0; if (under(from, c[L"excludedInitiatorDomains"])) return 0;
+    if (auto& d = c[L"domainType"].text; !d.empty() && (d == L"thirdParty") == sameOwner(url, page)) return 0;
+    if (auto& d = c[L"requestDomains"]; !d.items.empty() ? !under(to, d) : !fitsUrl(c[L"urlFilter"].text, url)) return 0; return f.kind == L"let" ? -1 : 1;
 }
 std::wstring fixWords(const std::vector<Fix>& l) {
     std::wstring o = L"["; for (auto& f : l) { if (f.kind == L"block" || f.kind == L"let" || (f.kind == L"hide" && !f.tab)) continue; auto on = f.in; on.insert(on.begin(), f.site); o += (o.size() > 1 ? L"," : L"") + std::wstring(L"[") + array(on) + L"," + jsonQuote(f.kind) + L"," + jsonQuote(f.what) + L"," + jsonQuote(f.value) + L"]"; } return o + L"]";
