@@ -124,7 +124,7 @@ function sub(h, last) {
     if (held) clutch();
   }
   if (held) { reach9(); swung(h); }
-  for (const b of B.slice()) { if (b.R) { const p = b.pts[0]; if (!b.drive && !b.saws) b.av = lerp(b.av, (p.x - p.px) * 120 / b.R, .2); else b.av = b.drive || b.av; b.ang += b.av * h; } if (b.go && !b.off) { const k = b.go; b.go = 0; if (k == 'boom') { const [x, y] = mid(b), o = THING[b.t]?.blast || [190, 30]; gone(b); if (o[2] == 'cold') boom(x, y, o[0], o[1], { cold: 1 }); else boom(x, y, o[0], o[1]); if (b.spill) pour(b.spill, x, y, 40, 400); } else smash(b); } }
+  for (const b of B.slice()) { if (b.R) { const p = b.pts[0]; if (!b.drive && !b.saws) b.av = lerp(b.av, (p.x - p.px) * 120 / b.R, .2); else b.av = b.drive || b.av; b.ang += b.av * h; } if (b.go && !b.off && !b.inBody) { const k = b.go; b.go = 0; if (k == 'boom') { const [x, y] = mid(b), o = THING[b.t]?.blast || [190, 30]; gone(b); if (o[2] == 'cold') boom(x, y, o[0], o[1], { cold: 1 }); else boom(x, y, o[0], o[1]); if (b.spill) pour(b.spill, x, y, 40, 400); } else smash(b); } }
   if (L.length) flow(h, last); if (last) { warmth(h * 2); if ((powT -= h * 2) < 0) { powT = .1; current(); } }
 }
 // a number that isn't one never lives longer than a step: whatever has one goes back to where it last was
