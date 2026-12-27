@@ -52,7 +52,7 @@ const DRUG = {
 function inject(b, s) { const k = s.drug; if (!k || s.used) return false; s.used = 1; dose(b, k); return true; }
 function dose(b, k) { const o = b.org, d = DRUG[k]; if ((KINDS[b.kind].dry || o.gone9) && !['undead', 'grow', 'shrink', 'life', 'full', 'float', 'bounce', 'strong', 'iron'].includes(k)) return; say('pickup', b.h.x, .4, .8); if (k == 'undead' && !o.end) return; o.drug[k] = (o.drug[k] || 0) + d.sec; d.go?.(b, o); if (Object.values(o.drug).filter(v => v > 0).length >= 4) find('cocktail'); if (o.drug.float > 0 && o.drug.grow > 0) find('blimp'); if (o.drug.cold > 0 && o.drug.hot > 0) find('mixed'); }
 // ---- being alive, a step at a time ----
-const finish = (b, why) => { const o = b.org; if (o.end) return; o.end = { why, t: T }; o.un = 0; o.mind = 0; say1(b, 'gasp', .5); if (typeof onEnd == 'function') onEnd(b); };
+let finish = (b, why) => { const o = b.org; if (o.end) return; o.end = { why, t: T }; o.un = 0; o.mind = 0; say1(b, 'gasp', .5); if (typeof onEnd == 'function') onEnd(b); };
 function live(b, h) {
   const o = b.org, dry9 = KINDS[b.kind].dry || o.bony || o.gone9, K0 = dry9 ? { ...KINDS[b.kind], dry: 1 } : KINDS[b.kind]; b.hurtT = Math.max(0, b.hurtT - h); if (b.lash9 > 0 && !wildOf(b)) { b.lash9 -= h; punch(b); } o.deaf = Math.max(0, o.deaf - h); for (const k in o.drug) if (o.drug[k] > 0) { DRUG[k].on?.(b, o, h); if (b.off) return; if ((o.drug[k] -= h) <= 0) DRUG[k].end?.(b, o); }
   if (Math.abs(b.grow - b.size) > .002) { const f = 1 + clamp(b.grow / b.size - 1, -h * .5, h * .5); b.size *= f; for (const s of S) if (s.a.b == b && s.b.b == b) s.l *= f; for (const p of b.pts) { p.r *= f; p.w /= f * f; } for (const k of b.parts) k.r *= f; }
