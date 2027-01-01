@@ -17,6 +17,7 @@ public:
     // `clickless` is the one extension allowed to capture tab sound from Peek's button (see extensions.cpp).
     void start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready);
     bool ready() const { return env_ != nullptr; }
+    static void ahead(const std::wstring& profile);   // asks the disk for the small files the engine is about to read, all at once: a spinning disk fetches them in one sweep instead of one trip each
     void early();        // the first page view is made before there is a window for it: the engine's own start is the longest part of Peek's, so it runs beside the rest
     void drop() { env_.Reset(); if (first_) first_->Close(); first_.Reset(); early_ = 0; }
     ICoreWebView2Environment* environment() const { return env_.Get(); }
