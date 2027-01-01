@@ -17,7 +17,7 @@ Built by **[Niccc2007](https://github.com/uukjtisa)**. Free and open source, alw
 </div>
 
 <div align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/memory-dark.svg"><img src="docs/screenshots/memory-light.svg" width="640" alt="Memory with the same 8 pages open: Peek 546 MB, Brave 639, Edge 1,068, Chrome 1,207"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/memory-dark.svg"><img src="docs/screenshots/memory-light.svg" width="640" alt="Memory with the same 8 pages open: Peek 455 MB, Brave 639, Edge 1,068, Chrome 1,207"></picture>
 
 <sub>All four on the same PC, fresh from install. [How this was measured](#how-light-it-is)</sub>
 </div>
@@ -144,25 +144,26 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 
 The same 8 pages open in each browser, fresh from install with nothing changed:
 
-| | RAM | Processes | Idle processor | Opens a page in |
-|---|---|---|---|---|
-| **Peek 0.10** | **546 MB** | 17 | 0.7% | 0.71 s |
-| Brave 159 | 639 MB | 15 | 0.5% | 0.56 s |
-| Edge 159 | 1,068 MB | 40 | 1.2% | 0.54 s |
-| Chrome 150 | 1,207 MB | 45 | 2.2% | 0.63 s |
+| | RAM | Processes | Idle processor | Opens a page in | Measured |
+|---|---|---|---|---|---|
+| **Peek 0.27** | **455 MB** | 16 | 1.0% | 0.90 s | January 2027 |
+| Brave 159 | 639 MB | 15 | 0.5% | 0.56 s | December 2026 |
+| Edge 159 | 1,068 MB | 40 | 1.2% | 0.54 s | December 2026 |
+| Chrome 150 | 1,207 MB | 45 | 2.2% | 0.63 s | December 2026 |
 
-Peek is the lightest, and the slowest of the four to start, by less than a fifth of a second.
+Peek is the lightest, and the slowest of the four to open a page. Its squeeze timer, which is off at first, brings it to 293 MB.
 Peek and Brave block ads from the start, which is much of the difference: ads bring their own processes. Chrome and
 Edge don't until you add a blocker.
 
 <details><summary>How this was measured</summary>
 
-One Windows 11 PC with 16 GB, December 2026. New profile, default settings, the middle of three rounds with the order
+One Windows 11 PC with 16 GB. The other browsers were measured in December 2026, Peek again in January 2027 the same way. The sites change meanwhile: Peek 0.10 used 546 MB in
+December and 651 in January, so small differences mean nothing. New profile, default settings, the middle of three rounds with the order
 changed each time. Pages: Wikipedia, GitHub, BBC News, Hacker News, python.org, MDN, The Guardian and Stack Overflow,
 read 20 seconds after the last one opened. RAM is the memory only that browser is using, added up over all its
-processes. Counting memory that is reserved but not in use, Brave was lowest at 858 MB, then Peek at 1,030, Edge at 1,536
+processes. Counting memory that is reserved but not in use, Brave was lowest at 858 MB, then Peek at 979, Edge at 1,536
 and Chrome at 1,723. "Opens a page in" is from starting the program to a local page saying it has loaded, the middle of
-seven starts, with a profile used once before. Your pages and PC will differ.
+seven starts (Peek: fifteen), with a profile used once before. Your pages and PC will differ.
 </details>
 
 With 12 tabs and one in use, **Save memory** took Peek 0.8 from 513 MB to 188 MB.
