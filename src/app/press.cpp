@@ -16,3 +16,17 @@ long long pressFolder(const std::wstring& dir) {
         if (!i->is_regular_file(e)) continue; auto size = (long long)i->file_size(e); if (size < 8192) continue; auto p = i->path().wstring(); auto had = roomOf(p); if (had < 0 || had < size * 9 / 10) continue; if (pressFile(p, true)) if (auto now = roomOf(p); now >= 0 && now < had) won += had - now; }
     return won;
 }
+std::pair<long long, long long> folderRoom(const std::wstring& dir) {
+    long long size = 0, room = 0; std::error_code e; for (fs::recursive_directory_iterator i(dir, fs::directory_options::skip_permission_denied, e), end; !e && i != end; i.increment(e)) { std::error_code x; if (!i->is_regular_file(x)) continue; auto n = (long long)i->file_size(x), r = roomOf(i->path().wstring()); if (x) continue; size += n; room += r < 0 ? n : r; }
+    return { size, room };
+}
+static bool mark(const std::wstring& path, bool folder) {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, folder ? FILE_FLAG_BACKUP_SEMANTICS : 0, nullptr); if (f == INVALID_HANDLE_VALUE) return false;   // in use just now: it stays as it is
+    FILETIME a, b, c; bool times = !folder && GetFileTime(f, &a, &b, &c); USHORT how = COMPRESSION_FORMAT_DEFAULT; DWORD n = 0; bool ok = DeviceIoControl(f, FSCTL_SET_COMPRESSION, &how, sizeof how, nullptr, 0, &n, nullptr) != 0; if (times) SetFileTime(f, nullptr, &b, &c); CloseHandle(f); return ok;
+}
+long long packFolders(const std::vector<std::wstring>& dirs, const std::atomic<bool>& stop, std::function<void(int)> percent) {
+    std::vector<std::pair<std::wstring, long long>> files; long long all = 0, at = 0, won = 0;
+    for (auto& d : dirs) { if (stop) return 0; if (GetFileAttributesW(d.c_str()) == INVALID_FILE_ATTRIBUTES || !mark(d, true)) continue; std::error_code e; for (fs::recursive_directory_iterator i(d, fs::directory_options::skip_permission_denied, e), end; !e && i != end; i.increment(e)) { std::error_code x; auto p = i->path().wstring(); if (i->is_directory(x)) { mark(p, true); continue; } auto n = (long long)i->file_size(x); if (x || n < 8192 || (GetFileAttributesW(p.c_str()) & FILE_ATTRIBUTE_COMPRESSED)) continue; files.push_back({ p, n }); all += n; } }
+    for (auto& [p, n] : files) { if (stop) break; auto had = roomOf(p); if (had >= n * 9 / 10 && mark(p, false)) if (auto now = roomOf(p); now >= 0 && now < had) won += had - now; at += n; if (percent && all) percent((int)(at * 100 / all)); }
+    return won;
+}

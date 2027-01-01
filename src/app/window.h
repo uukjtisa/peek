@@ -9,7 +9,7 @@
 #include "ui/flyout.h"
 #include <memory>
 
-struct Tab {
+struct Tab : std::enable_shared_from_this<Tab> {
     int id = ++count; static inline int count = 0;   // for the log
     ULONGLONG turn = 0; static inline ULONGLONG turns = 0;   // the order tabs were looked at, for closing one
     ULONGLONG twinAt = 0; std::weak_ptr<Tab> twin;   // it just opened a page of its own site in a new tab: see the click trap in wire()
@@ -30,6 +30,7 @@ struct Tab {
     int cover = 0, tries = 0; ULONGLONG since = 0, checking = 0, wokeAt = 0; bool drew = false, failed = false, stands = false, plays = false, gaming = false;   // the wait for a page: cover 1 soon, 2 showing. checking: since when it only says "Please wait". drew: there is a page to look at. failed: Peek's error page is on it. plays: a game was opened from there
     std::shared_ptr<class SiteBox> box; ULONGLONG askQuiet = 0, askFrom = 0; int asked = 0; bool out = false;   // box: what its page asks (page_asks). askQuiet: this page may not ask again. out: the address it goes to is another program's
     std::wstring cameFrom;                 // the page that opened it
+    ULONGLONG settled = 0;                 // when its page last finished loading
     ULONGLONG went = 0;                    // when the current page began to load
     Window* win = nullptr;                 // the window it is in now; tabs move between windows
     std::wstring url, title; Picture icon;
@@ -111,7 +112,7 @@ public:
     void tellPages(const std::wstring& json, const Tab* only) const;   // Peek's own pages in this window
     bool extensionMuted(const std::wstring& url, bool on, bool secret); // the engine raises no event for this, and reports it wrongly
     void storeDone(std::unique_ptr<Fetched> f);
-    void blockerReady(); void askPrivate(int ext); RECT lockButton(const TabPtr& t) const; POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
+    void blockerReady(); void askPrivate(int ext); RECT lockButton(const TabPtr& t) const; POINT gaugeCorner() const { return bar_.below(bar_.has(Part::Gauge) ? Part::Gauge : Part::More, 0, true); } void gaugeMenu(); POINT shieldCorner() const { return bar_.below(Part::Extension, barPlace(ext_.find(kBlocker)), true); }
     void confirmExtension(const std::wstring& folder, const Fetched& got = {});
     // Split view and the tabs on the left: see split.cpp
     TabPtr mateOf(const TabPtr& t) const; TabPtr besideNow() const; bool shows(const TabPtr& t) const; TabPtr lastLooked(const TabPtr& but) const; RECT viewRect(const TabPtr& t) const; void pair(const TabPtr& a, const TabPtr& b, bool bRight); void unpair(const TabPtr& t, bool show = true); void openBeside(const TabPtr& t, const std::wstring& url); void swapSides();
@@ -144,7 +145,7 @@ private:
         void select(int i, bool focus = true); void closeAll(bool sure = false); void moveOn(int step); void reopen();
      void viewReady(const TabPtr& t, HRESULT hr, ICoreWebView2Controller* c); void wire(const TabPtr& t); void showView(const TabPtr& t, bool on);
     void sleepTabs(); void letGo(const TabPtr& t); void wake(const TabPtr& t); bool jump(const TabPtr& t, bool back); static RECT aside(RECT r) { OffsetRect(&r, -20000, 0); return r; } void dropView(const TabPtr& t, bool closing = false); /* closing: the tab goes for good */ void layout(); RECT pageRect() const; void later();
-    void press(Part p, int i); void mute(const TabPtr& t, bool on); void moreMenu(); void looksMenu(); void tabMenu(); void tabActions(int i, POINT at); std::vector<Row> groupRows(); bool shutGroups_ = false; void groupsMenu(const POINT* here = nullptr); void rowMenu(POINT at); static bool outside(const std::wstring& url); void placeBoxes(); void askOn(const TabPtr& t, struct SiteAsk a, std::function<void(int, std::vector<std::wstring>)> done); void wireAsks(const TabPtr& t); void webMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a); void askDeleteGroup(int id); void groupActions(int id, POINT at); void newGroup(const TabPtr& t, POINT at); void joinGroup(const TabPtr& t, int id); void leaveGroup(const TabPtr& t); void foldGroup(int id, bool on); void closeGroup(int id); void moveGroup(int id, float left); void moveGroupTo(int id, int at); void groupToWindow(int id); void goHome(const TabPtr& t); int barPlace(int ext) const; void runExtension(int ext); void extensionList(); void restFocus(); void moveTo(const TabPtr& t, Window* w, bool alone = false);   // the other half of its split comes too, unless alone
+    void press(Part p, int i); void mute(const TabPtr& t, bool on); void moreMenu(); void looksMenu(); void tabMenu(); void tabActions(int i, POINT at); std::vector<Row> groupRows(); bool shutGroups_ = false; void groupsMenu(const POINT* here = nullptr); void rowMenu(POINT at); static bool outside(const std::wstring& url); void placeBoxes(); void askOn(const TabPtr& t, struct SiteAsk a, std::function<void(int, std::vector<std::wstring>)> done); void wireAsks(const TabPtr& t); void openPicture(const TabPtr& t, const std::wstring& url); void webMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a); void askDeleteGroup(int id); void groupActions(int id, POINT at); void newGroup(const TabPtr& t, POINT at); void joinGroup(const TabPtr& t, int id); void leaveGroup(const TabPtr& t); void foldGroup(int id, bool on); void closeGroup(int id); void moveGroup(int id, float left); void moveGroupTo(int id, int at); void groupToWindow(int id); void goHome(const TabPtr& t); int barPlace(int ext) const; void runExtension(int ext); void extensionList(); void restFocus(); void moveTo(const TabPtr& t, Window* w, bool alone = false);   // the other half of its split comes too, unless alone
     struct Tie { TabPtr left, right; float part; }; std::vector<Tie> ties(const std::vector<TabPtr>& of) const; void retie(const std::vector<Tie>& all);   // splits, kept through a move to another window
     int clearOf(const TabPtr& t, int to) const;   // a place in the row that isn't between the two halves of a split
     int pins() const; void extensionMenu(int i, POINT at); void shieldMenu(); void askRemove(const std::wstring& id); void pageAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id); void openFile();

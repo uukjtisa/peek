@@ -52,14 +52,18 @@ void Shared::showLog(const std::wstring& run, const Tab* to) {
     for (auto& w : windows) w->tellPages(j + L"],\"log\":" + jsonQuote(toWide(logRead(n))) + L"}", to);
 }
 bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const std::vector<std::wstring>& urls, bool phone, const std::wstring& extension, bool under) {
-    windowClass = cls; data = folder; store.load(data); icons.open(data + L"\\Icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.door = ear.begin(data); ext.load(data); if (!extension.empty()) pendingExt.push_back(extension);
+    windowClass = cls; data = folder; step("process"); store.load(data); step("store"); icons.open(data + L"\\Icons"); step("icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.door = ear.begin(data); step("ear"); ext.load(data); step("extensions"); if (!extension.empty()) pendingExt.push_back(extension);
+    logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("times", L"before this log: running after " + std::to_wstring(early.came) + L" ms, waited " + std::to_wstring(early.waited) + L" ms for the last Peek to end, files read by " + std::to_wstring(sinceLaunch()) + L" ms"); note("state", state());
+    // The engine goes first. Everything below is done while it reads its own files, which takes longer than all of it together.
+    Engine::ahead(data + L"\\Profile");   // not sooner: Peek's own few files would have to queue behind it, and the window with them
+    startEngine(); for (ULONGLONG to = GetTickCount64() + 250; !engine.ready() && starting && GetTickCount64() < to;) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT); MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } }
+    if (engine.ready()) engine.early(); step("engine");
     wchar_t env[32]; if (GetEnvironmentVariableW(L"PEEK_TEST_SLEEP_MS", env, 32)) { sleepMs = _wtoi(env); dropMs = sleepMs * 2; }
     if (GetEnvironmentVariableW(L"PEEK_TEST_DROP_MS", env, 32)) dropMs = _wtoi(env);
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
-    logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("times", L"before this log: running after " + std::to_wstring(early.came) + L" ms, waited " + std::to_wstring(early.waited) + L" ms for the last Peek to end, files read by " + std::to_wstring(sinceLaunch()) + L" ms"); note("state", state());
     // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
-    parts.begin(); importer.begin(); extras.begin(); priority.begin(); room.begin(); priv.begin(); looks.begin(); shortcuts.begin(); tools.begin(); updater.begin(); if (last && !guest()) last->after(90000, [d = data + L"\\Extensions"] { std::thread([d] { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); if (auto n = pressFolder(d); n > 1 << 20) note("storage", L"extensions take " + std::to_wstring(n >> 20) + L" MB less on the disk"); }).detach(); }); keeper.begin(); memory.begin(); shield.begin(); pilot.begin(); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); startEngine(); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
+    parts.begin(); step("parts"); importer.begin(); step("importer"); extras.begin(); step("extras"); priority.begin(); step("priority"); room.begin(); step("room"); priv.begin(); step("priv"); looks.begin(); step("looks"); shortcuts.begin(); step("shortcuts"); tools.begin(); step("tools"); updater.begin(); step("updater"); keeper.begin(); step("keeper"); shield.begin(); step("shield"); pilot.begin(); step("pilot"); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); step("hooks"); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back({ p }); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
     { std::vector<Closed> before; for (auto& v : store.closedWindows()) if (!v.tabs.empty()) before.push_back({ {}, std::make_shared<SavedWindow>(v) }); closed.insert(closed.begin(), before.begin(), before.end()); }
     main = nullptr; Window* chief = nullptr;
@@ -67,7 +71,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
         RECT r{ v.x, v.y, v.x + v.w, v.y + v.h }; bool here = v.w > 200 && MonitorFromRect(&r, MONITOR_DEFAULTTONULL);
         if (Window* x = open(here ? &r : nullptr)) { x->fill(v); if (v.main || !chief) chief = x; if (v.max) SendMessageW(x->hwnd(), WM_SYSCOMMAND, SC_MAXIMIZE, 0); }
     }
-    syncGroups(); if (windows.empty() && !open(nullptr)) return false;
+    step("windows"); syncGroups(); if (windows.empty() && !open(nullptr)) return false;
     last = windows.back().get(); main = chief ? chief : last; Window* front = last;
     for (auto& u : urls) front = openUrl(u, false);
     // The very first start on this PC: which parts, and bringing things over. Only when nothing was asked for, and never for a folder of its own (tests).
@@ -76,6 +80,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
     front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kPulse, 10000, nullptr); SetTimer(hub, kPulseSoon, 3000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
+    if (engine.ready()) { last->engineReady(); for (auto& w : windows) if (w.get() != last) w->engineReady(); } step("show"); memory.begin(); step("memory");   // history can be long, so it is read behind the window, not in front of it
     // Each kind of file has its own icon since 0.10.9. Windows leaves types chosen before that on the web page icon, so say so once.
     if (refreshFileTypes() && me == kMain && store.number[L"iconsaid"] != 1) if (auto old = oldIconTypes(); !old.empty()) { store.number[L"iconsaid"] = 1; store.saveNumbers(); std::wstring list; for (auto& e : old) list += (list.empty() ? L"" : L", ") + e; last->after(5000, [this, list] {
         if (last) card(last->hwnd(), L"Files have their own icons now", L"Windows asks you to choose Peek once more for " + list + L". Until then they show the web page icon.", { L"Open Settings", L"Later" }, [this](int i) { closeCard(); if (i == 0) ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); }, true); }); }
@@ -258,6 +263,17 @@ void Shared::fetchesNow(const std::string& list, bool secret) {
         if (tab) next[id] = { tab, x[L"n"].text, GetTickCount64() }; }
     if (next.size() != now.size()) note("extension", L"RedDot is downloading on " + std::to_wstring(next.size()) + (next.size() == 1 ? L" tab" : L" tabs")); now = std::move(next);
 }
+bool Shared::sounds(const Tab& t) { ComPtr<ICoreWebView2_8> v; BOOL loud = FALSE; return t.view && SUCCEEDED(t.view.As(&v)) && SUCCEEDED(v->get_IsDocumentPlayingAudio(&loud)) && loud; }
+Hold Shared::hold(const Tab& t) const {
+    if (t.loading || t.creating) return Hold::Loading; if (t.leaving) return Hold::Leaving; if (fetchesOn(t)) return Hold::Fetching; if (auto c = t.child.lock(); c && c->win && c->win->floating()) return Hold::Player;
+    if (sounds(t)) return Hold::Sound; if (pilot.busyWith(&t)) return Hold::Agent; if (t.gaming) return Hold::Game; return priority.on(t) ? Hold::Priority : Hold::None;
+}
+const wchar_t* holdSays(Hold h) {
+    switch (h) {
+    case Hold::None: case Hold::Leaving: break; case Hold::Loading: return L"That tab is still loading, so it stays."; case Hold::Fetching: return L"RedDot is downloading on that tab, so it stays."; case Hold::Player: return L"Its floating player is open, so it stays.";
+    case Hold::Sound: return L"That tab is playing sound, so it stays."; case Hold::Priority: return L"That is a priority tab, so it stays."; case Hold::Agent: return L"An agent is working in that tab, so it stays."; case Hold::Game: return L"A game is being played in that tab, so it stays."; }
+    return L"";
+}
 const std::wstring* Shared::fetchesOn(const Tab& t) const {
     if (auto off = store.number.find(L"nofetchguard"); off != store.number.end() && off->second == 1) return nullptr;
     for (auto& all : fetching) for (auto& [id, f] : all) if (GetTickCount64() - f.at < 3600000) if (auto k = f.tab.lock(); k.get() == &t) return &f.name; return nullptr;
@@ -382,7 +398,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
     case WM_HOTKEY: if ((int)w > kHotKeys) s->shortcuts.hot((int)w - kHotKeys); return 0;
     case WM_INPUT: s->pilot.input((HRAWINPUT)l); break;
-    case WM_TIMER: if (w == kSavingTimer) { s->saving.tick(); return 0; } if (w == kPriorityTimer) { s->priority.tick(); return 0; } if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kPulse || w == kPulseSoon) { if (w == kPulseSoon) KillTimer(h, w); s->monitor.pulse(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
+    case WM_TIMER: if (w == kSavingTimer) { s->saving.tick(); return 0; } if (w == kPriorityTimer) { s->priority.tick(); return 0; } if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kPulse || w == kPulseSoon) { if (w == kPulseSoon) KillTimer(h, w); s->monitor.pulse(); if (w == kPulse) s->optimizer.tick(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
     case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }
     case kLater: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }

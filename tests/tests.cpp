@@ -1,3 +1,4 @@
+#include "optimize/squeeze.h"
 #include "net/standards.h"
 #include "setup/plan.h"
 #include "tags/tags.h"
@@ -170,7 +171,15 @@ static void setupAndSongs() {
         SongTags t; CHECK(readTags(file, t) && t.title == "Old" && t.artist == "A, B"); t.title = "N\xC3\xA9w"; CHECK(writeTags(file, t, why) && why.empty()); SongTags r; CHECK(readTags(file, r) && r.title == t.title && r.artist == "A, B" && soundOf(file) == soundOf(was) && file.find("Pop") != std::string::npos && file.find(std::string("\0A\0B", 4)) != std::string::npos);
         r.cover = "\x89PNG" + std::string(50, 'c'); CHECK(writeTags(file, r, why)); SongTags c; CHECK(readTags(file, c) && c.cover == r.cover); c.cover.clear(); c.noCover = true; CHECK(writeTags(file, c, why)); SongTags d; CHECK(readTags(file, d) && d.cover.empty()); std::string junk = "not a song"; CHECK(!writeTags(junk, t, why) && junk == "not a song"); }
 }
-int main() { asks(); sessions(); otherGroups(); shortcutKeys(); zooms(); packs();
+int main() {
+    {   // squeezing: only quiet pages, never under somebody's hands, and not over and over
+        const unsigned long long t = 10000000; ProcessNow p; p.mb = 200; p.loaded = t - 60000; p.idle = 0; CHECK(maySqueeze(p, nullptr, t, true, true)); CHECK(!maySqueeze(p, nullptr, t, false, true));
+        auto q = p; q.cpu = 8; CHECK(!maySqueeze(q, nullptr, t, true, true)); q = p; q.held = true; CHECK(!maySqueeze(q, nullptr, t, true, true)); q = p; q.mb = 10; CHECK(!maySqueeze(q, nullptr, t, true, true)); q = p; q.loaded = t - 2000; CHECK(!maySqueeze(q, nullptr, t, true, true));
+        Pressed w{ t - 20000, 60, true }; CHECK(!maySqueeze(p, &w, t, true, true)); w.at = t - 6 * 60000; p.loaded = w.at - 60000; CHECK(maySqueeze(p, &w, t, true, true)); w.after = 190; CHECK(!maySqueeze(p, &w, t, true, true)); w.after = 60; p.loaded = t - 20000; w.at = t - 30000; CHECK(maySqueeze(p, &w, t, true, true));
+        ProcessNow f; f.mb = 200; f.front = true; f.loaded = t - 20000; f.idle = 0; CHECK(!maySqueeze(f, nullptr, t, true, true)); f.idle = 4; CHECK(maySqueeze(f, nullptr, t, true, true)); CHECK(!maySqueeze(f, nullptr, t, true, false));
+        Pressed o{ t - 10 * 60000, 60, true }; f.loaded = o.at - 60000; f.idle = 20; CHECK(!maySqueeze(f, &o, t, true, true)); f.idle = 50; CHECK(maySqueeze(f, &o, t, true, true));
+    }
+ asks(); sessions(); otherGroups(); shortcutKeys(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);
     writeFile(dir + L"\\a mock #1.html", "x"); writeFile(dir + L"\\plain.html", "x");
     // a save must land while something else keeps opening the file without sharing
@@ -316,9 +325,9 @@ int main() { asks(); sessions(); otherGroups(); shortcutKeys(); zooms(); packs()
     CHECK(!Json::parse(std::string(5000, '['), j)); CHECK(Json::parse(toUtf8(jsonQuote(L"a\"\\\n\u2028")), j)); IS(j.text, L"a\"\\\n\u2028");
     CHECK(Json::parse("{\"b\":[1,2.5,null,true],\"a\":{\"x\":\"q\\\"\"}}", j)); IS(jsonText(j), L"{\"a\":{\"x\":\"q\\\"\"},\"b\":[1,2.5,null,true]}");
     // the smallest window: the open tab stays readable, a long group name gives way, and typing gets the row
-    for (float w : { 574.f, 620.f, 670.f }) for (int on : { 0, 1, 3 }) { bar::Shape s; s.active = 150; s.chips = { { 0, 3, 120, false } }; auto q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); auto& on_ = q.tabs[on]; CHECK(on_.w >= 140 && on_.x + on_.w <= q.all.x + .5f && on_.x >= q.strip.x - .5f && q.pin.w == 0 && q.forward.w == 0 && q.extensions.size() == 2);
+    for (float w : { 574.f, 620.f, 670.f }) for (int on : { 0, 1, 3 }) { bar::Shape s; s.active = 150; s.chips = { { 0, 3, 120, false } }; auto q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); auto& on_ = q.tabs[on]; CHECK(on_.w >= 140 && on_.x + on_.w <= q.all.x + .5f && on_.x >= q.strip.x - .5f && q.gauge.w == 0 && q.forward.w == 0 && q.extensions.size() == 2);
         if (on < 3 && q.first == 0) CHECK(q.chips[0].w >= bar::kDot && q.tabs[0].x >= q.chips[0].x + q.chips[0].w); s.edit = true; s.active = bar::kActive; q = bar::arrange(w, 5, on, 4, -1, {}, 0, s); CHECK(q.tabs[on].w >= 270 && q.fits(on) && q.last - q.first == 1 && q.drag.w >= bar::kDragTight - .5f && q.drag.x + q.drag.w <= q.more.x + .5f && q.close.x + q.close.w <= w + .5f); }
-    CHECK(bar::arrange(1120, 3, 0, 2, -1).pin.w > 0); { bar::Shape s; s.edit = true; CHECK(bar::arrange(1120, 3, 0, 2, -1, {}, 0, s).add.w > 0); }
+    CHECK(bar::arrange(1120, 3, 0, 2, -1).gauge.w > 0); { bar::Shape s; s.edit = true; CHECK(bar::arrange(1120, 3, 0, 2, -1, {}, 0, s).add.w > 0); }
     // a tab that plays keeps room for its icon, mute and close, however many tabs there are
     for (float w = 576; w < 1700; w += 37) for (int n : { 3, 8, 15, 25 }) { bar::Shape s; s.active = 170; s.loud = { 1, 2 }; auto q = bar::arrange(w, n, 0, 2, -1, {}, 0, s); CHECK(q.tabs[1].w >= bar::kSoundMin - .1f && q.tabs[2].w >= bar::kSoundMin - .1f && q.close.x + q.close.w <= w + .5f && q.strip.x + q.strip.w <= q.add.x + .5f && q.fits(0));
         if (q.last == n && q.first == 0) CHECK(q.tabs[n - 1].x + q.tabs[n - 1].w <= q.strip.x + q.strip.w + .5f); }

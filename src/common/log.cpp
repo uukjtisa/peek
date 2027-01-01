@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cwctype>
 #include <map>
+#include <vector>
 
 namespace {
 std::wstring dir, name; HANDLE file = INVALID_HANDLE_VALUE; SRWLOCK lock = SRWLOCK_INIT; size_t written = 0; bool bad = false;
@@ -71,3 +72,6 @@ std::wstring logMask(const std::wstring& s) {
     return o;
 }
 int sinceLaunch() { FILETIME a, b, c, d, now; GetProcessTimes(GetCurrentProcess(), &a, &b, &c, &d); GetSystemTimePreciseAsFileTime(&now); auto n = [](FILETIME f) { return (long long)f.dwHighDateTime << 32 | f.dwLowDateTime; }; return (int)((n(now) - n(a)) / 10000); }
+static std::vector<std::pair<const char*, int>> marks; static int lastMark = 0;
+void step(const char* name) { int n = sinceLaunch(); if (marks.size() < 80) marks.push_back({ name, n - lastMark }); lastMark = n; }
+std::wstring steps() { std::wstring o; for (auto& [n, ms] : marks) if (ms > 0) o += (o.empty() ? L"" : L", ") + std::wstring(n, n + strlen(n)) + L" " + std::to_wstring(ms); marks.clear(); return o; }

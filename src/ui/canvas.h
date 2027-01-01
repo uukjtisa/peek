@@ -29,6 +29,7 @@ public:
     void dash(float x, float y, float w, float h, const D2D1_COLOR_F& c, float r = 4, float thick = 1);   // a ring of short strokes: a private tab
     void mask(float x, float y, float size, const D2D1_COLOR_F& c, float opacity = 1);                    // the mask that stands for private
     void line(float x0, float y0, float x1, float y1, const D2D1_COLOR_F& c);
+    void stroke(float x0, float y0, float x1, float y1, const D2D1_COLOR_F& c, float thick);              // a line with round ends
     void text(const std::wstring& s, float x, float y, float w, float h, const D2D1_COLOR_F& c, TextStyle st = {}, float opacity = 1);
     void icon(wchar_t glyph, float x, float y, float w, float h, const D2D1_COLOR_F& c, float size = 14);
     void picture(const Picture& p, float x, float y, float size, float opacity = 1);
