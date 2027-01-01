@@ -6,11 +6,13 @@
 #include <thread>
 #include <vector>
 
-void Engine::start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready) {
+void Engine::start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready, bool split) {
     auto o = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
     // process-per-site: many tabs of one site (every local mock) share a process. Sites stay apart.
     std::wstring args = L"--process-per-site --disk-cache-size=268435456";
     if (!clickless.empty()) args += L" --allowlisted-extension-id=" + clickless;
+    // Measured on three fast servers: one connection 12 MB/s, several 1 to 11. Where a server slows each connection down, three took 20 s instead of 50. So it is the user's choice.
+    args += split ? L" --enable-features=ParallelDownloading" : L" --disable-features=ParallelDownloading";
     o->put_AdditionalBrowserArguments(args.c_str());
     o->put_AreBrowserExtensionsEnabled(TRUE);
     o->put_ScrollBarStyle(COREWEBVIEW2_SCROLLBAR_STYLE_FLUENT_OVERLAY);   // thin, rounded, over the page. A site with its own keeps it.

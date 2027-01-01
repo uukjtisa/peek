@@ -45,13 +45,14 @@ constexpr ULONG_PTR kOpenMessage = 0x5045454B;
 struct OwnFile { std::wstring file, kind, name; };   // a background of the user's: pic, moves (a GIF) or film
 // Why a tab is left alone. Freezing it, letting it go and squeezing its memory all ask Shared::hold, so a new reason is added there once.
 enum class Hold { None, Loading, Leaving, Fetching, Player, Sound, Priority, Agent, Game };
+std::wstring typedScript(bool searchToo);   // a page's own answer to "is something typed here?", also inside its components. A search box only counts when asked: losing one costs nothing
 const wchar_t* holdSays(Hold h);   // for the user, when they asked for it themselves
 struct Shared {
     HWND hub = nullptr;                    // never shown: takes messages from other launches and outlives any window
     std::wstring windowClass, data, root, me;   // root: where Peek keeps everything. data: this profile's part of it, `me`
     Profiles people; bool guest() const { return me == kGuest; } const Profile* mine() const { return people.find(me); }   // null for a guest
     Picture mark() const; Picture face(); std::wstring pictureFor; void usePicture(const std::wstring& who, const std::wstring& url); void peopleChanged(bool tell); void wearAll();
-    std::wstring peopleJson(); void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
+    std::wstring peopleJson(); void lookForLinks(std::function<void()> first = {}); std::map<std::wstring, std::pair<bool, bool>> links; ULONGLONG linksAt = 0;   /* links: which profiles have a shortcut on the desktop and in the Start menu. Looking means opening every shortcut there, so a thread does it */ void peopleAsked(Tab* from, const std::wstring& what, const std::wstring& id); void lookForPicture(const std::shared_ptr<Tab>& t); bool pageShortcut(const std::wstring& name, const std::wstring& url);
     bool opensDark() const;   // a new tab begins with a scene's intro, out of black
     ULONGLONG showUntil = 0;   // an intro plays: heavy work, such as making the next tab ready, waits for its end
     int intros = 0;   // new tabs shown since the start, see Window::playIntro
@@ -98,7 +99,7 @@ struct Shared {
     std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news, bool secret); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from
     void keptBy(const std::wstring& news, bool secret); void keep(std::wstring path, const std::wstring& link, bool folder, long long at, bool secret); void missedBy(const std::string& list, bool secret);   // missedBy: what RedDot saved while Peek didn't hear it
     // Tabs RedDot is downloading on, by the number the engine gives a tab. They stay awake, and closing one asks first
-    struct Fetching { std::weak_ptr<Tab> tab; std::wstring name; ULONGLONG at = 0; }; std::map<int, Fetching> fetching[2]; void fetchesNow(const std::string& list, bool secret); const std::wstring* fetchesOn(const Tab& t) const; Hold hold(const Tab& t) const; static bool sounds(const Tab& t); bool fetchesAny() const { return downloads > 0 || !fetching[0].empty() || !fetching[1].empty(); } bool sureFetch = false;   // the name of what it gets there, or null
+    struct Fetching { std::weak_ptr<Tab> tab; std::wstring name; ULONGLONG at = 0; }; std::map<int, Fetching> fetching[2]; void fetchesNow(const std::string& list, bool secret); const std::wstring* fetchesOn(const Tab& t) const; Hold hold(const Tab& t) const; static bool stays(const Tab& t); static bool sounds(const Tab& t); bool fetchesAny() const { return downloads > 0 || !fetching[0].empty() || !fetching[1].empty(); } bool sureFetch = false;   // the name of what it gets there, or null
     void tellPages(const Tab* only = nullptr); std::wstring extensionMore(const Extension& e) const;
     std::wstring settingsJson() const; void tellSettings(); void applyTheme(); bool customize = false; int wantEngine = -1;   // customize: the next home screen opens its Customize panel                   // their current data
     void extensionSays(const std::wstring& news, bool secret = false, const std::string& body = "");                // "tab?u=..." or "behind?u=...", see Extensions::bridge

@@ -28,7 +28,7 @@ Picture Icons::of(const std::wstring& url) {
 }
 void Icons::keep(const std::wstring& url, const std::vector<BYTE>& png) {
     auto f = file(url); if (f.empty() || png.empty() || png.size() > 256 * 1024) return; Picture p = loadPicture(png); if (!p) return;
-    bool same = known_.count(f) && known_[f] && size_[f] == png.size(); known_[f] = p; size_[f] = png.size(); if (!same) writeFile(f, std::string(png.begin(), png.end()));
+    bool same = known_.count(f) && known_[f] && size_[f] == png.size(); known_[f] = p; size_[f] = png.size(); if (!same) saveLater(f, std::string(png.begin(), png.end()));
 }
 std::string Icons::png(const std::wstring& url) const { if (int id = built(url)) return inside(id); std::string s; auto f = file(url); if (!f.empty()) readFile(f, s); return s; }
 std::wstring Icons::shortcutIcon(const std::wstring& url) const {

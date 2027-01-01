@@ -135,7 +135,7 @@ void Monitor::network(const std::wstring& what, const std::wstring& id) {
     if (what == L"rate") {   // [country, download, upload, ping]
         Json j; if (!Json::parse(toUtf8(id), j) || j.items.size() != 4) return; HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(23), RT_RCDATA); if (!r) return; std::string data((const char*)LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r));
         s_.tellMonitor(L"{\"rate\":" + standingsJson(data, j.items[0].text, j.items[1].number, j.items[2].number, j.items[3].number) + L"}"); return; }
-    if (what == L"keep") { if (id.size() < 8000) writeFile(file, toUtf8(id)); return; }
+    if (what == L"keep") { if (id.size() < 8000) saveLater(file, toUtf8(id)); return; }
     if (what == L"speed" || what == L"loss") { if (job_) job_->stop = true; job_ = std::make_shared<NetJob>(); auto job = job_; std::thread([job, tell, what] { if (what == L"speed") netSpeed(job, tell); else netLoss(job, tell); }).detach(); return; }
     std::thread([tell, what, id] { if (what == L"info") netInfo(tell); else if (what == L"path") netPath(tell); else if (what == L"site") netSite(id, tell); else if (what == L"dns") netCompareDns(tell); else if (what == L"flush") netFlushDns(tell); }).detach();
 }

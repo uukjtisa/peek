@@ -272,7 +272,7 @@ void Window::showView(const TabPtr& t, bool on) {
     if (!t->ctl || (!on && (s_.pilot.keepLit(t) || (t != spare_ && s_.priority.keep(t))))) return;
     ComPtr<ICoreWebView2_19> v; t->view.As(&v);
     if (on) { s_.priority.here(t); t->leaving = false; t->ctl->put_Bounds(behind(t) ? aside(viewRect(t)) : viewRect(t));   // a scene gets ready out of sight, so its black start has no grey in it
-        if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; }
+        if (v) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL); t->suspended = false; s_.optimizer.shown(*t); }
     if (on && t->secret && s_.priv.locked()) { t->ctl->put_IsVisible(FALSE); return; }
     t->ctl->put_IsVisible(on && (s_.waking ? t->home == 2 : !t->url.empty() || t->home == 2));   // the first page stays behind Peek's mark until it has something to show
     if (!on && v && t != spare_) v->put_MemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
@@ -526,7 +526,7 @@ void Window::wire(const TabPtr& t) {
     v->AddScriptToExecuteOnDocumentCreated(drawnScript(), nullptr); s->put_IsBuiltInErrorPageEnabled(FALSE);
     if (ComPtr<ICoreWebView2_14> v14; SUCCEEDED(t->view.As(&v14))) v14->add_ServerCertificateErrorDetected(Callback<ICoreWebView2ServerCertificateErrorDetectedEventHandler>([shared](ICoreWebView2*, ICoreWebView2ServerCertificateErrorDetectedEventArgs* a) { CoText u; a->get_RequestUri(&u); if (shared->trusted.count(hostOf(u.str()))) a->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW); return S_OK; }).Get(), nullptr);   // only what the user let through themselves, until Peek closes
     v->AddScriptToExecuteOnDocumentCreated(Keeper::script(), nullptr); s_.shield.dress(t); s_.looks.dress(t); s_.shield.strictness(v);
-    v->AddScriptToExecuteOnDocumentCreated(ext_.bridge().c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([t](HRESULT, LPCWSTR) {
+    if (!s_first && s_.waking) step("wired"); v->AddScriptToExecuteOnDocumentCreated(ext_.bridge().c_str(), Callback<ICoreWebView2AddScriptToExecuteOnDocumentCreatedCompletedHandler>([t](HRESULT, LPCWSTR) {
         // Only now may the first page load: before this, an extension's own page would miss the bridge.
         if (t->room && t->onView.empty() && startsWith(t->url, L"http")) { t->onView.push_back([t] { if (t->view) t->view->Navigate(t->url.c_str()); }); t->win->s_.room.armed([t] { auto todo = std::move(t->onView); t->onView.clear(); if (t->view && t->win) for (auto& f : todo) f(); }); return S_OK; }   // not before the shield is on duty there
         auto todo = std::move(t->onView); t->onView.clear(); if (!t->view) return S_OK; if (!todo.empty()) for (auto& f : todo) f(); else if (!t->url.empty()) t->view->Navigate(t->url.c_str()); else if (t->win) t->win->goHome(t); return S_OK; }).Get());
@@ -570,7 +570,7 @@ void Window::wire(const TabPtr& t) {
             if (!k->win || !k->again || (r && *r == L'1')) return S_OK; k->again = false; k->win->select(k->win->indexOf(k.get())); k->win->say(L"That address opens a page now, not the file. It may still be on it."); return S_OK; }).Get()); });   // a real download has begun by now
         W.s_.keeper.settled(k); BOOL ok; a->get_IsSuccess(&ok); if (ok && k->plays) { k->plays = false; W.s_.tellGames(k); } COREWEBVIEW2_WEB_ERROR_STATUS why; a->get_WebErrorStatus(&why); int code = 0; ComPtr<ICoreWebView2NavigationCompletedEventArgs2> a2; if (SUCCEEDED(a->QueryInterface(IID_PPV_ARGS(&a2)))) a2->get_HttpStatusCode(&code); if (k->failed && !ok && k->stands) k->view->ExecuteScript(L"self.resume&&resume()", nullptr); else if (k->failed && !ok) W.oops(k, (int)why, code); else if (!ok && code >= 400 && k->view) k->view->ExecuteScript(L"!document.body||!document.body.childElementCount&&!document.body.innerText.trim()", Callback<ICoreWebView2ExecuteScriptCompletedHandler>([k, code, went = k->went](HRESULT, LPCWSTR r) { if (k->win && k->went == went) { if (r && !wcscmp(r, L"true")) k->win->oops(k, 0, code); else if (k->cover) k->win->uncover(k); } return S_OK; }).Get()); else if (k->cover && !k->checking) W.after(300, [k, went = k->went] { if (k->win && k->went == went && !k->checking) k->win->uncover(k); });
         if (k == W.current()) W.s_.firstPage(L"page in front");
-        if (ok && !k->resume.empty()) k->view->ExecuteScript((L"(B=>{let n=0;const go=()=>{const v=[...document.querySelectorAll('video')].find(v=>Math.abs(v.duration-B.d)<1.5);if(v){if(Math.abs(v.currentTime-B.t)>3)v.currentTime=B.t;B.p?v.play().catch(()=>{}):v.pause();return}if(n++<480)setTimeout(go,250)};if(B.d)go();let m=0,mine=true;for(const e of ['wheel','touchstart','keydown','mousedown'])addEventListener(e,()=>mine=false,{once:true,passive:true});const to=()=>{if(!mine)return;scrollTo({top:B.y,behavior:'instant'});if(Math.abs(scrollY-B.y)>2&&m++<50)setTimeout(to,60)};if(B.y>0)to()})(" + k->resume + L")").c_str(), nullptr); k->resume.clear();
+        if (ok && !k->resume.empty()) k->view->ExecuteScript((L"(B=>{let n=0;if(location.href!=B.u)return;const go=()=>{const v=[...document.querySelectorAll('video')].find(v=>Math.abs(v.duration-B.d)<1.5);if(v){if(Math.abs(v.currentTime-B.t)>3)v.currentTime=B.t;B.p?v.play().catch(()=>{}):v.pause();return}if(n++<480)setTimeout(go,250)};if(B.d)go();let m=0,mine=true;for(const e of ['wheel','touchstart','keydown','mousedown'])addEventListener(e,()=>mine=false,{once:true,passive:true});const to=()=>{if(!mine)return;scrollTo({top:B.y,behavior:'instant'});if(Math.abs(scrollY-B.y)>2&&m++<50)setTimeout(to,60)};if(B.y>0)to()})(" + k->resume + L")").c_str(), nullptr); k->resume.clear();
         k->settled = GetTickCount64(); logLine(ok ? Level::Info : Level::Warn, "page", L"tab " + std::to_wstring(k->id) + L" " + (ok ? L"loaded" : L"failed, error " + std::to_wstring((int)why)) + L" in " + std::to_wstring(GetTickCount64() - k->went) + L" ms, status " + std::to_wstring(code) + L" " + logged(*k, k->url)); if (ok && !k->url.empty() && !k->secret) { W.s_.monitor.loaded(k->url, (int)(GetTickCount64() - k->went)); W.store_.visited({ k->url, k->title }); W.s_.memory.visited(k); W.later(); } if (k == W.current()) SetTimer(W.h_, kBadge, 800, nullptr); W.refresh(); return S_OK; }).Get(), nullptr);
     ComPtr<ICoreWebView2_2> v2; if (SUCCEEDED(t->view.As(&v2))) v2->add_DOMContentLoaded(Callback<ICoreWebView2DOMContentLoadedEventHandler>([weak](ICoreWebView2* w, ICoreWebView2DOMContentLoadedEventArgs*) {
         auto k = weak.lock(); if (!k || !k->win) return S_OK; if (!k->home) { k->win->s_.viewer.landed(k); k->win->s_.shield.loaded(k); k->win->s_.pilot.loaded(k); k->win->s_.tools.loaded(k); } if (!k->waking) return S_OK;
@@ -701,9 +701,9 @@ void Window::rest(const TabPtr& t, bool drop, std::function<void(const wchar_t*)
     if (shows(t) || !t->ctl || why == Hold::Loading || why == Hold::Leaving) return;
     if (t->home) { dropView(t); return; }   // it holds nothing, and is back in a moment
     if (why != Hold::None && !(kept && why == Hold::Priority)) { t->seen = GetTickCount64(); if (kept) kept(holdSays(why)); return; }   // the user may let go of a priority tab by hand
-    if (drop && !kept && (t->pinned || isLocalSite(t->url))) return;
+    if (drop && !kept && Shared::stays(*t)) return;
     if (t->suspended) { if (drop) letGo(t); return; }   // checked before it was frozen, and nothing ran since
-    t->view->ExecuteScript(L"[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended)||[...document.querySelectorAll('input,textarea')].some(e=>!['hidden','checkbox','radio','submit','button'].includes(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]')].some(e=>e.textContent.trim())",
+    t->view->ExecuteScript((L"[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended)||" + typedScript(true)).c_str(),
         Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t, drop, kept](HRESULT, LPCWSTR r) {   // the tab may have changed windows, or closed, by the time its page answers
             if (!t->win || t->win->shows(t) || !t->ctl) return S_OK; if (r && !wcscmp(r, L"true")) { t->seen = GetTickCount64(); if (kept) t->win->after(0, [kept] { kept(L"That tab has a video playing or something typed on it, so it stays."); }); return S_OK; }
             if (drop) { t->win->letGo(t); return S_OK; }
@@ -718,7 +718,7 @@ void Window::sleepTabs() {
     for (int i = 0; i < count(); i++) {
         auto t = tabs_[i]; if (s_.hold(*t) != Hold::None) { t->seen = now; continue; }   // busy in some way: its time starts again
         if (shows(t) || !t->ctl || t->loading || t->leaving || now - t->seen < (std::min)(sleepMs, dropMs)) continue;
-        bool drop = saver && !t->secret && now - t->seen >= dropMs && !t->pinned && !isLocalSite(t->url); if (t->suspended && !drop) continue;
+        bool drop = saver && now - t->seen >= dropMs && !Shared::stays(*t); if (t->suspended && !drop) continue;
         rest(t, drop);
     }
 }
@@ -1221,11 +1221,12 @@ LRESULT Window::on(UINT m, WPARAM w, LPARAM l) {
         }
         if (s_.downloads > 0) { askThen(L"Stop the download?", L"A download is still running. Closing Peek stops it.", L"Close Peek", [this] { s_.downloads = 0; PostMessageW(h_, WM_CLOSE, 0, 0); }); return 0; }
         s_.saveAll(); s_.quitting = true; note("state", s_.state()); logGoodbye(); early.closing = GetTickCount64(); ShowWindow(h, SW_HIDE); for (auto& o : s_.windows) if (o.get() != this) { ShowWindow(o->h_, SW_HIDE); o->dropSpare(); for (auto& t : o->tabs_) o->dropView(t); }
+        savesDone();   // out of sight already, so a slow disk only keeps the next start waiting
         { bool again; s_.updater.swapIn(again); if (again) startAfter(GetCurrentProcessId(), s_.root, s_.me); }   // before anything slow: the exe must be whole when the next launch comes
         // Everything is saved. If the engine is busy (compiling ad filters), don't keep the next launch waiting for it.
-        std::thread([] { Sleep(1500); note("times", L"the page engine was still busy after 1500 ms: ended without it"); TerminateProcess(GetCurrentProcess(), 0); }).detach();
+        std::thread([] { Sleep(1500); note("times", L"the page engine was still busy after 1500 ms: ended without it"); savesDone(3000); TerminateProcess(GetCurrentProcess(), 0); }).detach();
         ext_.release(); dropSpare(); for (auto& t : tabs_) dropView(t); s_.room.close(); engine_.drop(); if (s_.quitting) for (size_t i = 0; i < s_.windows.size(); i++) if (s_.windows[i].get() != this) DestroyWindow(s_.windows[i]->h_); DestroyWindow(h); return 0;
-    case WM_QUERYENDSESSION: s_.saveAll(); logGoodbye(); return TRUE;
+    case WM_QUERYENDSESSION: s_.saveAll(); logGoodbye(); savesDone(4000); return TRUE;
     case WM_DESTROY: PostMessageW(s_.hub, kWindowGone, 0, (LPARAM)this); return 0;
     }
     return DefWindowProcW(h, m, w, l);

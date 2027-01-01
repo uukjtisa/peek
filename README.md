@@ -171,7 +171,8 @@ Quiet tabs are also squeezed: Windows compresses the memory a page isn't touchin
 until it stays small. With eight made pages that never change, Peek went from 436 to 257 MB after two minutes, at the same processor use. Busy pages, sound, video and
 downloads are left alone. Peek's folder is packed with Windows' own file compression once a week while nobody is at the PC; nothing is deleted.
 
-A tab out of sight is frozen after 5 minutes. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
+While Peek is under your memory limit, a tab out of sight is frozen after 5 minutes. Over the limit it is after 30 seconds, and after 5 minutes
+the tabs you left longest ago are let go until Peek is under it again. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
 let go after 10. A picture stays and shows the moment you come back, while the page loads behind it at the same scroll
 place. The catch is that a page can lose what it never saved, like a half-played web game. Pinned tabs, local
 servers, and tabs that are playing or have something typed in them are never let go.

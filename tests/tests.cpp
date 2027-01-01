@@ -183,12 +183,18 @@ int main() {
         ProcessNow f; f.mb = 200; f.front = true; f.loaded = t - 20000; f.idle = 0; CHECK(!maySqueeze(f, nullptr, t, true, true)); f.idle = 4; CHECK(maySqueeze(f, nullptr, t, true, true)); CHECK(!maySqueeze(f, nullptr, t, true, false));
         Pressed o{ t - 10 * 60000, 60, true }; f.loaded = o.at - 60000; f.idle = 20; CHECK(!maySqueeze(f, &o, t, true, true)); f.idle = 50; CHECK(maySqueeze(f, &o, t, true, true));
     }
+    {   // saves on the helper: read back at once, the newest wins, in order, and all there at the end
+        wchar_t b[MAX_PATH]; GetTempPathW(MAX_PATH, b); const auto f = std::wstring(b) + L"peek-later.txt"; DeleteFileW(f.c_str()); std::string s;
+        for (int i = 0; i < 300; i++) { saveLater(f, "v" + std::to_string(i)); CHECK(readFile(f, s) && s == "v" + std::to_string(i)); } addLater(f, "+a"); addLater(f, "+b"); CHECK(readFile(f, s) && s == "v299+a+b");
+        saveLater(f, "old"); CHECK(writeFile(f, "new")); CHECK(savesDone() && readFile(f, s) && s == "new"); HANDLE h = CreateFileW(f.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr); const auto t0 = GetTickCount64(); saveLater(f, "held"); CHECK(GetTickCount64() - t0 < 50); CHECK(readFile(f, s) && s == "held"); CHECK(!savesDone(100));
+        CloseHandle(h); CHECK(savesDone(20000)); CHECK(readFile(f, s) && s == "held"); DeleteFileW(f.c_str()); int order = 0; runLater([&] { Sleep(30); order = 1; }); runLater([&] { order = order == 1 ? 2 : 9; }); savesDone(); CHECK(order == 2);
+    }
     {   // the memory limit: the gentlest first, never what is in use, and it says when nothing is left
         const unsigned long long m = 60000; auto tab = [](int id, double mb, unsigned long long away) { TabNow t; t.id = id; t.mb = mb; t.away = away; return t; }; auto a = tab(1, 100, 20 * m), b = tab(2, 100, 30 * m), c = tab(3, 100, m / 4);
         CHECK(relieve(900, 1000, true, { a }).what == Ease::None); CHECK(relieve(5000, 0, true, { a }).what == Ease::None); CHECK(relieve(1100, 1000, true, { a }).what == Ease::Squeeze);
         auto r = relieve(1100, 1000, false, { a, b, c }); CHECK(r.what == Ease::Freeze && r.tabs == (std::vector<int>{ 1, 2 })); a.frozen = b.frozen = true;
         r = relieve(1050, 1000, false, { a, b, c }); CHECK(r.what == Ease::LetGo && r.tabs == (std::vector<int>{ 2 })); r = relieve(1150, 1000, false, { a, b, c }); CHECK(r.tabs == (std::vector<int>{ 2, 1 }));
-        b.keep = true; r = relieve(1050, 1000, false, { a, b, c }); CHECK(r.tabs == (std::vector<int>{ 1 })); a.busy = true; CHECK(relieve(1050, 1000, false, { a, b, c }).what == Ease::Stuck); CHECK(relieve(1050, 1000, false, {}).what == Ease::Stuck);
+        b.keep = true; r = relieve(1050, 1000, false, { a, b, c }); CHECK(r.tabs == (std::vector<int>{ 1 })); a.busy = true; CHECK(relieve(1050, 1000, false, { a, b, c }).what == Ease::Wait); CHECK(relieve(1050, 1000, false, { a, b }).what == Ease::Stuck); CHECK(snap(0, kMemoryRange) == 1000 && snap(740, kMemoryRange) == 700 && snap(99, kCpuRange) == 95 && snap(7, kTimerRange) == 5); CHECK(relieve(1050, 1000, false, {}).what == Ease::Stuck);
         std::vector<TabNow> many; for (int i = 0; i < 9; i++) { auto k = tab(i, 5, 20 * m); k.frozen = true; many.push_back(k); } CHECK(relieve(3000, 1000, false, many).tabs.size() == kAtOnce);
         CHECK(outgrown({ 400, 1100, 11 * m })); CHECK(!outgrown({ 400, 1100, 5 * m })); CHECK(!outgrown({ 600, 1100, 11 * m })); CHECK(!outgrown({ 100, 700, 11 * m })); CHECK(!outgrown({ 0, 2000, 11 * m }));
     }

@@ -55,9 +55,9 @@ int History::removeSite(const std::wstring& host) { auto h = lower(host); return
 int History::removeSince(long long from) { int n = cut([&](auto& v) { return v.at >= from; }); gone_.clear(); return n; }   // "Clear" means gone: nothing of it stays in memory
 void History::flush() {
     if (file_.empty()) return;
-    if (rewrite_) { std::string o; for (auto& v : all_) o += lineOf(v); if (writeFile(file_, o)) { rewrite_ = false; written_ = all_.size(); } return; }
+    if (rewrite_) { std::string o; for (auto& v : all_) o += lineOf(v); saveLater(file_, o); rewrite_ = false; written_ = all_.size(); return; }
     if (written_ >= all_.size()) return; std::string o; for (size_t i = written_; i < all_.size(); i++) o += lineOf(all_[i]);
-    HANDLE f = CreateFileW(file_.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (f == INVALID_HANDLE_VALUE) return; DWORD w = 0; if (WriteFile(f, o.data(), (DWORD)o.size(), &w, nullptr) && w == o.size()) written_ = all_.size(); else rewrite_ = true; CloseHandle(f);
+    addLater(file_, o); written_ = all_.size();
 }
 static std::vector<std::wstring> wordsOf(const std::wstring& s) { std::vector<std::wstring> o; for (auto& w : split(lower(trim(s)), L' ')) if (!w.empty()) o.push_back(w); return o; }
 static bool holds(const std::wstring& low, const std::vector<std::wstring>& words) { for (auto& w : words) if (low.find(w) == std::wstring::npos) return false; return true; }
@@ -79,7 +79,7 @@ void Bookmarks::load(const std::wstring& file) {
 }
 bool Bookmarks::save() const {
     std::wstring o = L"{\"folders\":["; for (auto& f : folders_) o += (&f == &folders_[0] ? L"" : L",") + jsonQuote(f); o += L"],\"marks\":["; bool first = true;
-    for (auto& m : all_) { o += (first ? L"\n{" : L",\n{"); first = false; o += L"\"url\":" + jsonQuote(m.url) + L",\"title\":" + jsonQuote(m.title) + L",\"folder\":" + jsonQuote(m.folder) + L",\"at\":" + std::to_wstring(m.at) + (m.off ? L",\"off\":true}" : L"}"); } return writeFile(file_, toUtf8(o + L"]}"));
+    for (auto& m : all_) { o += (first ? L"\n{" : L",\n{"); first = false; o += L"\"url\":" + jsonQuote(m.url) + L",\"title\":" + jsonQuote(m.title) + L",\"folder\":" + jsonQuote(m.folder) + L",\"at\":" + std::to_wstring(m.at) + (m.off ? L",\"off\":true}" : L"}"); } saveLater(file_, toUtf8(o + L"]}")); return true;
 }
 Mark* Bookmarks::find(const std::wstring& url) { for (auto& m : all_) if (sameAddress(m.url, url)) return &m; return nullptr; }
 Mark* Bookmarks::byId(int id) { for (auto& m : all_) if (m.id == id) return &m; return nullptr; }

@@ -15,7 +15,7 @@ struct CoText { LPWSTR p = nullptr; ~CoText() { CoTaskMemFree(p); } LPWSTR* oper
 class Engine {
 public:
     // `clickless` is the one extension allowed to capture tab sound from Peek's button (see extensions.cpp).
-    void start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready);
+    void start(const std::wstring& profile, const std::wstring& clickless, std::function<void(HRESULT)> ready, bool split = false);   // split: big downloads over three connections
     bool ready() const { return env_ != nullptr; }
     static void ahead(const std::wstring& data);   // asks the disk for the small files the engine is about to read, all at once: a spinning disk fetches them in one sweep instead of one trip each
     void early();        // the first page view is made before there is a window for it: the engine's own start is the longest part of Peek's, so it runs beside the rest

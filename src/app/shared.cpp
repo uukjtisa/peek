@@ -109,7 +109,7 @@ void Shared::startEngine() {
             COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND k; UINT32 pid = 0; a->get_BrowserProcessExitKind(&k); a->get_BrowserProcessId(&pid); note("engine", L"process " + std::to_wstring(pid) + (k == COREWEBVIEW2_BROWSER_PROCESS_EXIT_KIND_NORMAL ? L" ended normally" : L" ended by a failure")); return S_OK; }).Get(), nullptr); }
         if (FAILED(hr)) { MessageBoxW(last ? last->hwnd() : nullptr, L"Peek needs the Microsoft Edge WebView2 Runtime, and it didn't start.\n\nInstall or repair it from microsoft.com/edge/webview2.", L"Peek", MB_ICONERROR); return; }
         if (last) last->engineReady(); for (auto& w : windows) if (w.get() != last) w->engineReady();
-    });
+    }, store.number[L"dlsplit"] == 1);
 }
 void Shared::attachExtensions(ICoreWebView2* v) { if (ext.attached()) return; ext.attach(hub, &engine, v); ext.saveTo(downloadFolder()); if (store.number[L"theme"]) applyTheme(); for (auto& f : pendingExt) ext.add(f, true); pendingExt.clear();
     if (guest()) { std::string t; if (readFile(root + L"\\guest-extensions.txt", t)) for (auto& f : split(toWide(t), L'\n')) if (!f.empty() && GetFileAttributesW((f + L"\\manifest.json").c_str()) != INVALID_FILE_ATTRIBUTES) ext.add(f, false); } }
@@ -191,7 +191,7 @@ void Shared::homeAsked(Tab* from, const std::wstring& what, const std::wstring& 
     Window* w = from->win;
     if ((what == L"open" || what == L"type" || what == L"tab") && startsWith(id, L"peek://run/")) { shortcuts.start(w, _wtoi(id.c_str() + 11)); return; }   // a button of the user's own
     if (what == L"save") { wantEngine = -1; w->pictureSoon();
-        if (id.size() > 400000) return; writeFile(data + L"\\home.json", toUtf8(id)); extras.changed(); DeleteFileW((data + L"\\home-add.txt").c_str()); Json j; if (Json::parse(toUtf8(id), j)) searchWith((int)j[L"S"][L"eng"].number);
+        if (id.size() > 400000) return; saveLater(data + L"\\home.json", toUtf8(id)); extras.changed(); DeleteFileW((data + L"\\home-add.txt").c_str()); Json j; if (Json::parse(toUtf8(id), j)) searchWith((int)j[L"S"][L"eng"].number);
         auto now = L"{\"home\":" + homeState(false) + L"}"; for (auto& k : windows) for (int i = 0; i < k->count(); i++) if (auto t = k->tab(i); t.get() != from && t->view && t->home == 2) t->view->PostWebMessageAsJson(now.c_str());
     }
     else if (what == L"hello") google.check(), from->view->PostWebMessageAsJson((L"{\"home\":" + homeState(false) + L"}").c_str());
@@ -267,6 +267,10 @@ bool Shared::sounds(const Tab& t) { ComPtr<ICoreWebView2_8> v; BOOL loud = FALSE
 Hold Shared::hold(const Tab& t) const {
     if (t.loading || t.creating) return Hold::Loading; if (t.leaving) return Hold::Leaving; if (fetchesOn(t)) return Hold::Fetching; if (auto c = t.child.lock(); c && c->win && c->win->floating()) return Hold::Player;
     if (sounds(t)) return Hold::Sound; if (pilot.busyWith(&t)) return Hold::Agent; if (t.gaming) return Hold::Game; return priority.on(t) ? Hold::Priority : Hold::None;
+}
+bool Shared::stays(const Tab& t) { return t.pinned || t.secret || isLocalSite(t.url); }   // may be frozen, never let go by itself: pinned, private, or served by this PC, whose server may end with its last page
+std::wstring typedScript(bool searchToo) {
+    return std::wstring(L"(()=>{const no=['hidden','checkbox','radio','submit','button','reset','range','color'") + (searchToo ? L"" : L",'search'") + L"],go=r=>{for(const e of r.querySelectorAll('*')){if(e.shadowRoot&&go(e.shadowRoot))return true;const n=e.localName;if(n=='input'||n=='textarea'){if(!no.includes(e.type)&&e.value!==e.defaultValue)return true}else if(e.hasAttribute('contenteditable')&&e.getAttribute('contenteditable')!='false'&&e.textContent.trim())return true}return false};return go(document)})()";
 }
 const wchar_t* holdSays(Hold h) {
     switch (h) {

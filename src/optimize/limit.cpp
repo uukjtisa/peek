@@ -1,15 +1,18 @@
 #include "optimize/limit.h"
 #include <algorithm>
 
+int snap(int v, const Range& r) { return v <= 0 ? r.first : std::clamp((v + r.step / 2) / r.step * r.step, r.least, r.most); }
+
 Relief relieve(double mb, double limit, bool canSqueeze, std::vector<TabNow> tabs) {
     if (limit <= 0 || mb <= limit) return {};
     if (canSqueeze) return { Ease::Squeeze, {} };
     std::erase_if(tabs, [](auto& t) { return t.busy; }); Relief r;
     for (auto& t : tabs) if (!t.frozen && t.away >= kFreezeAfter) r.tabs.push_back(t.id);
     if (!r.tabs.empty()) { r.what = Ease::Freeze; return r; }
+    const bool later = std::any_of(tabs.begin(), tabs.end(), [](auto& t) { return !t.frozen || (!t.keep && t.away < kLetGoAfter); });
     std::sort(tabs.begin(), tabs.end(), [](auto& a, auto& b) { return a.away > b.away; });
     for (auto& t : tabs) if (!t.keep && t.away >= kLetGoAfter && mb > limit && r.tabs.size() < kAtOnce) { r.tabs.push_back(t.id); mb -= t.mb; }
-    r.what = r.tabs.empty() ? Ease::Stuck : Ease::LetGo; return r;
+    r.what = !r.tabs.empty() ? Ease::LetGo : later ? Ease::Wait : Ease::Stuck; return r;
 }
 bool outgrown(const Growth& g) { return g.base > 0 && g.age >= 10 * 60 * 1000 && g.now >= 900 && g.now >= g.base * 2.5; }
 std::vector<Share> shares(double limitMb, double othersMb, double limitCpu, const std::vector<PageNow>& pages) {

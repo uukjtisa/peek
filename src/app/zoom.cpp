@@ -8,7 +8,7 @@
 #include <cmath>
 
 static bool same(double a, double b) { return std::fabs(a - b) < .005; }
-static void keep(Shared& s, const std::wstring& url, double z) { if (s.zooms.set(url, z)) writeFile(s.data + L"\\zoom.txt", toUtf8(s.zooms.text())); }
+static void keep(Shared& s, const std::wstring& url, double z) { if (s.zooms.set(url, z)) saveLater(s.data + L"\\zoom.txt", toUtf8(s.zooms.text())); }
 // The engine's own zoom only lasts for the page it was done on. Setting the same number again makes it the tab's, so the site's next page comes in at once at that size.
 void Window::zoomed(const TabPtr& t) {
     double z = 1; if (!t->ctl || FAILED(t->ctl->get_ZoomFactor(&z)) || same(z, t->zoom)) return; if (t->url.empty() || t->home) { showZoom(t, z, false); return; }

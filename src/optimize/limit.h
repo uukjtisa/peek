@@ -3,12 +3,15 @@
 #pragma once
 #include <vector>
 
-constexpr int kLimitAtFirst = 1000, kLimitLeast = 300;          // MB
+// What each limit may be. The panel, Monitoring and the settings all take it from here. Memory's largest is half of the PC's memory.
+struct Range { int least, most, step, first; };
+constexpr Range kMemoryRange{ 300, 16000, 100, 1000 }, kCpuRange{ 5, 95, 5, 50 }, kTimerRange{ 5, 300, 5, 60 };   // MB, percent of the PC, seconds
+int snap(int v, const Range& r);                                // onto the range's steps. 0 or less: its first value
 constexpr unsigned long long kFreezeAfter = 30 * 1000, kLetGoAfter = 5 * 60 * 1000;
 constexpr size_t kAtOnce = 3;                                   // tabs let go in one round: the next reading says whether more must go
 
 struct TabNow { int id = 0; double mb = 0; bool busy = false, keep = false, frozen = false; unsigned long long away = 0; };   // busy: on screen, or held for any reason. keep: may be frozen, never let go. away: ms since it was looked at
-enum class Ease { None, Squeeze, Freeze, LetGo, Stuck };        // Stuck: what is left is in use
+enum class Ease { None, Squeeze, Wait, Freeze, LetGo, Stuck };  // Wait: some tabs were looked at a moment ago. Stuck: what is left is in use
 struct Relief { Ease what = Ease::None; std::vector<int> tabs; };
 Relief relieve(double mb, double limit, bool canSqueeze, std::vector<TabNow> tabs);
 
