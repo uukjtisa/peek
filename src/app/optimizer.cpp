@@ -1,5 +1,6 @@
 #include "app/optimizer.h"
 #include "app/press.h"
+#include "ui/flyout.h"
 #include "browser/address.h"
 #include "app/shared.h"
 #include "app/window.h"
@@ -13,42 +14,85 @@ static int idleSeconds() { LASTINPUTINFO i{ sizeof i }; return GetLastInputInfo(
 static int today() { return (int)(time(nullptr) / 86400); }
 bool Optimizer::on(const wchar_t* off) const { auto& n = s_.store.number; auto i = n.find(off); return i == n.end() || i->second != 1; }
 double Optimizer::saved() const { double v = 0; for (auto& [pid, w] : was_) v += (std::max)(0., w.before - w.now); return v; }
-int Optimizer::fill() const { return on(L"nogauge") ? std::clamp((int)(mb_ / 15), 0, 100) : -1; }   // full at 1.5 GB
+int Optimizer::fill() const { return on(L"nogauge") ? std::clamp((int)(mb_ * 100 / (limit() ? limit() : 1500)), 0, 100) : -1; }   // full at the limit, or at 1.5 GB without one
 void Optimizer::hide(bool h) { s_.store.number[L"nogauge"] = h ? 1 : 0; s_.store.saveNumbers(); for (auto& w : s_.windows) w->refresh(); }
 
 void Optimizer::tick() {
-    look(false);
+    due_ = true;   // the reading that follows also looks at the limit
     if (packing_ < 0 && today() - s_.store.number[L"packed"] >= 7 && on(L"nosqueeze") && !s_.waking && !s_.guest() && idleSeconds() > 120) pack();   // once a week, while nobody is there: folders that came later get their mark, and files that were in use
 }
-void Optimizer::squeeze() { doneAt_ = GetTickCount64(); look(true); if (s_.last) s_.last->after(4200, [this] { show(); }); }
-void Optimizer::look(bool now) { s_.monitor.processes([this, now](const std::vector<PageProcess>& all) { read(all, now); }); }
-void Optimizer::read(const std::vector<PageProcess>& all, bool now) {
-    const ULONGLONG tick = GetTickCount64(); const int idle = idleSeconds(); double sum = ownMemory(GetCurrentProcess()); std::map<Tab*, double> by; std::map<Tab*, bool> squeezed, busy; std::map<DWORD, Was> still; decltype(spent_) spent; int done = 0; double won = 0;
-    for (auto& p : all) {
-        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | (p.page ? PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION : 0), FALSE, p.pid); if (!h) continue; ProcessNow n; n.mb = ownMemory(h);
-        if (p.page) {
-            FILETIME a, b, k, u; auto num = [](FILETIME f) { return (ULONGLONG)f.dwHighDateTime << 32 | f.dwLowDateTime; }; bool counted = false;
-            if (GetProcessTimes(h, &a, &b, &k, &u)) { ULONGLONG c = num(k) + num(u); if (auto i = spent_.find(p.pid); i != spent_.end() && tick > i->second.first + 900) { n.cpu = (double)(c - i->second.second) / 100.0 / (double)(tick - i->second.first); counted = true; spent[p.pid] = { tick, c }; } else if (i != spent_.end()) { spent[p.pid] = i->second; } else spent[p.pid] = { tick, c }; }
-            n.idle = idle; if (counted) cpu_[p.pid] = n.cpu; else if (auto i = cpu_.find(p.pid); i != cpu_.end()) { n.cpu = i->second; counted = true; }   // looked at a moment ago
-            n.held = !counted || (p.tabs.empty() && s_.fetchesAny());   // the first look says nothing about how busy it is; an extension may be the one that downloads
-            for (auto* t : p.tabs) {
-                const Hold why = s_.hold(*t); bool front = t->win && t->win->shows(t->shared_from_this());
-                if (front) n.front = true; if (why != Hold::None) n.held = true; n.loaded = (std::max)(n.loaded, (unsigned long long)t->settled); if (why != Hold::None || n.cpu > kQuiet) busy[t] = true; }
-            auto w = was_.find(p.pid); const Pressed* last = w == was_.end() ? nullptr : &w->second.last; bool go = now ? !n.held && n.cpu <= kQuiet * 4 && n.mb >= kWorth / 2 : maySqueeze(n, last, tick, on(L"nosqueeze"), on(L"noopensqueeze"));
-            if (w != was_.end()) { auto& k = w->second; if (!k.last.settled && tick - k.last.at > 8000) { k.last.after = n.mb; k.last.settled = true; } k.now = n.mb; still[p.pid] = k; }
-            if (go && EmptyWorkingSet(h)) { const double had = n.mb; n.mb = ownMemory(h); auto& k = still[p.pid]; k.before = (std::max)(had, k.before * .5); k.now = n.mb; k.last = { tick, n.mb, false }; done++; won += had - n.mb; }
-            for (auto* t : p.tabs) { by[t] += n.mb / p.tabs.size(); if (auto k = still.find(p.pid); k != still.end() && k->second.now < k->second.before * .8) squeezed[t] = true; }
-        }
-        sum += n.mb; CloseHandle(h);
+void Optimizer::squeeze() { doneAt_ = GetTickCount64(); want_ = true; s_.monitor.measure(false); if (s_.last) s_.last->after(4200, [this] { show(); }); }
+static int mostLimit() { static const int most = [] { MEMORYSTATUSEX m{ sizeof m }; GlobalMemoryStatusEx(&m); return std::clamp((int)(m.ullTotalPhys / 1048576 / 2 / 100 * 100), 2000, 16000); }(); return most; }   // half of the PC's memory
+int Optimizer::limit() const { auto& n = s_.store.number; if (!on(L"nolimit")) return 0; auto i = n.find(L"limit"); return std::clamp(i == n.end() || !i->second ? kLimitAtFirst : i->second, kLimitLeast, mostLimit()); }
+int Optimizer::cpuLimit() const { auto& n = s_.store.number; auto i = n.find(L"cpulimited"); if (i == n.end() || i->second != 1) return 0; i = n.find(L"cpulimit"); return std::clamp(i == n.end() || !i->second ? 50 : i->second, 5, 95); }
+int Optimizer::every() const { auto& n = s_.store.number; auto i = n.find(L"squeezetimer"); return i == n.end() || i->second < 5 ? 60 : (std::min)(i->second, 300); }
+bool Optimizer::hard() const { auto& n = s_.store.number; auto i = n.find(L"hardlimit"); return limit() && i != n.end() && i->second == 1; }
+void Optimizer::set(const std::wstring& what, int v) {   // above 0 a new limit, 0 off, -1 on again as it was
+    auto& n = s_.store.number; if (what == L"limit") { n[L"nolimit"] = v == 0; if (v > 0) n[L"limit"] = std::clamp(v, kLimitLeast, mostLimit()); } else if (what == L"hard") { n[L"hardlimit"] = v ? 1 : 0; if (v) n[L"nolimit"] = 0; } else if (what == L"cpu") { n[L"cpulimited"] = v != 0; if (v > 0) n[L"cpulimit"] = std::clamp(v, 5, 95); } else if (what == L"timer") { n[L"squeezetimed"] = v != 0; if (v > 0) n[L"squeezetimer"] = std::clamp(v, 5, 300); arm(); } else return;
+    s_.store.saveNumbers(); stuck_ = false; due_ = true; freed_.clear(); for (auto& w : s_.windows) w->refresh();
+}
+void Optimizer::arm() { if (s_.store.number[L"squeezetimed"] == 1) SetTimer(s_.hub, kSqueezeTimer, every() * 1000, nullptr); else KillTimer(s_.hub, kSqueezeTimer); }
+void Optimizer::onTimer() { if (s_.waking) return; want_ = quietly_ = true; s_.monitor.measure(false); }
+void Optimizer::careful() {
+    if (!hard() && !cpuLimit()) return; auto& n = s_.store.number; n[L"hardlimit"] = n[L"cpulimited"] = 0; s_.store.saveNumbers();
+    if (s_.last) s_.last->after(6000, [this] { if (s_.last) s_.last->say(L"Peek stopped unexpectedly, so the hard limit and the processor limit are off."); });
+}
+std::wstring Optimizer::json() const { auto& n = s_.store.number; auto at = [&](const wchar_t* k, int first) { auto i = n.find(k); return std::to_wstring(i == n.end() || !i->second ? first : i->second); }; return L",\"limit\":{\"on\":" + std::wstring(limit() ? L"true" : L"false") + L",\"mb\":" + at(L"limit", kLimitAtFirst) + L",\"most\":" + std::to_wstring(mostLimit()) + L",\"hard\":" + (hard() ? L"true" : L"false") + L",\"cpu\":" + at(L"cpulimit", 50) + L",\"cpuOn\":" + (cpuLimit() ? L"true" : L"false") + L",\"every\":" + std::to_wstring(every()) + L",\"timed\":" + (n.count(L"squeezetimed") && n.at(L"squeezetimed") == 1 ? L"true" : L"false") + L",\"stuck\":" + (stuck_ ? L"true" : L"false") + L"}"; }
+void Optimizer::now(double mb, double cpu) { mb_ = mb; cpu_ = cpu; if (optimizerOpen()) updateOptimizer(mb, cpu, fill()); }
+// Over the limit: one kind of help a round, the gentlest that is left. The next reading says whether it was enough.
+void Optimizer::ease(const Reading& r, bool canSqueeze) {
+    const ULONGLONG t = GetTickCount64(); std::map<Tab*, double> by; for (auto& p : r.all) for (auto* k : p.tabs) by[k] += r.each.at(p.pid).mb / p.tabs.size();
+    std::vector<TabNow> tabs; std::map<int, TabRef> of; const bool fetches = s_.fetchesAny();
+    for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto k = w->tab(i); k->ctl) { TabNow n; n.id = k->id; n.mb = by[k.get()]; n.busy = fetches || w->shows(k) || w->floating() || s_.hold(*k) != Hold::None; n.keep = k->pinned || k->secret || isLocalSite(k->url); n.frozen = k->suspended; n.away = t - (std::min)(t, k->seen); tabs.push_back(n); of[k->id] = k; }
+    auto help = relieve(r.sum.mb, limit(), canSqueeze, std::move(tabs)); stuck_ = help.what == Ease::Stuck; if (help.what == Ease::Freeze || help.what == Ease::LetGo) for (int id : help.tabs) if (auto k = of[id]; k && k->win) k->win->rest(k, help.what == Ease::LetGo);
+    if (help.what == Ease::Freeze || help.what == Ease::LetGo) note("optimizer", std::wstring(help.what == Ease::Freeze ? L"over the limit, freezes " : L"over the limit, lets go of ") + std::to_wstring(help.tabs.size()) + L" tabs");
+}
+// The hard limit and the processor limit: pages only, never before the start is finished, and never on one that stopped answering.
+void Optimizer::hold(const Reading& r) {
+    const int mb = hard() ? limit() : 0, cpu = cpuLimit(); if ((!mb && !cpu) || s_.waking || sinceLaunch() < 20000) { ceiling_.lift(); asked_.clear(); return; }
+    const ULONGLONG t = GetTickCount64(); double others = r.peek.mb; std::vector<PageNow> pages; std::map<DWORD, bool> alive, free;
+    for (auto& p : r.all) { alive[p.pid] = true; auto& u = r.each.at(p.pid); if (!p.page || p.tabs.empty()) { others += u.mb; continue; } PageNow n; n.pid = p.pid; n.mb = u.mb; for (auto* k : p.tabs) { n.front |= (k->win && k->win->shows(k->shared_from_this())) || s_.hold(*k) != Hold::None; if (auto i = freed_.find(k->id); i != freed_.end()) { if (t < i->second) free[p.pid] = true; else freed_.erase(i); } } pages.push_back(n); }
+    for (auto& s : shares(mb, others, cpu, pages)) if (free.count(s.pid)) ceiling_.lift(s.pid); else if (HANDLE h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, s.pid)) { ceiling_.hold(s.pid, h, s.mb, s.cpu); CloseHandle(h); }
+    ceiling_.gone(alive); listen();
+}
+// Does the page in front still answer? After five seconds of silence its limits go for ten minutes.
+void Optimizer::listen() {
+    for (auto& w : s_.windows) { if (w->floating() || !w->count()) continue; auto k = w->current(); if (!k->view || k->loading || k->box || freed_.count(k->id) || asked_.count(k->id)) continue; const ULONGLONG at = asked_[k->id] = GetTickCount64();
+        k->view->ExecuteScript(L"1", Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, id = k->id](HRESULT, LPCWSTR) { asked_.erase(id); return S_OK; }).Get());
+        w->after(5000, [this, k, at] { auto i = asked_.find(k->id); if (i == asked_.end() || i->second != at) return; asked_.erase(i); if (!k->win || k->box) return; freed_[k->id] = GetTickCount64() + 600000; ceiling_.lift(); note("optimizer", L"tab " + std::to_wstring(k->id) + L" stopped answering, its limits are lifted"); k->win->say(L"This page needed more than your limit allows, so Peek lifted it for this tab."); s_.monitor.measure(false); }); }
+}
+// Typed text or a page in full screen is never interrupted. A video goes on where it was: the new page waits for the one of the same length, so an ad in front of it is left alone.
+void Optimizer::offer(Tab* tab, double mb, double base) {
+    auto t = tab->shared_from_this(); if (!t->view || !t->win || t->win->fullScreen() || GetForegroundWindow() != t->win->hwnd() || t->box) { grown_[t->id].told = false; return; }
+    static const wchar_t* const kLook = L"(()=>{if([...document.querySelectorAll('input,textarea')].some(e=>!['hidden','checkbox','radio','submit','button','search'].includes(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]')].some(e=>e.textContent.trim()))return 0;const v=[...document.querySelectorAll('video')].filter(v=>isFinite(v.duration)&&v.duration>0).sort((a,b)=>b.clientWidth-a.clientWidth)[0];return{t:v?v.currentTime:0,d:v?v.duration:0,p:!!v&&!v.paused,y:scrollY}})()";
+    auto gb = [](double v) { wchar_t b[32]; v >= 1000 ? swprintf_s(b, L"%.1f GB", v / 1000) : swprintf_s(b, L"%.0f MB", v); return std::wstring(b); };
+    t->view->ExecuteScript(kLook, Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, t, now = gb(mb), was = gb(base)](HRESULT, LPCWSTR j) { if (!j || *j != L'{' || !t->win) return S_OK; note("optimizer", L"tab " + std::to_wstring(t->id) + L" grew to " + now + L", offers a refresh");
+        t->win->after(0, [t, now, was] { if (!t->win) return; card(t->win->hwnd(), L"This page has grown to " + now, L"It began at " + was + L". Refreshing it gives most of that back, and a video goes on where it was.", { L"Refresh", L"Not now" }, [t](int i) { closeCard(); if (i || !t->view) return;
+            t->view->ExecuteScript(kLook, Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t](HRESULT, LPCWSTR j) { if (!t->win || !t->view) return S_OK; if (!j || *j != L'{') { t->win->say(L"Something is typed on that page, so it stays."); return S_OK; } t->resume = j; t->view->Reload(); return S_OK; }).Get()); }, true); }); return S_OK; }).Get());
+}
+void Optimizer::read(const Reading& r) {
+    const ULONGLONG tick = GetTickCount64(); const int idle = idleSeconds(); const bool now = want_, over = limit() && r.sum.mb > limit(); const bool quietly = quietly_; want_ = quietly_ = false; static const double cores = [] { SYSTEM_INFO si; GetSystemInfo(&si); return (double)si.dwNumberOfProcessors; }();
+    std::map<Tab*, double> by; std::map<Tab*, bool> squeezed, busy; std::map<DWORD, Was> still; int done = 0; mb_ = r.sum.mb; cpu_ = r.sum.cpu; known_ = true;
+    for (auto& p : r.all) {
+        if (!p.page) continue; const Use& u = r.each.at(p.pid); ProcessNow n; n.mb = u.mb; n.cpu = u.cpu * cores; n.idle = idle; n.held = !u.timed || (p.tabs.empty() && s_.fetchesAny());   // the first look says nothing about how busy it is; an extension may be the one that downloads
+        for (auto* t : p.tabs) {
+            const Hold why = s_.hold(*t); const bool stays = why != Hold::None && why != Hold::Priority;   // a priority tab keeps running, so its quiet memory may go. Freezing it may not
+            if (t->win && t->win->shows(t->shared_from_this())) n.front = true; if (stays) n.held = true; n.loaded = (std::max)(n.loaded, (unsigned long long)t->settled); if (stays || n.cpu > kQuiet) busy[t] = true;
+            if (p.tabs.size() == 1 && !t->loading && t->settled && startsWith(t->url, L"http")) { auto& g = grown_[t->id]; if (g.of != t->settled) g = { t->settled }; const ULONGLONG age = tick - t->settled; if (!g.base && age > 20000) g.base = u.asked; static const bool test = GetEnvironmentVariableW(L"PEEK_TEST_GROWN", nullptr, 0) > 0; if (!g.told && n.front && outgrown({ g.base, test ? u.asked * 10 : u.asked, test ? age * 60 : age })) { g.told = true; offer(t, u.asked, g.base); } } }
+        auto w = was_.find(p.pid); const Pressed* last = w == was_.end() ? nullptr : &w->second.last; bool go = now ? !n.held && n.cpu <= kQuiet * 4 && n.mb >= kWorth / 2 : maySqueeze(n, last, tick, over || on(L"nosqueeze"), on(L"noopensqueeze"), over);
+        if (w != was_.end()) { auto& k = w->second; if (!k.last.settled && tick - k.last.at > 8000) { k.last.after = n.mb; k.last.settled = true; } k.now = n.mb; still[p.pid] = k; }
+        if (go) if (HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, FALSE, p.pid)) { if (EmptyWorkingSet(h)) { auto& k = still[p.pid]; k.before = (std::max)(n.mb, k.before * .5); k.last = { tick, 0, false }; done++; } CloseHandle(h); }
+        for (auto* t : p.tabs) { by[t] += n.mb / p.tabs.size(); if (auto k = still.find(p.pid); k != still.end() && k->second.now < k->second.before * .8) squeezed[t] = true; }
     }
-    std::erase_if(cpu_, [&](auto& k) { return !spent.count(k.first); }); was_ = std::move(still); spent_ = std::move(spent); mb_ = sum; known_ = true; if (done) note("optimizer", (now ? L"squeezed on request " : L"squeezed ") + std::to_wstring(done) + L" processes, " + std::to_wstring((int)won) + L" MB");
+    was_ = std::move(still); if (done) { if (!quietly) note("optimizer", (now ? L"squeezed on request " : L"squeezed ") + std::to_wstring(done) + L" processes, at " + std::to_wstring((int)r.sum.mb) + L" MB"); if (s_.last) s_.last->after(400, [this] { s_.monitor.measure(false); }); }
+    if (!over) stuck_ = false; else if (due_ && !done) ease(r, false); due_ = false; hold(r);
     std::vector<std::pair<double, Tab*>> order; for (auto& [t, mb] : by) if (t->win) order.push_back({ mb, t }); std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first > b.first; }); tabs_.clear(); more_ = (int)(std::max)((size_t)4, order.size()) - 4;
     for (size_t i = 0; i < order.size() && i < 4; i++) { auto* t = order[i].second; const bool loud = Shared::sounds(*t); OptTab o; o.mb = order[i].first; o.icon = t->secret ? Picture() : t->icon; o.name = t->secret ? L"Private tab" : t->url.empty() ? L"New tab" : t->title.empty() ? shortAddress(t->url) : t->title;
         o.state = loud ? L"Playing" : t->win->current().get() == t ? L"Open now" : t->suspended ? L"Frozen" : busy[t] ? L"Busy" : squeezed[t] ? L"Squeezed" : L"Awake"; tabs_.push_back(std::move(o)); }
     if (int f = fill(); f / 4 != shown_ / 4 || shown_ < -1) { shown_ = f; for (auto& w : s_.windows) w->refresh(); } show();
 }
 OptView Optimizer::view() {
-    OptView v; v.mb = mb_; v.saved = saved(); v.known = known_; v.done = doneAt_ && GetTickCount64() - doneAt_ < 4000; v.quiet = on(L"nosqueeze"); v.open = on(L"noopensqueeze"); v.saver = s_.store.number[L"saver"] == 1; v.tabs = tabs_; v.more = more_;
+    OptView v; v.mb = mb_; v.cpu = cpu_; v.fill = std::clamp((int)(mb_ * 100 / (limit() ? limit() : 1500)), 0, 100); { auto& n = s_.store.number; v.limit = n[L"limit"] ? n[L"limit"] : kLimitAtFirst; v.limited = limit() > 0; v.hard = hard(); v.cpuLimit = n[L"cpulimit"] ? n[L"cpulimit"] : 50; v.cpuLimited = cpuLimit() > 0; v.most = mostLimit(); v.every = every(); v.timed = n[L"squeezetimed"] == 1; v.stuck = stuck_; v.set = [this](const wchar_t* k, int x) { set(k, x); show(); s_.monitor.measure(false); }; } v.saved = saved(); v.known = known_; v.done = doneAt_ && GetTickCount64() - doneAt_ < 4000; v.quiet = on(L"nosqueeze"); v.open = on(L"noopensqueeze"); v.saver = s_.store.number[L"saver"] == 1; v.tabs = tabs_; v.more = more_;
     v.disk = disk_; v.won = won_; v.packing = packing_; v.packed = s_.store.number[L"packed"] > 0; v.act = [this](OptAct a) { act(a); }; return v;
 }
 void Optimizer::show() { if (optimizerOpen()) updateOptimizer(view()); }
@@ -56,8 +100,7 @@ void Optimizer::act(OptAct a) {
     if (a == OptAct::Squeeze) squeeze(); else if (a == OptAct::Quiet) s_.store.flip(L"nosqueeze"); else if (a == OptAct::Open) s_.store.flip(L"noopensqueeze"); else if (a == OptAct::Saver) s_.store.flip(L"saver"); else if (a == OptAct::Pack) pack(); else if (s_.last) s_.openUrl(L"peek://monitoring/", false); show();
 }
 void Optimizer::press(Window* w) {
-    if (optimizerClosedJustNow()) return; showOptimizer(w->hwnd(), w->gaugeCorner(), view()); weigh(); look(false);
-    struct Loop { static void go(Optimizer* o, Window* w, int n) { w->after(2000, [o, w, n] { if (!optimizerOpen() || n > 900) return; o->look(false); go(o, w, n + 1); }); } }; Loop::go(this, w, 0);
+    if (optimizerClosedJustNow()) return; showOptimizer(w->hwnd(), w->gaugeCorner(), view()); weigh(); s_.monitor.watch(); s_.monitor.measure(false);
 }
 // ---- the disk ----
 static std::function<void(std::function<void()>)> laterOn(HWND hub) { return [hub](std::function<void()> f) { auto* go = new std::function<void()>(std::move(f)); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }; }

@@ -21,11 +21,12 @@ void Engine::start(const std::wstring& profile, const std::wstring& clickless, s
         Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([this, ready](HRESULT h, ICoreWebView2Environment* e) { env_ = e; ready(e ? S_OK : h); return S_OK; }).Get());
     if (FAILED(hr)) ready(hr);
 }
-void Engine::ahead(const std::wstring& profile) {
+void Engine::ahead(const std::wstring& data) {
     if (wchar_t t[4]; GetEnvironmentVariableW(L"PEEK_TEST_NO_AHEAD", t, 4)) return;
-    std::thread([profile] {
+    std::thread([data] {
         auto files = std::make_shared<std::vector<std::wstring>>(); auto take = [&](const std::wstring& dir) { WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + L"\\*").c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h == INVALID_HANDLE_VALUE) return; do if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !f.nFileSizeHigh && f.nFileSizeLow && f.nFileSizeLow < 6 << 20) files->push_back(dir + L"\\" + f.cFileName); while (FindNextFileW(h, &f)); FindClose(h); };
-        const auto web = profile + L"\\EBWebView", d = web + L"\\Default\\"; take(web); take(d.substr(0, d.size() - 1)); for (auto n : { L"Local Storage\\leveldb", L"Session Storage", L"Extension State", L"Extension Rules", L"Extension Scripts", L"Local Extension Settings", L"Service Worker\\Database", L"GPUCache", L"DawnWebGPUCache", L"DawnGraphiteCache", L"shared_proto_db", L"shared_proto_db\\metadata", L"Sync Data\\LevelDB" }) take(d + n);
+        for (auto n : { L"\\history.txt", L"\\bookmarks.json" }) files->push_back(data + n);   // Peek's own, read right after the window shows
+        const auto web = data + L"\\Profile\\EBWebView", d = web + L"\\Default\\"; take(web); take(d.substr(0, d.size() - 1)); for (auto n : { L"Local Storage\\leveldb", L"Session Storage", L"Extension State", L"Extension Rules", L"Extension Scripts", L"Local Extension Settings", L"Service Worker\\Database", L"GPUCache", L"DawnWebGPUCache", L"DawnGraphiteCache", L"shared_proto_db", L"shared_proto_db\\metadata", L"Sync Data\\LevelDB" }) take(d + n);
         std::erase_if(*files, [](auto& f) { return f.find(L"Cookies") != std::wstring::npos || f.find(L"lock") != std::wstring::npos || f.find(L"LOCK") != std::wstring::npos; });   // these are opened for one reader only: never in the engine's way
         auto at = std::make_shared<std::atomic<size_t>>(0); for (int i = 0; i < 8; i++) std::thread([files, at] {
             std::vector<char> b(256 << 10); for (size_t k; (k = (*at)++) < files->size();) { HANDLE h = CreateFileW((*files)[k].c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr); if (h == INVALID_HANDLE_VALUE) continue; DWORD n = 0; while (ReadFile(h, b.data(), (DWORD)b.size(), &n, nullptr) && n) {} CloseHandle(h); } }).detach();

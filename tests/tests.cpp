@@ -1,4 +1,5 @@
 #include "optimize/squeeze.h"
+#include "optimize/limit.h"
 #include "net/standards.h"
 #include "setup/plan.h"
 #include "tags/tags.h"
@@ -178,6 +179,16 @@ int main() {
         Pressed w{ t - 20000, 60, true }; CHECK(!maySqueeze(p, &w, t, true, true)); w.at = t - 6 * 60000; p.loaded = w.at - 60000; CHECK(maySqueeze(p, &w, t, true, true)); w.after = 190; CHECK(!maySqueeze(p, &w, t, true, true)); w.after = 60; p.loaded = t - 20000; w.at = t - 30000; CHECK(maySqueeze(p, &w, t, true, true));
         ProcessNow f; f.mb = 200; f.front = true; f.loaded = t - 20000; f.idle = 0; CHECK(!maySqueeze(f, nullptr, t, true, true)); f.idle = 4; CHECK(maySqueeze(f, nullptr, t, true, true)); CHECK(!maySqueeze(f, nullptr, t, true, false));
         Pressed o{ t - 10 * 60000, 60, true }; f.loaded = o.at - 60000; f.idle = 20; CHECK(!maySqueeze(f, &o, t, true, true)); f.idle = 50; CHECK(maySqueeze(f, &o, t, true, true));
+        Pressed g{ t - 90000, 100, true }; p.loaded = g.at - 60000; p.mb = 140; CHECK(!maySqueeze(p, &g, t, true, true)); CHECK(maySqueeze(p, &g, t, true, true, true)); p.mb = 110; CHECK(!maySqueeze(p, &g, t, true, true, true)); g.at = t - 30000; p.mb = 300; CHECK(!maySqueeze(p, &g, t, true, true, true));
+    }
+    {   // the memory limit: the gentlest first, never what is in use, and it says when nothing is left
+        const unsigned long long m = 60000; auto tab = [](int id, double mb, unsigned long long away) { TabNow t; t.id = id; t.mb = mb; t.away = away; return t; }; auto a = tab(1, 100, 20 * m), b = tab(2, 100, 30 * m), c = tab(3, 100, m);
+        CHECK(relieve(900, 1000, true, { a }).what == Ease::None); CHECK(relieve(5000, 0, true, { a }).what == Ease::None); CHECK(relieve(1100, 1000, true, { a }).what == Ease::Squeeze);
+        auto r = relieve(1100, 1000, false, { a, b, c }); CHECK(r.what == Ease::Freeze && r.tabs == (std::vector<int>{ 1, 2 })); a.frozen = b.frozen = true;
+        r = relieve(1050, 1000, false, { a, b, c }); CHECK(r.what == Ease::LetGo && r.tabs == (std::vector<int>{ 2 })); r = relieve(1150, 1000, false, { a, b, c }); CHECK(r.tabs == (std::vector<int>{ 2, 1 }));
+        b.keep = true; r = relieve(1050, 1000, false, { a, b, c }); CHECK(r.tabs == (std::vector<int>{ 1 })); a.busy = true; CHECK(relieve(1050, 1000, false, { a, b, c }).what == Ease::Stuck); CHECK(relieve(1050, 1000, false, {}).what == Ease::Stuck);
+        std::vector<TabNow> many; for (int i = 0; i < 9; i++) { auto k = tab(i, 5, 20 * m); k.frozen = true; many.push_back(k); } CHECK(relieve(3000, 1000, false, many).tabs.size() == kAtOnce);
+        CHECK(outgrown({ 400, 1100, 11 * m })); CHECK(!outgrown({ 400, 1100, 5 * m })); CHECK(!outgrown({ 600, 1100, 11 * m })); CHECK(!outgrown({ 100, 700, 11 * m })); CHECK(!outgrown({ 0, 2000, 11 * m }));
     }
  asks(); sessions(); otherGroups(); shortcutKeys(); zooms(); packs();
     wchar_t t[MAX_PATH]; GetTempPathW(MAX_PATH, t); std::wstring dir = std::wstring(t) + L"peek tests"; CreateDirectoryW(dir.c_str(), nullptr);

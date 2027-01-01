@@ -19,7 +19,6 @@
 #include <shellapi.h>
 #include <shlwapi.h>
 
-constexpr UINT_PTR kUpdateTimer = 1, kStateTimer = 2;
 
 std::wstring param(const std::wstring& url, const std::wstring& name);
 static std::wstring mb(ULONGLONG b) { return std::to_wstring(b >> 20) + L" MB"; }
@@ -55,7 +54,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     windowClass = cls; data = folder; step("process"); store.load(data); step("store"); icons.open(data + L"\\Icons"); step("icons"); { std::string z; if (readFile(data + L"\\zoom.txt", z)) zooms.read(toWide(z)); } { std::string s; Json j; if (readFile(data + L"\\home.json", s) && Json::parse(s, j)) searchWith((int)j[L"S"][L"eng"].number); } ext.askFirst(store.number[L"dlextask"] == 1); ext.door = ear.begin(data); step("ear"); ext.load(data); step("extensions"); if (!extension.empty()) pendingExt.push_back(extension);
     logStart(data + L"\\Logs"); note("peek", L"started " PEEK_VERSION); note("times", L"before this log: running after " + std::to_wstring(early.came) + L" ms, waited " + std::to_wstring(early.waited) + L" ms for the last Peek to end, files read by " + std::to_wstring(sinceLaunch()) + L" ms"); note("state", state());
     // The engine goes first. Everything below is done while it reads its own files, which takes longer than all of it together.
-    Engine::ahead(data + L"\\Profile");   // not sooner: Peek's own few files would have to queue behind it, and the window with them
+    Engine::ahead(data);   // not sooner: Peek's own few files would have to queue behind it, and the window with them
     startEngine(); for (ULONGLONG to = GetTickCount64() + 250; !engine.ready() && starting && GetTickCount64() < to;) { MsgWaitForMultipleObjects(0, nullptr, FALSE, 20, QS_ALLINPUT); MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); } }
     if (engine.ready()) engine.early(); step("engine");
     wchar_t env[32]; if (GetEnvironmentVariableW(L"PEEK_TEST_SLEEP_MS", env, 32)) { sleepMs = _wtoi(env); dropMs = sleepMs * 2; }
@@ -79,12 +78,12 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     if (std::string s; readFile(root + L"\\move-failed.txt", s)) { DeleteFileW((root + L"\\move-failed.txt").c_str()); last->after(2500, [this, why = toWide(s)] { if (last) last->say(L"Peek\u2019s folder stayed where it was. " + why); }); } else if (GetFileAttributesW((root + L"\\moved.txt").c_str()) != INVALID_FILE_ATTRIBUTES) last->after(GetEnvironmentVariableW(L"PEEK_TEST_QUIET", test, 4) ? 6000 : 60000, [this] { if (!waking) std::thread([r = root] { sweepMoved(r); }).detach(); });
     for (auto& x : windows) if (x.get() != front) x->start(false);
     if (phone) front->setPhone(true);
-    front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kPulse, 10000, nullptr); SetTimer(hub, kPulseSoon, 3000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
+    front->start(!under); if (under) SetWindowPos(front->hwnd(), HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); last = front; SetTimer(hub, kUpdateTimer, 4000, nullptr); SetTimer(hub, kPulse, 10000, nullptr); optimizer.arm(); SetTimer(hub, kPulseSoon, 3000, nullptr); SetTimer(hub, kStateTimer, 5 * 60 * 1000, nullptr);
     if (engine.ready()) { last->engineReady(); for (auto& w : windows) if (w.get() != last) w->engineReady(); } step("show"); memory.begin(); step("memory");   // history can be long, so it is read behind the window, not in front of it
     // Each kind of file has its own icon since 0.10.9. Windows leaves types chosen before that on the web page icon, so say so once.
     if (refreshFileTypes() && me == kMain && store.number[L"iconsaid"] != 1) if (auto old = oldIconTypes(); !old.empty()) { store.number[L"iconsaid"] = 1; store.saveNumbers(); std::wstring list; for (auto& e : old) list += (list.empty() ? L"" : L", ") + e; last->after(5000, [this, list] {
         if (last) card(last->hwnd(), L"Files have their own icons now", L"Windows asks you to choose Peek once more for " + list + L". Until then they show the web page icon.", { L"Open Settings", L"Later" }, [this](int i) { closeCard(); if (i == 0) ShellExecuteW(nullptr, L"open", L"ms-settings:defaultapps?registeredAppUser=Peek", nullptr, nullptr, SW_SHOW); }, true); }); }
-    if (logEndedBadly()) failed("last-run", L"Peek stopped unexpectedly last time", L"Your tabs are back. The log of that run may show why.", L"no goodbye in the run before this one");
+    if (logEndedBadly()) { optimizer.careful(); failed("last-run", L"Peek stopped unexpectedly last time", L"Your tabs are back. The log of that run may show why.", L"no goodbye in the run before this one"); }
     return true;
 }
 Window* Shared::open(const RECT* at, bool floating) { auto w = std::make_unique<Window>(*this); if (!w->create(at, floating)) return nullptr; windows.push_back(std::move(w)); auto* n = windows.back().get(); if (!floating) { if (!main) main = n; for (auto& o : windows) o->refresh(); } return n; }
@@ -204,6 +203,7 @@ void Shared::homeAsked(Tab* from, const std::wstring& what, const std::wstring& 
     else if (what == L"group") openGroup(_wtoi(id.c_str()));
     else if (what == L"shortcut") { size_t n = id.find(L'\n'); if (n == std::wstring::npos) return; auto u = toUrl(id.substr(n + 1)); if (!u.empty() && !pageShortcut(id.substr(0, n), u)) w->say(L"The shortcut couldn't be made."); }
 }
+void Shared::firstPage(const wchar_t* what) { if (came) return; came = true; note("times", std::wstring(what) + L" after " + std::to_wstring(sinceLaunch()) + L" ms"); step("page"); note("times", L"steps: " + steps()); }
 void Shared::tellMonitor(const std::wstring& j) { for (auto& w : windows) for (int i = 0; i < w->count(); i++) if (auto t = w->tab(i); t->view && startsWith(t->url, L"peek://monitoring")) t->view->PostWebMessageAsJson(j.c_str()); }
 std::wstring Shared::downloadFolder() const {
     std::string f; if (readFile(data + L"\\download-folder.txt", f)) { auto w = trim(toWide(f)); if (GetFileAttributesW(w.c_str()) != INVALID_FILE_ATTRIBUTES) return w; }   // a folder that is gone falls back to Downloads
@@ -398,7 +398,7 @@ LRESULT CALLBACK Shared::hubProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_COPYDATA: { auto* c = (COPYDATASTRUCT*)l; if (c->dwData != kOpenMessage || c->cbData % 2 || c->cbData > 1 << 20 || s->windows.empty()) return FALSE; s->receive(std::wstring((const wchar_t*)c->lpData, c->cbData / 2)); return TRUE; }
     case WM_HOTKEY: if ((int)w > kHotKeys) s->shortcuts.hot((int)w - kHotKeys); return 0;
     case WM_INPUT: s->pilot.input((HRAWINPUT)l); break;
-    case WM_TIMER: if (w == kSavingTimer) { s->saving.tick(); return 0; } if (w == kPriorityTimer) { s->priority.tick(); return 0; } if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kPulse || w == kPulseSoon) { if (w == kPulseSoon) KillTimer(h, w); s->monitor.pulse(); if (w == kPulse) s->optimizer.tick(); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
+    case WM_TIMER: if (w == kSavingTimer) { s->saving.tick(); return 0; } if (w == kPriorityTimer) { s->priority.tick(); return 0; } if (w == kPilotTimer) { s->pilot.tick(); return 0; } if (w == kSqueezeTimer) { s->optimizer.onTimer(); return 0; } if (w == kLive) { s->monitor.live(); s->monitor.watch(); return 0; } if (w == kPulse || w == kPulseSoon) { if (w == kPulseSoon) KillTimer(h, w); if (w == kPulse) s->optimizer.tick(); s->monitor.measure(false); return 0; } if (w == kStateTimer) { s->pilot.prune(); note("state", s->state()); s->updater.tick(); s->keeper.tick(); s->shield.tick(); } if (w == kUpdateTimer && s->ext.attached()) { KillTimer(h, kUpdateTimer); s->lookForUpdates(); s->updater.tick(); s->keeper.tick(); } return 0;
     case WM_WTSSESSION_CHANGE: if (w == WTS_SESSION_LOCK) { s->locked = true; s->keeper.askAgain(); } else if (w == WTS_SESSION_UNLOCK) s->locked = false; return 0;
     case kKeeperNews: { std::unique_ptr<KeeperNews> n((KeeperNews*)l); s->keeper.news(std::move(*n)); return 0; }
     case kLater: { std::unique_ptr<std::function<void()>> f((std::function<void()>*)l); (*f)(); return 0; }

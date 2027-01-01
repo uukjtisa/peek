@@ -1,5 +1,6 @@
 // Tabs that are never slowed down, and, if the user wants, tabs whose page never notices that they left.
 #pragma once
+#include "app/timers.h"
 #include <map>
 #include <memory>
 #include <set>
@@ -12,7 +13,6 @@ struct Prior {
     int kind = 0, life = 0, often = 60, vary = 30, quit = 0; bool scroll = true, pan = true, clicks = false; std::wstring rec;   // kind: 1 full speed, 2 the page also thinks the user is there. life: 0 until Peek closes, 1 after a restart too, 2 always for this site. rec: a recording's name
                                                                                                                                    // often: seconds between two signs. vary: how far from it, in percent. quit: minutes after the user left, 0 never
 };
-constexpr UINT_PTR kPriorityTimer = 7741;
 class Priority {
 public:
     using TabRef = std::shared_ptr<Tab>;

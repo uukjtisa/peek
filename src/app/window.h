@@ -45,7 +45,8 @@ struct Tab : std::enable_shared_from_this<Tab> {
     ULONGLONG floatAsked = 0; int floatW = 0, floatH = 0; std::weak_ptr<Tab> child; ULONGLONG childAt = 0;
     std::vector<std::function<void()>> onView;
     // What is left of a tab that was let go: a picture, where it was scrolled to, and its back/forward list.
-    std::vector<BYTE> ghost; Picture shown; double scroll = 0; std::vector<std::wstring> past, future; bool waking = false, leaving = false;
+    std::vector<BYTE> ghost; Picture shown; double scroll = 0; std::wstring resume;   // resume: where a page was, for after a refresh Peek offered (Optimizer::offer)
+    std::vector<std::wstring> past, future; bool waking = false, leaving = false;
 };
 using TabPtr = std::shared_ptr<Tab>;
 

@@ -1,5 +1,6 @@
 // What every Peek window shares: one engine, one set of extensions, one memory of tabs and pages.
 #pragma once
+#include "app/timers.h"
 #include <set>
 #include "app/ear.h"
 #include "app/google.h"
@@ -92,6 +93,7 @@ struct Shared {
     std::wstring dlWords; int dlShown = 150;   // what the downloads page shows of a long list
     void tellParts(); void tellSettingsPages(const std::wstring& json); void weighStorage(); void storageAsked(Window* w, const std::wstring& what); void moveTo(Window* w, const std::wstring& to); void redDot();   // redDot: puts it in, or its new version, once its part is here
     void tellUpdate(); bool quitting = false; void quit();           // closes every window at once, all of them saved
+    void firstPage(const wchar_t* what); bool came = false;     // what the user was waiting for at the start is there: the home screen or the page in front, never the spare
     void tellMonitor(const std::wstring& json);                  // only peek://monitoring
     std::wstring downloadFolder() const; void downloadAsked(const std::wstring& what); void savedBy(const std::wstring& news, bool secret); void fetchAgain(const std::wstring& path); std::wstring againUrl; std::vector<Source> againFrom;   // a download being started again, and where the first one came from
     void keptBy(const std::wstring& news, bool secret); void keep(std::wstring path, const std::wstring& link, bool folder, long long at, bool secret); void missedBy(const std::string& list, bool secret);   // missedBy: what RedDot saved while Peek didn't hear it
@@ -110,5 +112,4 @@ struct Shared {
 };
 bool missing(const std::wstring& path);   // is that file gone? Never asks a drive on the network
 enum HubMessage { kStoreDone = WM_APP + 1, kEngineGone, kWindowGone, kPageNews, kUpdateNews, kKeeperNews, kLater };
-constexpr UINT_PTR kPilotTimer = 3, kPulse = 4, kPulseSoon = 5;   // for Monitoring's graphs
 void copyText(HWND h, const std::wstring& s);
