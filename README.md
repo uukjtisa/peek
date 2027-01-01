@@ -105,7 +105,9 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   Five of them have nights of their own, with fireflies, lanterns or a glowing tide, and can follow your clock. Right-click for only the background, like a live wallpaper.
   Or use your own pictures and videos: drop them on the home screen, or right-click a picture on any site. Several can take turns.
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
-- **Optimizer.** The gauge in the bar shows how much memory Peek uses. Quiet tabs are squeezed by themselves and keep running, and Peek's own folder is packed smaller on the disk.
+- **Optimizer.** The gauge in the bar shows how much memory Peek uses, live. Quiet tabs are squeezed by themselves and keep running, and Peek's own folder is packed smaller on the disk.
+- **Limits.** A memory limit (1 GB at first) that Peek does all it can to stay under: it squeezes, then freezes, then lets go of tabs you don't use, never the one you're on. A hard memory limit, a processor limit
+  and a squeeze timer are there if you want them, with what they cost written beside them.
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
   and a check that shows whether a bad connection is your PC, router or provider. Its graphs keep the whole session: drag the strip below one to look back.
@@ -165,9 +167,9 @@ seven starts, with a profile used once before. Your pages and PC will differ.
 
 With 12 tabs and one in use, **Save memory** took Peek 0.8 from 513 MB to 188 MB.
 
-Since 0.26, quiet tabs are also squeezed: Windows compresses the memory a page isn't touching, and the page goes on running. Busy pages, sound,
-video and downloads are left alone. Two public pages went from 272 to 147 MB that way. Peek's folder is packed with Windows' own file compression
-once a week while nobody is at the PC (320 MB became 184 in a test); nothing is deleted.
+Quiet tabs are also squeezed: Windows compresses the memory a page isn't touching, and the page goes on running. If it grows back, Peek tries again after twice the wait,
+until it stays small. With eight made pages that never change, Peek went from 436 to 257 MB after two minutes, at the same processor use. Busy pages, sound, video and
+downloads are left alone. Peek's folder is packed with Windows' own file compression once a week while nobody is at the PC; nothing is deleted.
 
 A tab out of sight is frozen after 5 minutes. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
 let go after 10. A picture stays and shows the moment you come back, while the page loads behind it at the same scroll

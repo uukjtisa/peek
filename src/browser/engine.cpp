@@ -23,6 +23,7 @@ void Engine::start(const std::wstring& profile, const std::wstring& clickless, s
 }
 void Engine::ahead(const std::wstring& data) {
     if (wchar_t t[4]; GetEnvironmentVariableW(L"PEEK_TEST_NO_AHEAD", t, 4)) return;
+    // Eight at a time, in any order. One sweep in the order they lie on the disk reads them a quarter faster by itself, but made real starts a second slower: the engine then waits its turn.
     std::thread([data] {
         auto files = std::make_shared<std::vector<std::wstring>>(); auto take = [&](const std::wstring& dir) { WIN32_FIND_DATAW f; HANDLE h = FindFirstFileExW((dir + L"\\*").c_str(), FindExInfoBasic, &f, FindExSearchNameMatch, nullptr, FIND_FIRST_EX_LARGE_FETCH); if (h == INVALID_HANDLE_VALUE) return; do if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && !f.nFileSizeHigh && f.nFileSizeLow && f.nFileSizeLow < 6 << 20) files->push_back(dir + L"\\" + f.cFileName); while (FindNextFileW(h, &f)); FindClose(h); };
         for (auto n : { L"\\history.txt", L"\\bookmarks.json" }) files->push_back(data + n);   // Peek's own, read right after the window shows

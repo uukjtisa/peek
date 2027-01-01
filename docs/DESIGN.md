@@ -38,7 +38,7 @@ The approved picture is `design/peek-bar-mock.html`. `scripts/check-design.py` h
 - Marking a part of the page (`ui/snip`): the page freezes under a dim, the box is clear with an accent edge, and its one action sits just below it.
 - Zoom: a pill of 246 by 42 under the bar, right, where the downloads list also opens. Percentage in 14 semibold, smaller, bigger, Reset. It leaves 1.9 s after the last change, stays while pointed at, and never takes the keyboard.
 - Starting: never an empty window. The home screen's last picture, or Peek's mark at 56 px with one dim line under it once it takes longer than about half a second.
-- The Optimizer's panel (`ui/optimizer_panel`) is 344 wide like the shield's: one big number, one filled button, switches of 38 by 20, then the tabs that use the most. The gauge has no number and no colour; it only fills.
+- The Optimizer's panel (`ui/optimizer_panel`) is 344 wide like the shield's: one big number, one filled button, switches of 38 by 20, two of them with a slider under them, then the tabs that use the most (fewer on a low screen). The gauge has no number and no colour; it only fills.
 - **Private is a shape and a darkness, never a colour.** Groups own the colours and the solid lines. A private tab is near-black in both themes, has a
   dashed edge and the mask in front, everywhere a tab is drawn: bar, side tabs, tab list, split. The mask never gives way to a speaker or a spinner.
 - **The call window** (`peek://call`) and the setup window use the same cards, radius 10 to 14, and one filled button at most.

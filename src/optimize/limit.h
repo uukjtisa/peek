@@ -4,7 +4,7 @@
 #include <vector>
 
 constexpr int kLimitAtFirst = 1000, kLimitLeast = 300;          // MB
-constexpr unsigned long long kFreezeAfter = 2 * 60 * 1000, kLetGoAfter = 10 * 60 * 1000;
+constexpr unsigned long long kFreezeAfter = 30 * 1000, kLetGoAfter = 5 * 60 * 1000;
 constexpr size_t kAtOnce = 3;                                   // tabs let go in one round: the next reading says whether more must go
 
 struct TabNow { int id = 0; double mb = 0; bool busy = false, keep = false, frozen = false; unsigned long long away = 0; };   // busy: on screen, or held for any reason. keep: may be frozen, never let go. away: ms since it was looked at

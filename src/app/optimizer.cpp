@@ -22,6 +22,7 @@ void Optimizer::tick() {
     if (packing_ < 0 && today() - s_.store.number[L"packed"] >= 7 && on(L"nosqueeze") && !s_.waking && !s_.guest() && idleSeconds() > 120) pack();   // once a week, while nobody is there: folders that came later get their mark, and files that were in use
 }
 void Optimizer::squeeze() { doneAt_ = GetTickCount64(); want_ = true; s_.monitor.measure(false); if (s_.last) s_.last->after(4200, [this] { show(); }); }
+static bool growTest() { static const bool on = GetEnvironmentVariableW(L"PEEK_TEST_GROWN", nullptr, 0) > 0; return on; }
 static int mostLimit() { static const int most = [] { MEMORYSTATUSEX m{ sizeof m }; GlobalMemoryStatusEx(&m); return std::clamp((int)(m.ullTotalPhys / 1048576 / 2 / 100 * 100), 2000, 16000); }(); return most; }   // half of the PC's memory
 int Optimizer::limit() const { auto& n = s_.store.number; if (!on(L"nolimit")) return 0; auto i = n.find(L"limit"); return std::clamp(i == n.end() || !i->second ? kLimitAtFirst : i->second, kLimitLeast, mostLimit()); }
 int Optimizer::cpuLimit() const { auto& n = s_.store.number; auto i = n.find(L"cpulimited"); if (i == n.end() || i->second != 1) return 0; i = n.find(L"cpulimit"); return std::clamp(i == n.end() || !i->second ? 50 : i->second, 5, 95); }
@@ -63,7 +64,7 @@ void Optimizer::listen() {
 }
 // Typed text or a page in full screen is never interrupted. A video goes on where it was: the new page waits for the one of the same length, so an ad in front of it is left alone.
 void Optimizer::offer(Tab* tab, double mb, double base) {
-    auto t = tab->shared_from_this(); if (!t->view || !t->win || t->win->fullScreen() || GetForegroundWindow() != t->win->hwnd() || t->box) { grown_[t->id].told = false; return; }
+    auto t = tab->shared_from_this(); if (!t->view || !t->win || t->win->fullScreen() || (GetForegroundWindow() != t->win->hwnd() && !growTest()) || t->box) { grown_[t->id].told = false; return; }
     static const wchar_t* const kLook = L"(()=>{if([...document.querySelectorAll('input,textarea')].some(e=>!['hidden','checkbox','radio','submit','button','search'].includes(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]')].some(e=>e.textContent.trim()))return 0;const v=[...document.querySelectorAll('video')].filter(v=>isFinite(v.duration)&&v.duration>0).sort((a,b)=>b.clientWidth-a.clientWidth)[0];return{t:v?v.currentTime:0,d:v?v.duration:0,p:!!v&&!v.paused,y:scrollY}})()";
     auto gb = [](double v) { wchar_t b[32]; v >= 1000 ? swprintf_s(b, L"%.1f GB", v / 1000) : swprintf_s(b, L"%.0f MB", v); return std::wstring(b); };
     t->view->ExecuteScript(kLook, Callback<ICoreWebView2ExecuteScriptCompletedHandler>([this, t, now = gb(mb), was = gb(base)](HRESULT, LPCWSTR j) { if (!j || *j != L'{' || !t->win) return S_OK; note("optimizer", L"tab " + std::to_wstring(t->id) + L" grew to " + now + L", offers a refresh");
@@ -78,14 +79,14 @@ void Optimizer::read(const Reading& r) {
         for (auto* t : p.tabs) {
             const Hold why = s_.hold(*t); const bool stays = why != Hold::None && why != Hold::Priority;   // a priority tab keeps running, so its quiet memory may go. Freezing it may not
             if (t->win && t->win->shows(t->shared_from_this())) n.front = true; if (stays) n.held = true; n.loaded = (std::max)(n.loaded, (unsigned long long)t->settled); if (stays || n.cpu > kQuiet) busy[t] = true;
-            if (p.tabs.size() == 1 && !t->loading && t->settled && startsWith(t->url, L"http")) { auto& g = grown_[t->id]; if (g.of != t->settled) g = { t->settled }; const ULONGLONG age = tick - t->settled; if (!g.base && age > 20000) g.base = u.asked; static const bool test = GetEnvironmentVariableW(L"PEEK_TEST_GROWN", nullptr, 0) > 0; if (!g.told && n.front && outgrown({ g.base, test ? u.asked * 10 : u.asked, test ? age * 60 : age })) { g.told = true; offer(t, u.asked, g.base); } } }
+            if (p.tabs.size() == 1 && !t->loading && t->settled && startsWith(t->url, L"http")) { auto& g = grown_[t->id]; if (g.of != t->settled) g = { t->settled }; const ULONGLONG age = tick - t->settled; if (!g.base && age > 20000) g.base = u.asked; const bool test = growTest(); if (!g.told && n.front && outgrown({ g.base, test ? u.asked * 10 : u.asked, test ? age * 60 : age })) { g.told = true; offer(t, u.asked, g.base); } } }
         auto w = was_.find(p.pid); const Pressed* last = w == was_.end() ? nullptr : &w->second.last; bool go = now ? !n.held && n.cpu <= kQuiet * 4 && n.mb >= kWorth / 2 : maySqueeze(n, last, tick, over || on(L"nosqueeze"), on(L"noopensqueeze"), over);
-        if (w != was_.end()) { auto& k = w->second; if (!k.last.settled && tick - k.last.at > 8000) { k.last.after = n.mb; k.last.settled = true; } k.now = n.mb; still[p.pid] = k; }
-        if (go) if (HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, FALSE, p.pid)) { if (EmptyWorkingSet(h)) { auto& k = still[p.pid]; k.before = (std::max)(n.mb, k.before * .5); k.last = { tick, 0, false }; done++; } CloseHandle(h); }
+        if (w != was_.end()) { auto& k = w->second; if (!k.last.settled && tick - k.last.at > 300) { k.last.after = n.mb; k.last.settled = true; } k.now = n.mb; still[p.pid] = k; }
+        if (go) if (HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA, FALSE, p.pid)) { if (EmptyWorkingSet(h)) { auto& k = still[p.pid]; k.before = (std::max)(n.mb, k.before * .5); k.last = pressedAgain(last, n.loaded, tick); done++; } CloseHandle(h); }
         for (auto* t : p.tabs) { by[t] += n.mb / p.tabs.size(); if (auto k = still.find(p.pid); k != still.end() && k->second.now < k->second.before * .8) squeezed[t] = true; }
     }
     was_ = std::move(still); if (done) { if (!quietly) note("optimizer", (now ? L"squeezed on request " : L"squeezed ") + std::to_wstring(done) + L" processes, at " + std::to_wstring((int)r.sum.mb) + L" MB"); if (s_.last) s_.last->after(400, [this] { s_.monitor.measure(false); }); }
-    if (!over) stuck_ = false; else if (due_ && !done) ease(r, false); due_ = false; hold(r);
+    if (!over) stuck_ = false; else if (due_) ease(r, false); due_ = false; hold(r);
     std::vector<std::pair<double, Tab*>> order; for (auto& [t, mb] : by) if (t->win) order.push_back({ mb, t }); std::sort(order.begin(), order.end(), [](auto& a, auto& b) { return a.first > b.first; }); tabs_.clear(); more_ = (int)(std::max)((size_t)4, order.size()) - 4;
     for (size_t i = 0; i < order.size() && i < 4; i++) { auto* t = order[i].second; const bool loud = Shared::sounds(*t); OptTab o; o.mb = order[i].first; o.icon = t->secret ? Picture() : t->icon; o.name = t->secret ? L"Private tab" : t->url.empty() ? L"New tab" : t->title.empty() ? shortAddress(t->url) : t->title;
         o.state = loud ? L"Playing" : t->win->current().get() == t ? L"Open now" : t->suspended ? L"Frozen" : busy[t] ? L"Busy" : squeezed[t] ? L"Squeezed" : L"Awake"; tabs_.push_back(std::move(o)); }
@@ -109,8 +110,8 @@ void Optimizer::pack() {
     if (packing_ >= 0) { *stop_ = true; return; } stop_ = std::make_shared<std::atomic<bool>>(false); packing_ = 0; note("optimizer", L"packing the folder"); show();
     std::thread([this, root = s_.root, data = s_.data, later = laterOn(s_.hub), stop = stop_] {
         SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); const auto web = data + L"\\Profile\\EBWebView\\"; int said = 0;
-        // Only what gains by it. Pictures and videos the engine keeps (Cache) are compressed already, and its databases are written all the time.
-        std::vector<std::wstring> dirs = { web + L"Default\\Code Cache", web + L"Default\\Service Worker\\CacheStorage", web + L"Default\\Service Worker\\ScriptCache", web + L"Subresource Filter", data + L"\\Extensions", root + L"\\Backup", data + L"\\App icons", data + L"\\Logs" };
+        // Only what gains by it. Pictures and videos the engine keeps (Cache) are compressed already, and its databases are written all the time. Nothing the start reads is packed: whether that would be slower can't be told without starting the PC again.
+        std::vector<std::wstring> dirs = { web + L"Default\\Code Cache", web + L"Default\\Service Worker\\CacheStorage", web + L"Default\\Service Worker\\ScriptCache", root + L"\\Backup", data + L"\\App icons", data + L"\\Logs" };
         long long won = packFolders(dirs, *stop, [&](int percent) { if (percent == said) return; said = percent; later([this, percent, stop] { if (stop == stop_ && packing_ >= 0) { packing_ = percent; show(); } }); });
         later([this, won, stop] { packing_ = -1; if (!*stop) { s_.store.number[L"packed"] = today(); s_.store.saveNumbers(); } note("optimizer", (*stop ? L"packing stopped, " : L"packed, ") + std::to_wstring(won >> 20) + L" MB less"); weigh(); show(); });
     }).detach();
