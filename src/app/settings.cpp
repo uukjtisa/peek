@@ -27,7 +27,7 @@ static void searchEngine(Shared& s, int e) {   // the home screen keeps it, with
     searchWith(e); s.tellHome();
 }
 void Window::settingsAsked(const TabPtr& t, const std::wstring& what, const std::wstring& id) {
-    auto& n = store_.number; auto flip = [&](const wchar_t* k) { n[k] = n[k] == 1 ? 0 : 1; store_.saveNumbers(); }; int v = std::clamp(_wtoi(id.c_str()), 0, 9);
+    auto& n = store_.number; auto flip = [&](const wchar_t* k) { store_.flip(k); }; int v = std::clamp(_wtoi(id.c_str()), 0, 9);
     if (what == L"closenext" || what == L"startnew") { n[what] = v == 1; store_.saveNumbers(); }
     else if (what == L"pinsplit") splitPins(s_, (std::min)(v, 2)); else if (what == L"warn") flip(L"nowarn"); else if (what == L"guard") flip(L"nofetchguard");
     else if (what == L"theme") { n[L"theme"] = (std::min)(v, 2); store_.saveNumbers(); s_.applyTheme(); }

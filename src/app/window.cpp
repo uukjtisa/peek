@@ -694,13 +694,11 @@ void Window::letGoNow(const TabPtr& t) {
     rest(t, true, [t, open](const wchar_t* why) { if (!t->win) return; if (open) t->win->select(t->win->indexOf(t.get())); t->win->say(why); });
 }
 void Window::rest(const TabPtr& t, bool drop, std::function<void(const wchar_t*)> kept) {
-    if (kept && t->loading) { kept(L"That tab is still loading, so it stays."); return; }
-    if (shows(t) || !t->ctl || t->loading || t->leaving) return;
+    const Hold why = s_.hold(*t); if (kept && why == Hold::Loading) { kept(holdSays(why)); return; }
+    if (shows(t) || !t->ctl || why == Hold::Loading || why == Hold::Leaving) return;
     if (t->home) { dropView(t); return; }   // it holds nothing, and is back in a moment
-    if (s_.fetchesOn(*t)) { t->seen = GetTickCount64(); if (kept) kept(L"RedDot is downloading on that tab, so it stays."); return; }
+    if (why != Hold::None && !(kept && why == Hold::Priority)) { t->seen = GetTickCount64(); if (kept) kept(holdSays(why)); return; }   // the user may let go of a priority tab by hand
     if (drop && !kept && (t->pinned || isLocalSite(t->url))) return;
-    if (auto c = t->child.lock(); c && c->win && c->win->floating()) { if (kept) kept(L"Its floating player is open, so it stays."); return; }
-    ComPtr<ICoreWebView2_8> v8; BOOL loud = FALSE; if (SUCCEEDED(t->view.As(&v8))) v8->get_IsDocumentPlayingAudio(&loud); if (loud) { t->seen = GetTickCount64(); if (kept) kept(L"That tab is playing sound, so it stays."); return; }
     if (t->suspended) { if (drop) letGo(t); return; }   // checked before it was frozen, and nothing ran since
     t->view->ExecuteScript(L"[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended)||[...document.querySelectorAll('input,textarea')].some(e=>!['hidden','checkbox','radio','submit','button'].includes(e.type)&&e.value!==e.defaultValue)||[...document.querySelectorAll('[contenteditable=\"\"],[contenteditable=true]')].some(e=>e.textContent.trim())",
         Callback<ICoreWebView2ExecuteScriptCompletedHandler>([t, drop, kept](HRESULT, LPCWSTR r) {   // the tab may have changed windows, or closed, by the time its page answers
@@ -715,8 +713,7 @@ void Window::sleepTabs() {
     if (s_.downloads) return;
     bool saver = store_.number[L"saver"] == 1;   // the user's switch: with it off a tab is only ever frozen, so nothing on a page is lost
     for (int i = 0; i < count(); i++) {
-        auto t = tabs_[i]; if (auto c = t->child.lock(); c && c->win && c->win->floating()) { t->seen = now; continue; }   // its floating player runs on this page
-        if (s_.priority.on(*t) || s_.fetchesOn(*t)) { t->seen = now; continue; }   // never slowed down
+        auto t = tabs_[i]; if (s_.hold(*t) != Hold::None) { t->seen = now; continue; }   // busy in some way: its time starts again
         if (shows(t) || !t->ctl || t->loading || t->leaving || now - t->seen < (std::min)(sleepMs, dropMs)) continue;
         bool drop = saver && !t->secret && now - t->seen >= dropMs && !t->pinned && !isLocalSite(t->url); if (t->suspended && !drop) continue;
         rest(t, drop);
@@ -883,7 +880,7 @@ void Window::moreMenu() {
     for (auto& k : r) { k.more = k.id == 20 || k.id == 15 || k.id == 28; k.stays = k.id == 1 || k.id == 2 || k.id == 13; }
     showMenu(h_, kMoreMenu, bar_.below(Part::More, 0, true), true, 290, r, [this](int id) {
         switch (id) { case 1: setPhone(!phone_); moreMenu(); break; case 2: setPin(!pinned_); moreMenu(); break; case 41: s_.optimizer.press(this); break;   // switches leave the menu open
-            case 13: { auto& on = store_.number[L"saver"]; on = on != 1; store_.saveNumbers(); moreMenu(); break; }
+            case 13: store_.flip(L"saver"); moreMenu(); break;
             case 27: { double z = 1; if (current()->ctl) current()->ctl->get_ZoomFactor(&z); showZoom(current(), z, true); break; } case 24: addSecret(L""); break; case 25: s_.openUrl(L"peek://history/", false); break; case 26: s_.openUrl(L"peek://bookmarks/", false); break;
             case 3: setHidden(!hidden_); break; case 4: s_.tools.open(current()); break; case 5: s_.openUrl(L"peek://extensions/", false); break; case 11: { auto wanted = storeId(current()->url); if (!wanted.empty()) { say(L"Getting the extension\u2026"); ext_.fetchFromStore(s_.hub, kStoreDone, wanted); } break; } case 6: s_.openUrl(L"peek://accounts/", false); break; case 18: s_.openUrl(L"peek://settings/", false); break; case 19: press(Part::Forward, 0); break; case 20: profileMenu(); break; case 28: looksMenu(); break; case 22: after(150, [this] { searchPart(); }); break; case 23: navigate(current(), s_.google.translatePage(current()->url)); break; case 21: say(s_.pageShortcut(current()->title, current()->url) ? L"Added to the desktop." : L"The shortcut couldn't be made."); break; case 7: setDefault(); break; case 14: s_.openUrl(L"peek://log/", false); break; case 15: groupsMenu(); break; case 17: s_.openUrl(L"peek://about/", false); break; case 16: s_.openUrl(L"peek://monitoring/", false); break; case 8: newWindow(); break; case 12: closeAll(); break; case 9: openFile(); break; case 10: s_.openUrl(L"peek://downloads/", false); break; } });
 }

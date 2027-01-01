@@ -90,7 +90,7 @@ void Monitor::measure() {
         spent_ = std::move(spent); when_ = t;
         auto q = [](const std::wstring& v) { return jsonQuote(v); }; std::wstring j = L"{\"stats\":{\"tabs\":["; bool first = true; ULONGLONG tick = GetTickCount64();
         for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) {
-            auto k = w->tab(i); bool front = k == w->current(); BOOL loud = FALSE; ComPtr<ICoreWebView2_8> v8; if (k->view && SUCCEEDED(k->view.As(&v8))) v8->get_IsDocumentPlayingAudio(&loud);
+            auto k = w->tab(i); bool front = k == w->current(); bool loud = Shared::sounds(*k);
             const wchar_t* state = front ? L"open" : loud ? L"playing" : !k->ctl ? L"let go" : k->suspended ? L"frozen" : L"awake"; auto u = tabs[k.get()];
             j += (first ? L"{\"id\":" : L",{\"id\":") + std::to_wstring(k->id) + L",\"n\":" + q(k->secret ? L"Private tab" : k->title.empty() ? k->url.empty() ? L"New tab" : shortAddress(k->url) : k->title) + L",\"u\":" + q(k->secret ? L"" : k->url) + L",\"s\":\"" + state + L"\",\"m\":" + num(u.mb) + L",\"c\":" + num(u.cpu, 2) + L",\"k\":\"" + (k->pinned ? L"pinned" : !k->url.empty() && isLocalSite(k->url) ? L"local" : L"") + L"\",\"a\":" + std::to_wstring(front ? 0 : (tick - k->seen) / 1000) + L"}"; first = false; }
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
@@ -152,7 +152,7 @@ void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id)
     if (what == L"undo") return bringBack();
     if (what == L"graphs") { auto& slide = s_.store.number[L"graphslide"]; slide = slide != 1; s_.store.saveNumbers(); return; }
     if (what == L"graphs-tie") { auto& apart = s_.store.number[L"graphsapart"]; apart = apart != 1; s_.store.saveNumbers(); return; }
-    if (what == L"saver") { auto& on = s_.store.number[L"saver"]; on = on != 1; s_.store.saveNumbers(); return measure(); }
+    if (what == L"saver") { s_.store.flip(L"saver"); return measure(); }
     if (what == L"folder") { ShellExecuteW(nullptr, L"explore", s_.data.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
     if (what == L"page") { if (id == L"passwords") s_.openUrl(L"peek://accounts/#bring", false); else if (id == L"extensions" || id == L"downloads" || id == L"log" || id == L"monitoring" || id == L"accounts" || id == L"about" || id == L"shield" || id == L"settings" || id == L"agents" || id == L"games" || id == L"extras" || id == L"shortcuts" || id == L"import" || id == L"welcome" || id == L"history" || id == L"bookmarks") s_.openUrl(L"peek://" + id + L"/", false); return; }
     std::vector<int> ids; for (auto& f : split(id, L',')) if (int n = _wtoi(f.c_str())) ids.push_back(n);

@@ -63,7 +63,7 @@ bool Shared::begin(const std::wstring& cls, const std::wstring& folder, const st
     WNDCLASSW w{}; w.lpszClassName = windowClass.c_str(); w.lpfnWndProc = hubProc; w.hInstance = GetModuleHandleW(nullptr); RegisterClassW(&w);
     hub = CreateWindowExW(WS_EX_TOOLWINDOW, windowClass.c_str(), L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, w.hInstance, this); if (!hub) return false;
     // The engine wakes while the window is being made. Its answer waits for the message loop, so the window is there by then.
-    parts.begin(); step("parts"); importer.begin(); step("importer"); extras.begin(); step("extras"); priority.begin(); step("priority"); room.begin(); step("room"); priv.begin(); step("priv"); looks.begin(); step("looks"); shortcuts.begin(); step("shortcuts"); tools.begin(); step("tools"); updater.begin(); step("updater"); if (last && !guest()) last->after(90000, [d = data + L"\\Extensions"] { std::thread([d] { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN); if (auto n = pressFolder(d); n > 1 << 20) note("storage", L"extensions take " + std::to_wstring(n >> 20) + L" MB less on the disk"); }).detach(); }); keeper.begin(); step("keeper"); shield.begin(); step("shield"); pilot.begin(); step("pilot"); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); step("hooks"); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
+    parts.begin(); step("parts"); importer.begin(); step("importer"); extras.begin(); step("extras"); priority.begin(); step("priority"); room.begin(); step("room"); priv.begin(); step("priv"); looks.begin(); step("looks"); shortcuts.begin(); step("shortcuts"); tools.begin(); step("tools"); updater.begin(); step("updater"); keeper.begin(); step("keeper"); shield.begin(); step("shield"); pilot.begin(); step("pilot"); WTSRegisterSessionNotification(hub, NOTIFY_FOR_THIS_SESSION); hookExtensions(); step("hooks"); chooseTheme(store.number[L"theme"]); refreshTheme(); auto session = store.session;
     if (store.number[L"startnew"] == 1) { for (auto& v : session) for (auto& p : v.tabs) if (!p.group && p.url != kHome) closed.push_back({ p }); session.clear(); for (auto& g : store.groups) g->open = false; }   // Ctrl+Shift+T still brings the tabs back, and groups stay saved
     { std::vector<Closed> before; for (auto& v : store.closedWindows()) if (!v.tabs.empty()) before.push_back({ {}, std::make_shared<SavedWindow>(v) }); closed.insert(closed.begin(), before.begin(), before.end()); }
     main = nullptr; Window* chief = nullptr;
@@ -262,6 +262,17 @@ void Shared::fetchesNow(const std::string& list, bool secret) {
         if (tab && tab->suspended && !(store.number.count(L"nofetchguard") && store.number.at(L"nofetchguard") == 1)) if (ComPtr<ICoreWebView2_3> v3; tab->view && SUCCEEDED(tab->view.As(&v3)) && SUCCEEDED(v3->Resume())) { tab->suspended = false; tab->seen = GetTickCount64(); if (tab->win) tab->win->refresh(); note("tab", L"tab " + std::to_wstring(tab->id) + L" woken, RedDot is downloading on it"); }
         if (tab) next[id] = { tab, x[L"n"].text, GetTickCount64() }; }
     if (next.size() != now.size()) note("extension", L"RedDot is downloading on " + std::to_wstring(next.size()) + (next.size() == 1 ? L" tab" : L" tabs")); now = std::move(next);
+}
+bool Shared::sounds(const Tab& t) { ComPtr<ICoreWebView2_8> v; BOOL loud = FALSE; return t.view && SUCCEEDED(t.view.As(&v)) && SUCCEEDED(v->get_IsDocumentPlayingAudio(&loud)) && loud; }
+Hold Shared::hold(const Tab& t) const {
+    if (t.loading || t.creating) return Hold::Loading; if (t.leaving) return Hold::Leaving; if (fetchesOn(t)) return Hold::Fetching; if (auto c = t.child.lock(); c && c->win && c->win->floating()) return Hold::Player;
+    if (sounds(t)) return Hold::Sound; if (pilot.busyWith(&t)) return Hold::Agent; if (t.gaming) return Hold::Game; return priority.on(t) ? Hold::Priority : Hold::None;
+}
+const wchar_t* holdSays(Hold h) {
+    switch (h) {
+    case Hold::None: case Hold::Leaving: break; case Hold::Loading: return L"That tab is still loading, so it stays."; case Hold::Fetching: return L"RedDot is downloading on that tab, so it stays."; case Hold::Player: return L"Its floating player is open, so it stays.";
+    case Hold::Sound: return L"That tab is playing sound, so it stays."; case Hold::Priority: return L"That is a priority tab, so it stays."; case Hold::Agent: return L"An agent is working in that tab, so it stays."; case Hold::Game: return L"A game is being played in that tab, so it stays."; }
+    return L"";
 }
 const std::wstring* Shared::fetchesOn(const Tab& t) const {
     if (auto off = store.number.find(L"nofetchguard"); off != store.number.end() && off->second == 1) return nullptr;

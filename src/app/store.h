@@ -20,6 +20,7 @@ struct Store {
     void saveDownloads(); std::vector<SavedWindow> session; std::map<std::wstring, int> number;
     void load(const std::wstring& dir);
     std::set<std::wstring> origins;   // sites that may hold a login, so "Forget logins" can clear each one
+    void flip(const wchar_t* key) { auto& n = number[key]; n = n == 1 ? 0 : 1; saveNumbers(); }   // every switch is turned here
     bool sawOrigin(const std::wstring& url);
     void saveOrigins();
     void visited(const Page& p);

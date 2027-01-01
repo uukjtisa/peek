@@ -20,5 +20,5 @@ private:
     Shared& s_; std::map<DWORD, Was> was_; std::map<DWORD, std::pair<ULONGLONG, ULONGLONG>> spent_; std::map<DWORD, double> cpu_; double mb_ = 0, disk_ = -1, won_ = 0; ULONGLONG doneAt_ = 0; int shown_ = -2;
     std::shared_ptr<std::atomic<bool>> stop_ = std::make_shared<std::atomic<bool>>(false); int packing_ = -1;
     std::vector<OptTab> tabs_; int more_ = 0; bool known_ = false;
-    void look(bool now); void read(const std::vector<PageProcess>& all, bool now); OptView view(); void show(); void weigh(); void act(OptAct a); bool on(const wchar_t* off) const; void flip(const wchar_t* off);
+    void look(bool now); void read(const std::vector<PageProcess>& all, bool now); OptView view(); void show(); void weigh(); void act(OptAct a); bool on(const wchar_t* off) const;
 };
