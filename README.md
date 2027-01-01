@@ -17,7 +17,7 @@ Built by **[Niccc2007](https://github.com/uukjtisa)**. Free and open source, alw
 </div>
 
 <div align="center">
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/memory-dark.svg"><img src="docs/screenshots/memory-light.svg" width="640" alt="Memory with the same 8 pages open: Peek 546 MB, Brave 639, Edge 1,068, Chrome 1,207"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/memory-dark.svg"><img src="docs/screenshots/memory-light.svg" width="640" alt="Memory with the same 8 pages open: Peek 455 MB, Brave 639, Edge 1,068, Chrome 1,207"></picture>
 
 <sub>All four on the same PC, fresh from install. [How this was measured](#how-light-it-is)</sub>
 </div>
@@ -105,7 +105,9 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
   Five of them have nights of their own, with fireflies, lanterns or a glowing tide, and can follow your clock. Right-click for only the background, like a live wallpaper.
   Or use your own pictures and videos: drop them on the home screen, or right-click a picture on any site. Several can take turns.
 - **RedDot built in,** the maker's own media downloader. Remove it if you don't want it.
-- **Optimizer.** The gauge in the bar shows how much memory Peek uses. Quiet tabs are squeezed by themselves and keep running, and Peek's own folder is packed smaller on the disk.
+- **Optimizer.** The gauge in the bar shows how much memory Peek uses, live. Quiet tabs are squeezed by themselves and keep running, and Peek's own folder is packed smaller on the disk.
+- **Limits.** A memory limit (1 GB at first) that Peek does all it can to stay under: it squeezes, then freezes, then lets go of tabs you don't use, never the one you're on. A hard memory limit, a processor limit
+  and a squeeze timer are there if you want them, with what they cost written beside them.
 - **Monitoring** at `peek://monitoring`: memory and processor use per tab, one-click clean-up, an internet speed test
   that tells you how fast that is for your country and the world,
   and a check that shows whether a bad connection is your PC, router or provider. Its graphs keep the whole session: drag the strip below one to look back.
@@ -142,34 +144,36 @@ draws only its own window and uses WebView2, the Chromium engine that Windows 11
 
 The same 8 pages open in each browser, fresh from install with nothing changed:
 
-| | RAM | Processes | Idle processor | Opens a page in |
-|---|---|---|---|---|
-| **Peek 0.10** | **546 MB** | 17 | 0.7% | 0.71 s |
-| Brave 159 | 639 MB | 15 | 0.5% | 0.56 s |
-| Edge 159 | 1,068 MB | 40 | 1.2% | 0.54 s |
-| Chrome 150 | 1,207 MB | 45 | 2.2% | 0.63 s |
+| | RAM | Processes | Idle processor | Opens a page in | Measured |
+|---|---|---|---|---|---|
+| **Peek 0.27** | **455 MB** | 16 | 1.0% | 0.90 s | January 2027 |
+| Brave 159 | 639 MB | 15 | 0.5% | 0.56 s | December 2026 |
+| Edge 159 | 1,068 MB | 40 | 1.2% | 0.54 s | December 2026 |
+| Chrome 150 | 1,207 MB | 45 | 2.2% | 0.63 s | December 2026 |
 
-Peek is the lightest, and the slowest of the four to start, by less than a fifth of a second.
+Peek is the lightest, and the slowest of the four to open a page. Its squeeze timer, which is off at first, brings it to 293 MB.
 Peek and Brave block ads from the start, which is much of the difference: ads bring their own processes. Chrome and
 Edge don't until you add a blocker.
 
 <details><summary>How this was measured</summary>
 
-One Windows 11 PC with 16 GB, December 2026. New profile, default settings, the middle of three rounds with the order
+One Windows 11 PC with 16 GB. The other browsers were measured in December 2026, Peek again in January 2027 the same way. The sites change meanwhile: Peek 0.10 used 546 MB in
+December and 651 in January, so small differences mean nothing. New profile, default settings, the middle of three rounds with the order
 changed each time. Pages: Wikipedia, GitHub, BBC News, Hacker News, python.org, MDN, The Guardian and Stack Overflow,
 read 20 seconds after the last one opened. RAM is the memory only that browser is using, added up over all its
-processes. Counting memory that is reserved but not in use, Brave was lowest at 858 MB, then Peek at 1,030, Edge at 1,536
+processes. Counting memory that is reserved but not in use, Brave was lowest at 858 MB, then Peek at 979, Edge at 1,536
 and Chrome at 1,723. "Opens a page in" is from starting the program to a local page saying it has loaded, the middle of
-seven starts, with a profile used once before. Your pages and PC will differ.
+seven starts (Peek: fifteen), with a profile used once before. Your pages and PC will differ.
 </details>
 
 With 12 tabs and one in use, **Save memory** took Peek 0.8 from 513 MB to 188 MB.
 
-Since 0.26, quiet tabs are also squeezed: Windows compresses the memory a page isn't touching, and the page goes on running. Busy pages, sound,
-video and downloads are left alone. Two public pages went from 272 to 147 MB that way. Peek's folder is packed with Windows' own file compression
-once a week while nobody is at the PC (320 MB became 184 in a test); nothing is deleted.
+Quiet tabs are also squeezed: Windows compresses the memory a page isn't touching, and the page goes on running. If it grows back, Peek tries again after twice the wait,
+until it stays small. With eight made pages that never change, Peek went from 436 to 257 MB after two minutes, at the same processor use. Busy pages, sound, video and
+downloads are left alone. Peek's folder is packed with Windows' own file compression once a week while nobody is at the PC; nothing is deleted.
 
-A tab out of sight is frozen after 5 minutes. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
+While Peek is under your memory limit, a tab out of sight is frozen after 5 minutes. Over the limit it is after 30 seconds, and after 5 minutes
+the tabs you left longest ago are let go until Peek is under it again. With **Save memory** on (it's off at first, in the ⋯ menu), web tabs are
 let go after 10. A picture stays and shows the moment you come back, while the page loads behind it at the same scroll
 place. The catch is that a page can lose what it never saved, like a half-played web game. Pinned tabs, local
 servers, and tabs that are playing or have something typed in them are never let go.

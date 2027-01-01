@@ -43,10 +43,18 @@ static int tabsOf(const Shared& s, const std::wstring& id) {
     std::string t; int n = 0; if (readFile(profileFolder(s.root, id) + L"\\session.txt", t)) for (auto& l : split(toWide(t), L'\n')) n += l.find(L'\t') != std::wstring::npos && !startsWith(l, L"window\t") && !startsWith(l, L"active\t"); return n;
 }
 static int extensionsOf(const Shared& s, const std::wstring& id) { std::string t; int n = 0; if (readFile(profileFolder(s.root, id) + L"\\extensions.txt", t)) for (auto& l : split(toWide(t), L'\n')) n += l.find(L"\ton") != std::wstring::npos; return n; }
+// `first` is done before looking, on the same thread: making or removing one.
+void Shared::lookForLinks(std::function<void()> first) {
+    if (!first && linksAt && GetTickCount64() - linksAt < 5000) return; linksAt = GetTickCount64(); std::vector<std::wstring> ids; for (auto& p : people.all) ids.push_back(p.id);
+    std::thread([this, hub = hub, root = root, ids, first] {
+        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED); if (first) first(); std::map<std::wstring, std::pair<bool, bool>> now; for (auto& i : ids) now[i] = { hasShortcut(root, i, false), hasShortcut(root, i, true) }; CoUninitialize();
+        auto* go = new std::function<void()>([this, now] { if (links == now) return; links = now; tellSettings(); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
+}
 std::wstring Shared::peopleJson() {
+    lookForLinks();
     auto yes = [](bool b) { return b ? L"true" : L"false"; }; std::wstring j = L",\"people\":{\"guest\":" + std::wstring(yes(guest())) + L",\"me\":" + jsonQuote(me) + L",\"links\":" + jsonQuote(people.links) + L",\"straight\":" + yes(people.straight) + L",\"list\":[";
     for (auto& p : people.all) j += (&p == &people.all[0] ? L"" : L",") + std::wstring(L"{\"id\":") + jsonQuote(p.id) + L",\"name\":" + jsonQuote(p.name) + L",\"color\":" + std::to_wstring(p.color) + L",\"pic\":" + jsonQuote(p.pic) + L",\"lock\":" + yes(p.lock) + L",\"line\":" + yes(p.line) + L",\"open\":" + yes(hubOf(root, p.id) != nullptr)
-        + L",\"tabs\":" + std::to_wstring(tabsOf(*this, p.id)) + L",\"ext\":" + std::to_wstring(extensionsOf(*this, p.id)) + L",\"desk\":" + yes(hasShortcut(root, p.id, false)) + L",\"start\":" + yes(hasShortcut(root, p.id, true)) + L"}";
+        + L",\"tabs\":" + std::to_wstring(tabsOf(*this, p.id)) + L",\"ext\":" + std::to_wstring(extensionsOf(*this, p.id)) + L",\"desk\":" + yes(links[p.id].first) + L",\"start\":" + yes(links[p.id].second) + L"}";
     return j + L"]}";
 }
 static std::wstring freshPicture(const std::wstring& root, const std::wstring& id, const std::vector<BYTE>& image) {   // a name of its own each time, so no old copy is shown
@@ -78,7 +86,7 @@ void Shared::peopleAsked(Tab* from, const std::wstring& what, const std::wstring
         const bool copy = j[L"copy"].flag, desk = j[L"desk"].flag, start = j[L"start"].flag, fromGoogle = j[L"google"].flag, hush = j[L"quiet"].flag;
         auto go = [=, this] {
             if (fresh) { people.all.push_back(p); note("profiles", L"one made, " + std::to_wstring(people.all.size()) + L" now"); } else if (auto* o = people.find(p.id)) *o = p; else return;
-            peopleChanged(true); if (!fresh && (old.name != p.name || old.pic != p.pic || old.color != p.color)) freshShortcuts(root, p); setShortcut(root, p, false, desk); setShortcut(root, p, true, start); tellSettings();
+            peopleChanged(true); const bool anew = !fresh && (old.name != p.name || old.pic != p.pic || old.color != p.color); lookForLinks([root = root, p = p, anew, desk = desk, start = start] { if (anew) freshShortcuts(root, p); setShortcut(root, p, false, desk); setShortcut(root, p, true, start); }); tellSettings();
             if (fromGoogle) { if (p.id == me) peopleAsked(last && last->count() ? last->current().get() : nullptr, L"google", L""); else openPeek(root, p.id, { L"peek://settings/?google" }); } else if (fresh) openPeek(root, p.id, {}, false, false, hush); };
         // A new one's files are copied on another thread: on a slow drive that takes many seconds.
         auto begin = [=, this] { if (!fresh) { go(); return; } if (last) last->say(L"Making " + p.name + L"\u2026"); std::thread([=, this, to = hub] { fillProfile(root, me, p.id, copy); auto* then = new std::function<void()>(go); if (!PostMessageW(to, kLater, 0, (LPARAM)then)) delete then; }).detach(); };
@@ -96,5 +104,5 @@ void Shared::lookForPicture(const std::shared_ptr<Tab>& t) {
 void Shared::usePicture(const std::wstring& who, const std::wstring& url) {
     std::thread([this, who, url, to = hub] { auto a = webCall("GET", url, {}, "", 8 << 20); auto* go = new std::function<void()>([this, who, a = std::move(a)] {
         auto pic = a.status == 200 ? freshPicture(root, who, std::vector<BYTE>(a.body.begin(), a.body.end())) : L""; auto* p = people.find(who); if (pic.empty() || !p) { if (last) last->say(L"The picture couldn't be loaded."); return; }
-        p->pic = pic; auto now = *p; peopleChanged(true); freshShortcuts(root, now); if (last) last->say(L"Your Google picture is on this profile now."); }); if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach();
+        p->pic = pic; auto now = *p; peopleChanged(true); lookForLinks([root = root, now] { freshShortcuts(root, now); }); if (last) last->say(L"Your Google picture is on this profile now."); }); if (!PostMessageW(to, kLater, 0, (LPARAM)go)) delete go; }).detach();
 }

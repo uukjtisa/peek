@@ -1,4 +1,11 @@
 #include "common/text.h"
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <thread>
+#include <mutex>
+#include <optional>
 #include <windows.h>
 #include <cwctype>
 
@@ -32,7 +39,44 @@ std::vector<std::wstring> split(const std::wstring& s, wchar_t sep) {
     for (wchar_t c : s) if (c == sep) r.emplace_back(); else r.back() += c;
     return r;
 }
+namespace {
+struct Save { std::wstring key, path; std::string data; bool whole = true; std::function<void()> run; };
+struct Saves { std::mutex m; std::condition_variable work, idle; std::deque<Save> queue; std::optional<Save> now; bool running = false; };
+Saves& saves() { static auto* s = new Saves; return *s; }   // never taken apart: the helper may still write while Peek ends
+bool writeNow(const std::wstring& path, const std::string& data); bool addNow(const std::wstring& path, const std::string& data) {
+    HANDLE f = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (f == INVALID_HANDLE_VALUE) return false;
+    DWORD n = 0; bool ok = WriteFile(f, data.data(), (DWORD)data.size(), &n, nullptr) && n == data.size(); CloseHandle(f); return ok;
+}
+void helper() {
+    auto& s = saves(); std::unique_lock l(s.m);
+    for (;;) {
+        s.work.wait(l, [&] { return !s.queue.empty(); }); s.now = std::move(s.queue.front()); s.queue.pop_front(); l.unlock();
+        if (s.now->run) s.now->run(); else for (int i = 0; i < 40 && !(s.now->whole ? writeNow(s.now->path, s.now->data) : addNow(s.now->path, s.now->data)); i++) Sleep(i < 20 ? 25 : 250);   // somebody may be reading it
+        l.lock(); s.now.reset(); s.idle.notify_all(); }
+}
+void hand(Save w) {
+    auto& s = saves(); { std::lock_guard l(s.m); if (!s.running) { s.running = true; std::thread(helper).detach(); }
+        if (!w.run) for (auto& q : s.queue) if (q.key == w.key) { if (w.whole) { q.data = std::move(w.data); q.whole = true; } else q.data += w.data; return; }
+        s.queue.push_back(std::move(w)); } s.work.notify_one();
+}
+// Waits until nothing of that file is on its way. `text`: what will be in it, when that is known already.
+bool pending(const std::wstring& path, std::string* text, bool drop) {
+    auto& s = saves(); std::unique_lock l(s.m); if (!s.running) return false; const auto key = lower(path);
+    if (drop) std::erase_if(s.queue, [&](auto& q) { return !q.run && q.key == key; });
+    for (auto q = s.queue.rbegin(); q != s.queue.rend(); ++q) if (!q->run && q->key == key) { if (text && q->whole) { *text = q->data; return true; } break; }
+    if (text && s.now && !s.now->run && s.now->key == key && s.now->whole && std::none_of(s.queue.begin(), s.queue.end(), [&](auto& q) { return !q.run && q.key == key; })) { *text = s.now->data; return true; }
+    s.idle.wait(l, [&] { return !(s.now && !s.now->run && s.now->key == key) && std::none_of(s.queue.begin(), s.queue.end(), [&](auto& q) { return !q.run && q.key == key; }); }); return false;
+}
+}
+void saveLater(const std::wstring& path, const std::string& data) { hand({ lower(path), path, data, true, {} }); }
+void addLater(const std::wstring& path, const std::string& data) { hand({ lower(path), path, data, false, {} }); }
+void runLater(std::function<void()> f) { hand({ {}, {}, {}, true, std::move(f) }); }
+bool savesDone(int ms) {
+    auto& s = saves(); const ULONGLONG end = GetTickCount64() + (ms < 0 ? 0 : ms); std::unique_lock l(s.m, std::defer_lock); while (!l.try_lock()) { if (ms >= 0 && GetTickCount64() > end) return false; Sleep(1); }
+    auto all = [&] { return s.queue.empty() && !s.now; }; if (ms < 0) { s.idle.wait(l, all); return true; } return s.idle.wait_for(l, std::chrono::milliseconds(ms), all);
+}
 bool readFile(const std::wstring& path, std::string& out) {
+    if (pending(path, &out, false)) return true;
     HANDLE h = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
     LARGE_INTEGER size{};
@@ -45,7 +89,9 @@ bool readFile(const std::wstring& path, std::string& out) {
     CloseHandle(h);
     return ok;
 }
-bool writeFile(const std::wstring& path, const std::string& data) {
+bool writeFile(const std::wstring& path, const std::string& data) { pending(path, nullptr, true); return writeNow(path, data); }   // an older save of it must not come after this one
+namespace { bool writeNow(const std::wstring& path, const std::string& data) {
+    if (static const int slow = [] { wchar_t t[16]; return GetEnvironmentVariableW(L"PEEK_TEST_SLOW_DISK", t, 16) ? _wtoi(t) : 0; }(); slow) Sleep(slow);   // the tests pretend a disk that takes this long
     std::wstring tmp = path + L".tmp";
     HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
     if (h == INVALID_HANDLE_VALUE) return false;
@@ -60,7 +106,7 @@ bool writeFile(const std::wstring& path, const std::string& data) {
         Sleep(10);
     }
     return false;
-}
+} }
 
 const Json& Json::operator[](const std::wstring& key) const {
     static const Json none;

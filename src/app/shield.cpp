@@ -28,7 +28,7 @@ bool Shield::blocks(const TabRef& t, const std::wstring& url, int context) {
 }
 const Radar& Shield::radar() const { if (loading_.valid()) radar_ = loading_.get(); return radar_; }
 void Shield::restore(const std::string& t) { st_ = readShield(t); st_.moved = true; change({}); }
-void Shield::save() { writeFile(file(s_, L"shield.json"), writeShield(st_)); }
+void Shield::save() { saveLater(file(s_, L"shield.json"), writeShield(st_)); }
 void Shield::tick() {   // DuckDuckGo's list, once a week and only while it is on
     if (!st_.radar || fetching_ || !s_.ext.blocking()) return; WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW(file(s_, L"tracker-radar.json").c_str(), GetFileExInfoStandard, &d)) { FILETIME n; GetSystemTimeAsFileTime(&n); ULONGLONG a = (ULONGLONG)n.dwHighDateTime << 32 | n.dwLowDateTime, b = (ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32 | d.ftLastWriteTime.dwLowDateTime; if (a - b < 7ull * 864000000000ull) return; }
     fetching_ = true; std::thread([hub = s_.hub, this] { auto a = webCall("GET", L"https://staticcdn.duckduckgo.com/trackerblocking/v6/current/extension-tds.json", {}, "", 16 << 20); auto* go = new std::function<void()>([this, body = a.status == 200 ? std::move(a.body) : std::string()]() mutable { radarDone(std::move(body)); }); if (!PostMessageW(hub, kLater, 0, (LPARAM)go)) delete go; }).detach();
@@ -71,7 +71,7 @@ void Shield::push(std::function<void()> then) {
     bool room = false; if (s_.room.on()) if (auto now = orders(1) + sets + lists; now != roomSent_) { roomSent_ = now; room = true; }   // the engine of private tabs has orders of its own
     int i = s_.ext.find(kBlocker); auto all = toUtf8(s_.ext.all()[i].version + modes + sets + rules + lists + (st_.scam ? L"1" : L"0")); auto print = hex(sha256(all)); std::string was; if (readFile(file(s_, L"shield-sent.txt"), was) && was == print) { if (room) arm(s_.room.ext, then); else if (then) then(); return; } int run = ++run_;
     if (room) arm(s_.room.ext, {}); auto js = orders();
-    s_.ext.message(kBlocker, js, [this, then, print, run](const Json& r) { bool ok = r.kind == Json::Number; if (ok && run == run_) writeFile(file(s_, L"shield-sent.txt"), print); if (ok) note("shield", L"the engine has its orders, " + std::to_wstring((int)r.number) + L" lists on"); else logLine(Level::Warn, "shield", L"the engine didn't take its orders"); tell(); if (then) then(); });
+    s_.ext.message(kBlocker, js, [this, then, print, run](const Json& r) { bool ok = r.kind == Json::Number; if (ok && run == run_) saveLater(file(s_, L"shield-sent.txt"), print); if (ok) note("shield", L"the engine has its orders, " + std::to_wstring((int)r.number) + L" lists on"); else logLine(Level::Warn, "shield", L"the engine didn't take its orders"); tell(); if (then) then(); });
 }
 void Shield::change(const TabRef& reload) { save(); dressAll(); s_.refreshAll(); tell(); std::weak_ptr<Tab> w = reload; push([w] { if (auto t = w.lock(); t && t->view && t->win) t->view->Reload(); }); }
 void Shield::setStart(Guard l) { auto was = st_.start; st_.start = l; for (auto i = st_.sites.begin(); i != st_.sites.end();) if (i->second == l && was != l) i = st_.sites.erase(i); else ++i; change({}); }

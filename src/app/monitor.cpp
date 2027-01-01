@@ -12,7 +12,6 @@
 #include <thread>
 
 namespace {
-struct Use { double mb = 0, cpu = 0; };
 ULONGLONG ticks(const FILETIME& f) { return (ULONGLONG)f.dwHighDateTime << 32 | f.dwLowDateTime; }
 ULONGLONG now() { FILETIME f; GetSystemTimePreciseAsFileTime(&f); return ticks(f); }
 std::wstring num(double v, int places = 1) { wchar_t b[40]; swprintf_s(b, L"%.*f", places, v); return b; }
@@ -31,31 +30,23 @@ void Monitor::loaded(const std::wstring& url, int ms) {
 }
 
 static long long clockMs() { return (long long)((now() - 116444736000000000ull) / 10000); }
-void Monitor::beat(double mb, double cpu) { past_.add(clockMs(), mb, cpu); }
 std::wstring Monitor::beats() const {
     std::wstring j = L"{\"every\":" + std::to_wstring(past_.width) + L",\"beat\":["; bool first = true; for (auto* l : { &past_.old, &past_.fine }) for (auto& b : *l) { j += (first ? L"[" : L",[") + std::to_wstring(b.at) + L"," + num(b.mb) + L"," + num(b.cpu, 2); first = false; if (b.n > 1) j += L"," + num(b.mbLo) + L"," + num(b.mbHi) + L"," + num(b.cpuLo, 2) + L"," + num(b.cpuHi, 2); j += L"]"; } return j + L"]}";
-}
-double ownMemory(HANDLE h) {
-    PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) return m.PrivateWorkingSetSize / 1048576.0;
-    PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; return GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e) ? (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0 : 0;
 }
 static std::vector<DWORD> processesOf(const Engine& e, bool pages = false) {
     std::vector<DWORD> o; ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!e.environment() || FAILED(e.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return o;
     for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; COREWEBVIEW2_PROCESS_KIND kind; if (SUCCEEDED(all->GetValueAtIndex(i, &p)) && SUCCEEDED(p->get_ProcessId(&pid)) && SUCCEEDED(p->get_Kind(&kind)) && (!pages || kind == COREWEBVIEW2_PROCESS_KIND_RENDERER)) o.push_back((DWORD)pid); } return o;
 }
-void Monitor::pulse() {
-    if (!past_.fine.empty() && clockMs() - past_.fine.back().at < 5000) { beatWhen_ = 0; return; }   // the page is open and asks far more often
-    ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return;
-    SYSTEM_INFO si; GetSystemInfo(&si); auto t = now(); double span = beatWhen_ ? (double)(t - beatWhen_) * si.dwNumberOfProcessors : 0, mb = 0, cpu = 0; std::map<DWORD, ULONGLONG> spent;
-    auto read = [&](DWORD pid, HANDLE h) {
-        mb += ownMemory(h);
-        FILETIME a, b, k, w; if (GetProcessTimes(h, &a, &b, &k, &w)) { auto c = ticks(k) + ticks(w); spent[pid] = c; if (auto was = beatSpent_.find(pid); span > 0 && was != beatSpent_.end() && c >= was->second) cpu += (double)(c - was->second) * 100 / span; } };
-    read(GetCurrentProcessId(), GetCurrentProcess());
-    for (DWORD pid : processesOf(s_.engine)) if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) { read(pid, h); CloseHandle(h); }
-    if (s_.room.on()) for (DWORD pid : processesOf(s_.room.engine)) if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) { read(pid, h); CloseHandle(h); }
-    bool known = beatWhen_ != 0; beatSpent_ = std::move(spent); beatWhen_ = t; if (known) beat(mb, cpu); else if (s_.hub) SetTimer(s_.hub, kPulseSoon, 1500, nullptr);   // the processor needs two readings
+// What one process uses now. The processor is counted over the last second: Windows adds its time up in steps of 16 ms, so a shorter slice only jumps.
+Use Monitor::one(DWORD pid) {
+    Use u; const bool me = pid == GetCurrentProcessId(); HANDLE h = me ? GetCurrentProcess() : OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return u;
+    PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) { u.mb = m.PrivateWorkingSetSize / 1048576.0; u.asked = m.PrivateUsage / 1048576.0; }
+    else { PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e)) { u.mb = (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0; u.asked = e.PrivateUsage / 1048576.0; } }
+    static const double cores = [] { SYSTEM_INFO si; GetSystemInfo(&si); return (double)si.dwNumberOfProcessors; }(); FILETIME a, b, k, w;
+    if (GetProcessTimes(h, &a, &b, &k, &w)) { const ULONGLONG t = now(), c = ticks(k) + ticks(w); auto& p = spent_[pid]; if (!p.past.empty() && c < p.past.back().second) p = {}; p.past.push_back({ t, c }); while (p.past.size() > 2 && t - p.past[1].first >= 10000000) p.past.erase(p.past.begin()); const auto& from = p.past.front(); if (t - from.first > 7000000) { p.cpu = (double)(c - from.second) * 100 / ((double)(t - from.first) * cores); p.timed = true; } u.cpu = p.cpu; u.timed = p.timed; }
+    if (!me) CloseHandle(h); return u;
 }
-void Monitor::processes(std::function<void(const std::vector<PageProcess>&)> done) {
+void Monitor::processes(std::function<void(std::vector<PageProcess>)> done) {
     ComPtr<ICoreWebView2Environment13> env; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env)))) return;
     env->GetProcessExtendedInfos(Callback<ICoreWebView2GetProcessExtendedInfosCompletedHandler>([this, done](HRESULT hr, ICoreWebView2ProcessExtendedInfoCollection* all) {
         if (FAILED(hr) || !all) return S_OK; std::vector<PageProcess> out; std::map<UINT32, Tab*> frames;
@@ -73,31 +64,37 @@ void Monitor::processes(std::function<void(const std::vector<PageProcess>&)> don
         if (s_.room.on()) {   // the private engine: which process holds which page is not asked there, so its pages count for all private tabs together
             std::set<Tab*> in; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto k = w->tab(i); k->room && k->ctl) in.insert(k.get()); auto pages = processesOf(s_.room.engine, true);
             for (DWORD pid : processesOf(s_.room.engine)) { PageProcess k; k.pid = pid; k.page = std::find(pages.begin(), pages.end(), pid) != pages.end(); k.tabs = in; out.push_back(std::move(k)); } }
-        done(out); return S_OK; }).Get());
+        done(std::move(out)); return S_OK; }).Get());
 }
-void Monitor::measure() {
-    processes([this](const std::vector<PageProcess>& all) {
-        // Memory is what only that process uses (its private working set), the number that comes back when it ends.
-        std::map<DWORD, ULONGLONG> spent; ULONGLONG t = now(); SYSTEM_INFO si; GetSystemInfo(&si); double span = when_ ? (double)(t - when_) * si.dwNumberOfProcessors : 0;
-        auto read = [&](DWORD pid) {
-            Use u; HANDLE h = pid == GetCurrentProcessId() ? GetCurrentProcess() : OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return u;
-            u.mb = ownMemory(h);
-            FILETIME a, b, k, w; if (GetProcessTimes(h, &a, &b, &k, &w)) { ULONGLONG c = ticks(k) + ticks(w); spent[pid] = c; auto was = spent_.find(pid); if (span > 0 && was != spent_.end() && c >= was->second) u.cpu = (double)(c - was->second) * 100 / span; }
-            if (h != GetCurrentProcess()) CloseHandle(h); return u; };
-        std::map<Tab*, Use> tabs; Use ext, eng, me = read(GetCurrentProcessId()); auto plus = [](Use& a, const Use& b, double part = 1) { a.mb += b.mb * part; a.cpu += b.cpu * part; };
-        for (auto& p : all) { Use u = read(p.pid); if (!p.tabs.empty()) for (auto* k : p.tabs) plus(tabs[k], u, 1.0 / p.tabs.size()); else plus(p.page ? ext : eng, u); }   // a page process without a tab: an extension at work, or a spare kept ready
-        double sumMb = ext.mb + eng.mb + me.mb, sumCpu = ext.cpu + eng.cpu + me.cpu; for (auto& [k, u] : tabs) { sumMb += u.mb; sumCpu += u.cpu; } const bool known = when_ != 0; if (known) beat(sumMb, sumCpu);
-        spent_ = std::move(spent); when_ = t;
+void Monitor::measure(bool asked) {
+    want_ |= asked; const ULONGLONG t = GetTickCount64(); if (out_ && t - out_ < 3000) return; out_ = t;   // one is on its way, and answers both
+    processes([this](std::vector<PageProcess> all) {
+        out_ = 0; full_ = GetTickCount64(); Reading r; r.all = std::move(all); r.sum = r.peek = one(GetCurrentProcessId()); for (auto& p : r.all) { Use u = r.each[p.pid] = one(p.pid); r.sum.mb += u.mb; r.sum.cpu += u.cpu; }
+        pids_.clear(); for (auto& [pid, u] : r.each) pids_.push_back(pid); std::erase_if(spent_, [&](auto& k) { return k.first != GetCurrentProcessId() && !r.each.count(k.first); });
+        if (r.peek.timed && clockMs() - beatAt_ >= 700) past_.add(beatAt_ = clockMs(), r.sum.mb, r.sum.cpu); else if (!r.peek.timed && s_.hub) SetTimer(s_.hub, kPulseSoon, 1500, nullptr);   // the processor needs two looks
+        s_.optimizer.read(r); tell(r); want_ = false; });
+}
+void Monitor::live() {
+    if (pids_.empty() || GetTickCount64() - full_ >= 1000) { measure(false); return; }
+    Use sum = one(GetCurrentProcessId()); for (DWORD pid : pids_) { Use u = one(pid); sum.mb += u.mb; sum.cpu += u.cpu; } MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
+    s_.optimizer.now(sum.mb, sum.cpu); s_.tellMonitor(L"{\"live\":[" + num(sum.mb) + L"," + num(sum.cpu, 2) + L"," + num(ram.ullAvailPhys / 1073741824.0, 2) + L"]}");
+}
+void Monitor::watch() {   // ends by itself when nobody looks any more
+    bool seen = optimizerOpen(); for (auto& w : s_.windows) if (!IsIconic(w->hwnd())) for (int i = 0; i < w->count() && !seen; i++) if (auto t = w->tab(i); startsWith(t->url, L"peek://monitoring") && w->shows(t)) seen = true;
+    if (seen == watching_) return; watching_ = seen; if (seen) SetTimer(s_.hub, kLive, 200, nullptr); else KillTimer(s_.hub, kLive);
+}
+void Monitor::tell(const Reading& r) {
+        std::map<Tab*, Use> tabs; Use ext, eng; const Use& me = r.peek; auto plus = [](Use& a, const Use& b, double part = 1) { a.mb += b.mb * part; a.cpu += b.cpu * part; };
+        for (auto& p : r.all) { const Use& u = r.each.at(p.pid); if (!p.tabs.empty()) for (auto* k : p.tabs) plus(tabs[k], u, 1.0 / p.tabs.size()); else plus(p.page ? ext : eng, u); }   // a page process without a tab: an extension at work, or a spare kept ready
         auto q = [](const std::wstring& v) { return jsonQuote(v); }; std::wstring j = L"{\"stats\":{\"tabs\":["; bool first = true; ULONGLONG tick = GetTickCount64();
         for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) {
             auto k = w->tab(i); bool front = k == w->current(); bool loud = Shared::sounds(*k);
             const wchar_t* state = front ? L"open" : loud ? L"playing" : !k->ctl ? L"let go" : k->suspended ? L"frozen" : L"awake"; auto u = tabs[k.get()];
             j += (first ? L"{\"id\":" : L",{\"id\":") + std::to_wstring(k->id) + L",\"n\":" + q(k->secret ? L"Private tab" : k->title.empty() ? k->url.empty() ? L"New tab" : shortAddress(k->url) : k->title) + L",\"u\":" + q(k->secret ? L"" : k->url) + L",\"s\":\"" + state + L"\",\"m\":" + num(u.mb) + L",\"c\":" + num(u.cpu, 2) + L",\"k\":\"" + (k->pinned ? L"pinned" : !k->url.empty() && isLocalSite(k->url) ? L"local" : L"") + L"\",\"a\":" + std::to_wstring(front ? 0 : (tick - k->seen) / 1000) + L"}"; first = false; }
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
-        j += L"],\"t\":" + std::to_wstring(known ? past_.fine.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"keep\":" + (s_.store.number[L"graphslide"] != 1 ? L"true" : L"false") + L",\"tied\":" + (s_.store.number[L"graphsapart"] != 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
+        j += L"],\"t\":" + std::to_wstring(beatAt_) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"keep\":" + (s_.store.number[L"graphslide"] != 1 ? L"true" : L"false") + L",\"tied\":" + (s_.store.number[L"graphsapart"] != 1 ? L"true" : L"false") + L",\"unasked\":" + (want_ ? L"false" : L"true") + s_.optimizer.json() + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
         first = true; for (auto& l : loads_) { j += (first ? L"[" : L",[") + q(l.site) + L"," + std::to_wstring(l.ms) + L"]"; first = false; }
         last_ = j + L"]}}"; s_.tellMonitor(last_);
-    });
 }
 
 void Monitor::disk() {
@@ -138,13 +135,13 @@ void Monitor::network(const std::wstring& what, const std::wstring& id) {
     if (what == L"rate") {   // [country, download, upload, ping]
         Json j; if (!Json::parse(toUtf8(id), j) || j.items.size() != 4) return; HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(23), RT_RCDATA); if (!r) return; std::string data((const char*)LockResource(LoadResource(nullptr, r)), SizeofResource(nullptr, r));
         s_.tellMonitor(L"{\"rate\":" + standingsJson(data, j.items[0].text, j.items[1].number, j.items[2].number, j.items[3].number) + L"}"); return; }
-    if (what == L"keep") { if (id.size() < 8000) writeFile(file, toUtf8(id)); return; }
+    if (what == L"keep") { if (id.size() < 8000) saveLater(file, toUtf8(id)); return; }
     if (what == L"speed" || what == L"loss") { if (job_) job_->stop = true; job_ = std::make_shared<NetJob>(); auto job = job_; std::thread([job, tell, what] { if (what == L"speed") netSpeed(job, tell); else netLoss(job, tell); }).detach(); return; }
     std::thread([tell, what, id] { if (what == L"info") netInfo(tell); else if (what == L"path") netPath(tell); else if (what == L"site") netSite(id, tell); else if (what == L"dns") netCompareDns(tell); else if (what == L"flush") netFlushDns(tell); }).detach();
 }
 
 void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id) {
-    if (what == L"stats") return measure(); if (what == L"beat") { s_.tellMonitor(beats()); return; }
+    if (what == L"stats") { watch(); return measure(); } if (what == L"beat") { s_.tellMonitor(beats()); return; }
     if (startsWith(what, L"prio-")) { s_.priority.asked(page, what.substr(5), id); return; }
     if (what == L"disk") return disk();
     if (startsWith(what, L"net-")) return network(what.substr(4), id);
@@ -152,7 +149,7 @@ void Monitor::asked(Tab* page, const std::wstring& what, const std::wstring& id)
     if (what == L"undo") return bringBack();
     if (what == L"graphs") { auto& slide = s_.store.number[L"graphslide"]; slide = slide != 1; s_.store.saveNumbers(); return; }
     if (what == L"graphs-tie") { auto& apart = s_.store.number[L"graphsapart"]; apart = apart != 1; s_.store.saveNumbers(); return; }
-    if (what == L"saver") { s_.store.flip(L"saver"); return measure(); }
+    if (what == L"saver") { s_.store.flip(L"saver"); return measure(); } if (what == L"limit" || what == L"hard" || what == L"cpu" || what == L"timer") { s_.optimizer.set(what, _wtoi(id.c_str())); return measure(); }
     if (what == L"folder") { ShellExecuteW(nullptr, L"explore", s_.data.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
     if (what == L"page") { if (id == L"passwords") s_.openUrl(L"peek://accounts/#bring", false); else if (id == L"extensions" || id == L"downloads" || id == L"log" || id == L"monitoring" || id == L"accounts" || id == L"about" || id == L"shield" || id == L"settings" || id == L"agents" || id == L"games" || id == L"extras" || id == L"shortcuts" || id == L"import" || id == L"welcome" || id == L"history" || id == L"bookmarks") s_.openUrl(L"peek://" + id + L"/", false); return; }
     std::vector<int> ids; for (auto& f : split(id, L',')) if (int n = _wtoi(f.c_str())) ids.push_back(n);

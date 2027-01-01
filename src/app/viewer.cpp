@@ -68,7 +68,7 @@ std::wstring Viewer::prefs() const { std::string t; Json j; return readFile(s_.d
 void Viewer::pref(const std::wstring& k, const std::wstring& v) {   // small things only: a look, a speed, where a book was left
     if (k.empty() || k.size() > 300 || v.size() > (k == L"looks" || k == L"queue" ? 120000u : 4000u)) return; std::string t; Json j; if (!readFile(s_.data + L"\\viewers.json", t) || !Json::parse(t, j) || j.kind != Json::Object) { j = {}; j.kind = Json::Object; } Json x; if (!v.empty() && !Json::parse(toUtf8(v), x)) return; if (v.empty()) j.fields.erase(k); else j.fields[k] = x;
     if (j.fields.size() > 500) for (auto i = j.fields.begin(); i != j.fields.end();) if ((startsWith(i->first, L"at:") || startsWith(i->first, L"song:")) && i->first != k) { i = j.fields.erase(i); if (j.fields.size() < 400) break; } else ++i;
-    writeFile(s_.data + L"\\viewers.json", toUtf8(jsonText(j)));
+    saveLater(s_.data + L"\\viewers.json", toUtf8(jsonText(j)));
 }
 bool Viewer::editable(const std::wstring& url) { return startsWith(lower(url), L"file:") && viewKind(url) == L"web"; }
 void Viewer::edit(const TabRef& t) { if (t->doc) { tell(t, L"edit"); return; } if (!editable(t->url) || !t->win) return; auto u = t->url.substr(0, t->url.find_first_of(L"?#")); from_.clear(); t->win->navigate(t, u + L"?peek-edit"); }

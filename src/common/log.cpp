@@ -7,11 +7,11 @@
 #include <vector>
 
 namespace {
-std::wstring dir, name; HANDLE file = INVALID_HANDLE_VALUE; SRWLOCK lock = SRWLOCK_INIT; size_t written = 0; bool bad = false;
+std::wstring dir, name; HANDLE file = INVALID_HANDLE_VALUE; SRWLOCK lock = SRWLOCK_INIT; size_t written = 0; bool bad = false; std::string mine;   // mine: this run's text, so its page never waits for a disk. kMost at the most, usually a few dozen KB
 constexpr size_t kMost = 6u << 20; constexpr int kRuns = 10;
 const char kBye[] = "-- closed normally --";
 std::wstring home() { wchar_t b[MAX_PATH]; DWORD n = GetEnvironmentVariableW(L"USERPROFILE", b, MAX_PATH); return n && n < MAX_PATH ? b : L""; }
-void put(const std::string& s) { DWORD n; if (file != INVALID_HANDLE_VALUE) WriteFile(file, s.data(), (DWORD)s.size(), &n, nullptr); }
+void put(const std::string& s) { mine += s; if (file != INVALID_HANDLE_VALUE) runLater([s] { DWORD n; WriteFile(file, s.data(), (DWORD)s.size(), &n, nullptr); }); }   // behind the window, in order
 }
 std::wstring logFolder() { return dir; }
 std::wstring logName() { return name; }
@@ -22,7 +22,7 @@ std::vector<std::wstring> logRuns() {
 }
 std::string logRead(const std::wstring& n) {
     auto all = logRuns(); std::string s; if (std::find(all.begin(), all.end(), n) == all.end()) return s;
-    readFile(dir + L"\\" + n, s); return s;
+    if (n == name) { AcquireSRWLockShared(&lock); s = mine; ReleaseSRWLockShared(&lock); return s; } readFile(dir + L"\\" + n, s); return s;
 }
 void logStart(const std::wstring& folder) {
     dir = folder; CreateDirectoryW(dir.c_str(), nullptr); auto old = logRuns();
@@ -40,7 +40,7 @@ void logLine(Level level, const char* area, const std::wstring& text) {
     SYSTEMTIME t; GetLocalTime(&t); char b[64]; sprintf_s(b, "%02d:%02d:%02d.%03d %s %-9s ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds, level == Level::Fail ? "FAIL" : level == Level::Warn ? "warn" : "    ", area);
     std::string line = b + toUtf8(clean) + "\r\n";
     AcquireSRWLockExclusive(&lock);
-    if (written < kMost) { written += line.size(); put(line); if (written >= kMost) put("-- this log is full; Peek goes on without it --\r\n"); }   // written at once, so a crash keeps every line
+    if (written < kMost) { written += line.size(); put(line); if (written >= kMost) put("-- this log is full; Peek goes on without it --\r\n"); }   // a crash waits for what is still on its way, see main
     ReleaseSRWLockExclusive(&lock);
 }
 std::wstring logUrl(const std::wstring& url) {

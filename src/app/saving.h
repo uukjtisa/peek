@@ -1,5 +1,6 @@
 // Downloads while they run: how far they are, pausing, stopping and going on, and Peek's own list of them under the bar.
 #pragma once
+#include "app/timers.h"
 #include <windows.h>
 #include <wrl.h>
 #include <WebView2.h>
@@ -9,7 +10,6 @@
 #include <vector>
 
 struct Shared; struct Tab; class Window; struct SaveRow; enum class SaveAct;
-constexpr UINT_PTR kSavingTimer = 7742;
 class Saving {
 public: unsigned long long reviewed = 0;   // when the engine's own list was last asked for
 

@@ -21,7 +21,7 @@
 static LONG WINAPI crashed(EXCEPTION_POINTERS* e) {
     auto base = (ULONG_PTR)GetModuleHandleW(nullptr); wchar_t b[160]; swprintf_s(b, L"Peek crashed: %08lX at peek.exe+%llX, called from", e->ExceptionRecord->ExceptionCode, (unsigned long long)((ULONG_PTR)e->ExceptionRecord->ExceptionAddress - base)); std::wstring s = b;
     void* up[32]; USHORT n = CaptureStackBackTrace(0, 32, up, nullptr); for (USHORT i = 0; i < n; i++) { swprintf_s(b, L" +%llX", (unsigned long long)((ULONG_PTR)up[i] - base)); s += b; }
-    logLine(Level::Fail, "peek", s); return EXCEPTION_CONTINUE_SEARCH;
+    logLine(Level::Fail, "peek", s); savesDone(2000); return EXCEPTION_CONTINUE_SEARCH;
 }
 static void print(const std::wstring& s) {
     HANDLE o = GetStdHandle(STD_OUTPUT_HANDLE); DWORD n;
@@ -102,6 +102,6 @@ own:
     }
     if (early.closing) note("times", L"gone " + std::to_wstring(GetTickCount64() - early.closing) + L" ms after its last window");
     ReleaseMutex(one);
-    TerminateProcess(GetCurrentProcess(), code);   // everything is saved and closed; skip the slow library teardown
+    savesDone(8000); TerminateProcess(GetCurrentProcess(), code);   // everything is saved and closed; skip the slow library teardown
     return code;
 }

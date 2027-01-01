@@ -61,11 +61,12 @@ void Updater::begin() {
     auto exe = folder() + L"\\peek.exe"; if (!next_.version.empty() && compareVersions(next_.version, PEEK_VERSION) > 0 && next_.version != skipped_ && versionOf(exe) == next_.version) { file_ = exe; state_ = L"ready"; } else if (!next_.version.empty()) { DeleteFileW(exe.c_str()); next_ = {}; save(); }
     // The first start of another version: the small files, as the last version left them, are put aside. The newest three stay.
     std::string was; readFile(s_.data + L"\\version.txt", was); if (was == toUtf8(PEEK_VERSION)) return;
-    namespace fs = std::filesystem; std::error_code e; fs::path data = s_.data, back = data / L"Backup" / toWide(was.empty() ? "older" : was); fs::create_directories(back, e);
+    std::thread([folder = s_.data, was] {   // beside the start, not in front of it: 1.5 s on a cold disk. The version is written last, so one that was cut short begins again
+    namespace fs = std::filesystem; std::error_code e; fs::path data = folder, back = data / L"Backup" / toWide(was.empty() ? "older" : was); fs::create_directories(back, e);
     for (fs::directory_iterator i(data, e), end; !e && i != end; i.increment(e)) { std::error_code x; auto k = i->path().extension(); if (i->is_regular_file(x) && (k == L".txt" || k == L".json" || k == L".dat")) fs::copy_file(i->path(), back / i->path().filename(), fs::copy_options::overwrite_existing, x); }
     std::vector<std::pair<fs::file_time_type, fs::path>> all; std::error_code q; fs::last_write_time(back, fs::file_time_type::clock::now(), q); for (fs::directory_iterator i(data / L"Backup", q), end; !q && i != end; i.increment(q)) { std::error_code x; all.push_back({ fs::last_write_time(i->path(), x), i->path() }); }
     std::sort(all.begin(), all.end()); for (size_t i = 0; i + 3 < all.size(); i++) { std::error_code x; fs::remove_all(all[i].second, x); }
-    writeFile(s_.data + L"\\version.txt", toUtf8(PEEK_VERSION)); note("update", L"now " PEEK_VERSION L", was " + (was.empty() ? L"unknown" : toWide(was)));
+    writeFile(folder + L"\\version.txt", toUtf8(PEEK_VERSION)); note("update", L"now " PEEK_VERSION L", was " + (was.empty() ? L"unknown" : toWide(was))); }).detach();
 }
 
 void Updater::look(bool manual) {
