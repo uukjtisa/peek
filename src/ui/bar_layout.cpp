@@ -88,7 +88,7 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
     put(l.back, kButton); put(l.forward, tight ? 0 : kButton); put(l.reload, kButton); x += 4;
     if (shape.agent > 0 && shape.agentLeft) { put(l.agent, shape.agent); put(l.stop, shape.stop); x += 6; }
     // Extension buttons give way before the tabs do; the menu still reaches them.
-    const float before = (tight ? 0 : kButton) + (shape.face ? kButton : 0), agent = shape.agent > 0 && !shape.agentLeft ? shape.agent + shape.stop + 10 : 0;   // the pin and the face, left of the menu
+    const float before = (tight || !shape.gauge ? 0 : kButton) + (shape.face ? kButton : 0), agent = shape.agent > 0 && !shape.agentLeft ? shape.agent + shape.stop + 10 : 0;   // the gauge and the face, left of the menu
     float fixedRight = agent + before + kButton + kCaption * 3, fixedMid = kButton + gap;
     int shown = std::max(std::min(ext, 2), tight ? 0 : std::min(ext, (int)((width - x - fixedMid - fixedRight - kActiveMin - kButton) / kButton)));
     float room = width - x - fixedMid - fixedRight - shown * kButton;
@@ -136,7 +136,7 @@ Layout arrange(float width, int n, int active, int ext, int from, Held held, int
     float right = std::max(x + gap, width - fixedRight - shown * kButton);
     l.drag = { x, right - x }; x = right; if (agent > 0) { x += 4; put(l.agent, shape.agent); put(l.stop, shape.stop); x += 6; }
     for (int i = 0; i < shown; i++) { Span s; put(s, kButton); l.extensions.push_back(s); }
-    put(l.pin, tight ? 0 : kButton); if (shape.face) put(l.face, kButton); put(l.more, kButton);
+    put(l.gauge, tight || !shape.gauge ? 0 : kButton); if (shape.face) put(l.face, kButton); put(l.more, kButton);
     put(l.minimise, kCaption); put(l.maximise, kCaption); put(l.close, kCaption);
     if (shape.edit && !shape.list && active >= 0 && active < n && width < kTypeAlone && l.tabs[active].w < kTypeRoom) {
         const float left = l.strip.x, wide = std::min(kActive, l.more.x - before - agent - gap - left);

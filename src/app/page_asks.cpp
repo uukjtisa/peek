@@ -46,6 +46,15 @@ void Window::wireAsks(const TabPtr& t) {
         return S_OK; }).Get(), nullptr);
 }
 
+// Beside the page it is on and behind it, like a link. It is asked for as that page would, because many servers only give a picture to their own pages.
+void Window::openPicture(const TabPtr& t, const std::wstring& url) {
+    bool behind = GetKeyState(VK_SHIFT) >= 0; int at = indexOf(t.get()) + 1; auto n = t->secret ? addSecret(url, at, !behind) : addTab(url, L"", !behind, at); n->cameFrom = t->url;
+    if (auto from = originOf(t->url); !t->room && startsWith(from, L"http") && startsWith(url, L"http") && !(startsWith(from, L"https") && startsWith(url, L"http:"))) n->onView.push_back([n, url, from] {
+        // Not with a request of our own: the engine drops this one header from those without a word.
+        if (n->view) Engine::cdp(n->view.Get(), L"", L"Page.navigate", L"{\"url\":" + jsonQuote(url) + L",\"referrer\":" + jsonQuote(from + L"/") + L"}", [n, url](bool ok, const std::wstring&) { if (!ok && n->view) n->view->Navigate(url.c_str()); }); });
+    if (behind) ensureView(n); if (t->group && !n->group) { n->group = t->group; fixGroups(); refresh(); later(); }
+}
+
 // ---- the right-click menu on websites: the engine says what can be done there, Peek shows it ----
 void Window::webMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs* a) {
     googleMenu(t, a); ComPtr<ICoreWebView2ContextMenuItemCollection> all; ComPtr<ICoreWebView2Deferral> wait; if (FAILED(a->get_MenuItems(&all)) || FAILED(a->GetDeferral(&wait))) return; a->put_Handled(TRUE);
@@ -58,7 +67,7 @@ void Window::webMenu(const TabPtr& t, ICoreWebView2ContextMenuRequestedEventArgs
             CoText name, label, keys; k->get_Name(&name); k->get_Label(&label); k->get_ShortcutKeyDescription(&keys); std::wstring text; for (size_t q = 0; q < label.str().size(); q++) if (auto ch = label.str()[q]; ch != L'&' || (q + 1 < label.str().size() && label.str()[q + 1] == L'&' && ++q)) text += ch; if (s_.testing) note("menu", name.str() + L" = " + text);
             if (never.count(name.str()) || (name.str() == L"other" && (text == L"Import passwords" || text == L"Writing direction"))) continue; if (kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SUBMENU) { if (name.str() == L"extension" && !deep) { ComPtr<ICoreWebView2ContextMenuItemCollection> in; if (SUCCEEDED(k->get_Children(&in)) && in) { gap(); take(in.Get(), true); gap(); } } continue; }
             BOOL on = TRUE, tick = FALSE; k->get_IsEnabled(&on); k->get_IsChecked(&tick); INT32 id = -1; k->get_CommandId(&id); if (text.empty()) continue; auto as = known.find(name.str()); if (!on && as != known.end() && (name.str() == L"back" || name.str() == L"undo" || name.str() == L"redo" || name.str() == L"forward")) continue;
-            Row w; w.id = (int)ids->size() + 1; ids->push_back(id); w.text = as == known.end() ? text : as->second.second; w.icon = as == known.end() ? L' ' : as->second.first; if (as == known.end()) for (auto& [has, g] : { std::pair<const wchar_t*, wchar_t>{ L"split view", 0xE89F }, { L"private tab", 0xE727 }, { L"background", 0xE91B }, { L"Translate", 0xE8C1 }, { L"Lens", 0xE721 } }) if (text.find(has) != std::wstring::npos) w.icon = g;
+            Row w; w.id = (int)ids->size() + 1; ids->push_back(id); w.text = as == known.end() ? text : as->second.second; w.icon = as == known.end() ? L' ' : as->second.first; if (as == known.end()) for (auto& [has, g] : { std::pair<const wchar_t*, wchar_t>{ L"picture in a new tab", 0xE8A7 }, { L"split view", 0xE89F }, { L"private tab", 0xE727 }, { L"background", 0xE91B }, { L"Translate", 0xE8C1 }, { L"Lens", 0xE721 } }) if (text.find(has) != std::wstring::npos) w.icon = g;
             if (name.str() == L"print") { *prints = w.id; } w.right = name.str() == L"print" ? s_.shortcuts.label(L"print") : keys.str(); if (w.right == L"Alt+Left arrow") w.right = L"Alt+Left"; if (w.right == L"Alt+Right arrow") w.right = L"Alt+Right"; w.off = !on; w.on = tick; r.push_back(std::move(w)); } };
     take(all.Get(), false); while (!r.empty() && !r.back().id) r.pop_back(); if (r.empty()) { wait->Complete(); return; }
     POINT at; GetCursorPos(&at); { POINT p; RECT v = viewRect(t); if (SUCCEEDED(a->get_Location(&p)) && s_.testing) { at = { v.left + p.x, v.top + p.y }; ClientToScreen(h_, &at); } } ComPtr<ICoreWebView2ContextMenuRequestedEventArgs> args = a; auto over = std::make_shared<bool>(false);

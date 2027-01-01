@@ -35,50 +35,57 @@ void Monitor::beat(double mb, double cpu) { past_.add(clockMs(), mb, cpu); }
 std::wstring Monitor::beats() const {
     std::wstring j = L"{\"every\":" + std::to_wstring(past_.width) + L",\"beat\":["; bool first = true; for (auto* l : { &past_.old, &past_.fine }) for (auto& b : *l) { j += (first ? L"[" : L",[") + std::to_wstring(b.at) + L"," + num(b.mb) + L"," + num(b.cpu, 2); first = false; if (b.n > 1) j += L"," + num(b.mbLo) + L"," + num(b.mbHi) + L"," + num(b.cpuLo, 2) + L"," + num(b.cpuHi, 2); j += L"]"; } return j + L"]}";
 }
-static std::vector<DWORD> processesOf(const Engine& e) {
+double ownMemory(HANDLE h) {
+    PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) return m.PrivateWorkingSetSize / 1048576.0;
+    PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; return GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e) ? (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0 : 0;
+}
+static std::vector<DWORD> processesOf(const Engine& e, bool pages = false) {
     std::vector<DWORD> o; ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!e.environment() || FAILED(e.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return o;
-    for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; if (SUCCEEDED(all->GetValueAtIndex(i, &p)) && SUCCEEDED(p->get_ProcessId(&pid))) o.push_back((DWORD)pid); } return o;
+    for (UINT i = 0; i < n; i++) { ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; COREWEBVIEW2_PROCESS_KIND kind; if (SUCCEEDED(all->GetValueAtIndex(i, &p)) && SUCCEEDED(p->get_ProcessId(&pid)) && SUCCEEDED(p->get_Kind(&kind)) && (!pages || kind == COREWEBVIEW2_PROCESS_KIND_RENDERER)) o.push_back((DWORD)pid); } return o;
 }
 void Monitor::pulse() {
     if (!past_.fine.empty() && clockMs() - past_.fine.back().at < 5000) { beatWhen_ = 0; return; }   // the page is open and asks far more often
     ComPtr<ICoreWebView2Environment8> env; ComPtr<ICoreWebView2ProcessInfoCollection> all; UINT n = 0; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env))) || FAILED(env->GetProcessInfos(&all)) || !all || FAILED(all->get_Count(&n))) return;
     SYSTEM_INFO si; GetSystemInfo(&si); auto t = now(); double span = beatWhen_ ? (double)(t - beatWhen_) * si.dwNumberOfProcessors : 0, mb = 0, cpu = 0; std::map<DWORD, ULONGLONG> spent;
     auto read = [&](DWORD pid, HANDLE h) {
-        PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) mb += m.PrivateWorkingSetSize / 1048576.0; else { PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e)) mb += (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0; }
+        mb += ownMemory(h);
         FILETIME a, b, k, w; if (GetProcessTimes(h, &a, &b, &k, &w)) { auto c = ticks(k) + ticks(w); spent[pid] = c; if (auto was = beatSpent_.find(pid); span > 0 && was != beatSpent_.end() && c >= was->second) cpu += (double)(c - was->second) * 100 / span; } };
     read(GetCurrentProcessId(), GetCurrentProcess());
     for (DWORD pid : processesOf(s_.engine)) if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) { read(pid, h); CloseHandle(h); }
     if (s_.room.on()) for (DWORD pid : processesOf(s_.room.engine)) if (HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) { read(pid, h); CloseHandle(h); }
     bool known = beatWhen_ != 0; beatSpent_ = std::move(spent); beatWhen_ = t; if (known) beat(mb, cpu); else if (s_.hub) SetTimer(s_.hub, kPulseSoon, 1500, nullptr);   // the processor needs two readings
 }
-void Monitor::measure() {
+void Monitor::processes(std::function<void(const std::vector<PageProcess>&)> done) {
     ComPtr<ICoreWebView2Environment13> env; if (!s_.engine.environment() || FAILED(s_.engine.environment()->QueryInterface(IID_PPV_ARGS(&env)))) return;
-    env->GetProcessExtendedInfos(Callback<ICoreWebView2GetProcessExtendedInfosCompletedHandler>([this](HRESULT hr, ICoreWebView2ProcessExtendedInfoCollection* all) {
-        if (FAILED(hr) || !all) return S_OK;
+    env->GetProcessExtendedInfos(Callback<ICoreWebView2GetProcessExtendedInfosCompletedHandler>([this, done](HRESULT hr, ICoreWebView2ProcessExtendedInfoCollection* all) {
+        if (FAILED(hr) || !all) return S_OK; std::vector<PageProcess> out; std::map<UINT32, Tab*> frames;
+        for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) { auto t2 = w->tab(i); ComPtr<ICoreWebView2_20> v; UINT32 id = 0; if (t2->view && SUCCEEDED(t2->view.As(&v)) && SUCCEEDED(v->get_FrameId(&id))) frames[id] = t2.get(); }
+        UINT32 n = 0; all->get_Count(&n);
+        for (UINT32 i = 0; i < n; i++) {
+            ComPtr<ICoreWebView2ProcessExtendedInfo> x; ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; COREWEBVIEW2_PROCESS_KIND kind; if (FAILED(all->GetValueAtIndex(i, &x)) || FAILED(x->get_ProcessInfo(&p))) continue; p->get_ProcessId(&pid); p->get_Kind(&kind);
+            PageProcess k; k.pid = (DWORD)pid; k.page = kind == COREWEBVIEW2_PROCESS_KIND_RENDERER; if (!k.page) { out.push_back(k); continue; }
+            ComPtr<ICoreWebView2FrameInfoCollection> fs; ComPtr<ICoreWebView2FrameInfoCollectionIterator> it; BOOL more = FALSE;
+            if (SUCCEEDED(x->get_AssociatedFrameInfos(&fs)) && fs && SUCCEEDED(fs->GetIterator(&it))) for (it->get_HasCurrent(&more); more; it->MoveNext(&more)) {
+                ComPtr<ICoreWebView2FrameInfo> f; if (FAILED(it->GetCurrent(&f))) break;
+                for (int up = 0; f && up < 32; up++) { ComPtr<ICoreWebView2FrameInfo2> f2; UINT32 id = 0; if (FAILED(f.As(&f2))) break; if (SUCCEEDED(f2->get_FrameId(&id))) if (auto q = frames.find(id); q != frames.end()) { k.tabs.insert(q->second); break; } ComPtr<ICoreWebView2FrameInfo> parent; if (FAILED(f2->get_ParentFrameInfo(&parent))) break; f = parent; }
+            }
+            out.push_back(std::move(k)); }
+        if (s_.room.on()) {   // the private engine: which process holds which page is not asked there, so its pages count for all private tabs together
+            std::set<Tab*> in; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto k = w->tab(i); k->room && k->ctl) in.insert(k.get()); auto pages = processesOf(s_.room.engine, true);
+            for (DWORD pid : processesOf(s_.room.engine)) { PageProcess k; k.pid = pid; k.page = std::find(pages.begin(), pages.end(), pid) != pages.end(); k.tabs = in; out.push_back(std::move(k)); } }
+        done(out); return S_OK; }).Get());
+}
+void Monitor::measure() {
+    processes([this](const std::vector<PageProcess>& all) {
         // Memory is what only that process uses (its private working set), the number that comes back when it ends.
         std::map<DWORD, ULONGLONG> spent; ULONGLONG t = now(); SYSTEM_INFO si; GetSystemInfo(&si); double span = when_ ? (double)(t - when_) * si.dwNumberOfProcessors : 0;
         auto read = [&](DWORD pid) {
             Use u; HANDLE h = pid == GetCurrentProcessId() ? GetCurrentProcess() : OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return u;
-            PROCESS_MEMORY_COUNTERS_EX2 m{}; m.cb = sizeof m; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&m, sizeof m)) u.mb = m.PrivateWorkingSetSize / 1048576.0;
-            else { PROCESS_MEMORY_COUNTERS_EX e{}; e.cb = sizeof e; if (GetProcessMemoryInfo(h, (PROCESS_MEMORY_COUNTERS*)&e, sizeof e)) u.mb = (std::min)(e.WorkingSetSize, e.PrivateUsage) / 1048576.0; }
+            u.mb = ownMemory(h);
             FILETIME a, b, k, w; if (GetProcessTimes(h, &a, &b, &k, &w)) { ULONGLONG c = ticks(k) + ticks(w); spent[pid] = c; auto was = spent_.find(pid); if (span > 0 && was != spent_.end() && c >= was->second) u.cpu = (double)(c - was->second) * 100 / span; }
             if (h != GetCurrentProcess()) CloseHandle(h); return u; };
-        std::map<UINT32, Tab*> frames; std::map<Tab*, Use> tabs;
-        for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) { auto t2 = w->tab(i); ComPtr<ICoreWebView2_20> v; UINT32 id = 0; if (t2->view && SUCCEEDED(t2->view.As(&v)) && SUCCEEDED(v->get_FrameId(&id))) frames[id] = t2.get(); }
-        Use ext, eng, me = read(GetCurrentProcessId()); auto plus = [](Use& a, const Use& b, double part = 1) { a.mb += b.mb * part; a.cpu += b.cpu * part; };
-        UINT32 n = 0; all->get_Count(&n);
-        for (UINT32 i = 0; i < n; i++) {
-            ComPtr<ICoreWebView2ProcessExtendedInfo> x; ComPtr<ICoreWebView2ProcessInfo> p; INT32 pid = 0; COREWEBVIEW2_PROCESS_KIND kind; if (FAILED(all->GetValueAtIndex(i, &x)) || FAILED(x->get_ProcessInfo(&p))) continue; p->get_ProcessId(&pid); p->get_Kind(&kind); Use u = read((DWORD)pid);
-            if (kind != COREWEBVIEW2_PROCESS_KIND_RENDERER) { plus(eng, u); continue; }
-            std::set<Tab*> of; ComPtr<ICoreWebView2FrameInfoCollection> fs; ComPtr<ICoreWebView2FrameInfoCollectionIterator> it; BOOL more = FALSE;
-            if (SUCCEEDED(x->get_AssociatedFrameInfos(&fs)) && fs && SUCCEEDED(fs->GetIterator(&it))) for (it->get_HasCurrent(&more); more; it->MoveNext(&more)) {
-                ComPtr<ICoreWebView2FrameInfo> f; if (FAILED(it->GetCurrent(&f))) break;
-                for (int up = 0; f && up < 32; up++) { ComPtr<ICoreWebView2FrameInfo2> f2; UINT32 id = 0; if (FAILED(f.As(&f2))) break; if (SUCCEEDED(f2->get_FrameId(&id))) if (auto k = frames.find(id); k != frames.end()) { of.insert(k->second); break; } ComPtr<ICoreWebView2FrameInfo> parent; if (FAILED(f2->get_ParentFrameInfo(&parent))) break; f = parent; }
-            }
-            if (of.empty()) plus(ext, u); else for (auto* k : of) plus(tabs[k], u, 1.0 / of.size());   // no page: an extension at work, or a spare kept ready
-        }
-        if (s_.room.on()) {   // the private engine as a whole, shared out over the private tabs: which process holds which page is not asked there
-            Use r; for (DWORD pid : processesOf(s_.room.engine)) plus(r, read(pid)); std::vector<Tab*> in; for (auto& w : s_.windows) for (int i = 0; i < w->count(); i++) if (auto k = w->tab(i); k->room && k->ctl) in.push_back(k.get()); if (in.empty()) plus(eng, r); else for (auto* k : in) plus(tabs[k], r, 1.0 / in.size()); }
+        std::map<Tab*, Use> tabs; Use ext, eng, me = read(GetCurrentProcessId()); auto plus = [](Use& a, const Use& b, double part = 1) { a.mb += b.mb * part; a.cpu += b.cpu * part; };
+        for (auto& p : all) { Use u = read(p.pid); if (!p.tabs.empty()) for (auto* k : p.tabs) plus(tabs[k], u, 1.0 / p.tabs.size()); else plus(p.page ? ext : eng, u); }   // a page process without a tab: an extension at work, or a spare kept ready
         double sumMb = ext.mb + eng.mb + me.mb, sumCpu = ext.cpu + eng.cpu + me.cpu; for (auto& [k, u] : tabs) { sumMb += u.mb; sumCpu += u.cpu; } const bool known = when_ != 0; if (known) beat(sumMb, sumCpu);
         spent_ = std::move(spent); when_ = t;
         auto q = [](const std::wstring& v) { return jsonQuote(v); }; std::wstring j = L"{\"stats\":{\"tabs\":["; bool first = true; ULONGLONG tick = GetTickCount64();
@@ -89,8 +96,8 @@ void Monitor::measure() {
         MEMORYSTATUSEX ram{ sizeof ram }; GlobalMemoryStatusEx(&ram);
         j += L"],\"t\":" + std::to_wstring(known ? past_.fine.back().at : 0) + L",\"ext\":" + use(ext) + L",\"eng\":" + use(eng) + L",\"peek\":" + use(me) + L",\"free\":" + num(ram.ullAvailPhys / 1073741824.0, 2) + L",\"ram\":" + num(ram.ullTotalPhys / 1073741824.0, 2) + L",\"saver\":" + (s_.store.number[L"saver"] == 1 ? L"true" : L"false") + L",\"keep\":" + (s_.store.number[L"graphslide"] != 1 ? L"true" : L"false") + L",\"tied\":" + (s_.store.number[L"graphsapart"] != 1 ? L"true" : L"false") + L",\"opened\":" + std::to_wstring(opened_) + L",\"undo\":" + std::to_wstring(undo_.size()) + L",\"version\":\"" PEEK_VERSION L"\",\"loads\":[";
         first = true; for (auto& l : loads_) { j += (first ? L"[" : L",[") + q(l.site) + L"," + std::to_wstring(l.ms) + L"]"; first = false; }
-        last_ = j + L"]}}"; s_.tellMonitor(last_); return S_OK;
-    }).Get());
+        last_ = j + L"]}}"; s_.tellMonitor(last_);
+    });
 }
 
 void Monitor::disk() {

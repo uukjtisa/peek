@@ -129,11 +129,13 @@ void Canvas::image(const Picture& p, float x, float y) {
     ComPtr<ID2D1Bitmap> b; UINT w = 0, h = 0; if (!on_ || !p || FAILED(p->GetSize(&w, &h)) || FAILED(rt()->CreateBitmapFromWicBitmap(p.Get(), nullptr, &b))) return;
     float s = scaleOf(hwnd_); rt()->DrawBitmap(b.Get(), D2D1::RectF(x, y, x + w / s, y + h / s));
 }
+static ID2D1StrokeStyle* rounded() { static ComPtr<ID2D1StrokeStyle> k = [] { ComPtr<ID2D1StrokeStyle> k; d2d()->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, &k); return k; }(); return k.Get(); }
+void Canvas::stroke(float a, float b, float c, float d, const D2D1_COLOR_F& k, float thick) { if (on_) rt()->DrawLine({ a, b }, { c, d }, ink(k), thick, rounded()); }
 void Canvas::arc(float cx, float cy, float r, float from, float share, const D2D1_COLOR_F& c, float thick) {
     if (!on_) return; if (share >= 1) { rt()->DrawEllipse(D2D1::Ellipse({ cx, cy }, r, r), ink(c), thick); return; }
     ComPtr<ID2D1PathGeometry> g; ComPtr<ID2D1GeometrySink> s; if (FAILED(d2d()->CreatePathGeometry(&g)) || FAILED(g->Open(&s))) return; float a = from * 6.2832f, b = (from + share) * 6.2832f;
     s->BeginFigure({ cx + r * cosf(a), cy + r * sinf(a) }, D2D1_FIGURE_BEGIN_HOLLOW); s->AddArc(D2D1::ArcSegment({ cx + r * cosf(b), cy + r * sinf(b) }, { r, r }, 0, D2D1_SWEEP_DIRECTION_CLOCKWISE, share > .5f ? D2D1_ARC_SIZE_LARGE : D2D1_ARC_SIZE_SMALL));
-    s->EndFigure(D2D1_FIGURE_END_OPEN); s->Close(); static ComPtr<ID2D1StrokeStyle> round = [] { ComPtr<ID2D1StrokeStyle> k; d2d()->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND), nullptr, 0, &k); return k; }(); rt()->DrawGeometry(g.Get(), ink(c), thick, round.Get());
+    s->EndFigure(D2D1_FIGURE_END_OPEN); s->Close(); rt()->DrawGeometry(g.Get(), ink(c), thick, rounded());
 }
 void Canvas::glow(float cx, float cy, float r, const D2D1_COLOR_F& c, float o) {
     if (!on_) return; D2D1_GRADIENT_STOP k[] = { { 0, { c.r, c.g, c.b, o } }, { .5f, { c.r, c.g, c.b, o * .36f } }, { 1, { c.r, c.g, c.b, 0 } } }; ComPtr<ID2D1GradientStopCollection> all; ComPtr<ID2D1RadialGradientBrush> b;

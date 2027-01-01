@@ -16,6 +16,7 @@
 #include "app/pilot.h"
 #include "app/shield.h"
 #include "app/monitor.h"
+#include "app/optimizer.h"
 #include "app/extras.h"
 #include "app/import.h"
 #include "app/parts.h"
@@ -50,7 +51,7 @@ struct Shared {
     bool opensDark() const;   // a new tab begins with a scene's intro, out of black
     ULONGLONG showUntil = 0;   // an intro plays: heavy work, such as making the next tab ready, waits for its end
     int intros = 0;   // new tabs shown since the start, see Window::playIntro
-    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Decoder decoder{ *this }; Monitor monitor{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Importer importer{ *this }; Saving saving{ *this }; Zooms zooms; Extras extras{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
+    Engine engine; Extensions ext; Store store; Icons icons; TabDrag drag; Decoder decoder{ *this }; Monitor monitor{ *this }; Optimizer optimizer{ *this }; Updater updater{ *this }; Keeper keeper{ *this }; Memory memory{ *this }; Permissions permissions{ *this }; Shield shield{ *this }; Viewer viewer{ *this }; Google google{ *this }; Pilot pilot{ *this }; Parts parts{ *this }; Importer importer{ *this }; Saving saving{ *this }; Zooms zooms; Extras extras{ *this }; Priority priority{ *this }; void googleChanged(); bool locked = false; Picture startPicture; bool waking = true; std::wstring startFile() const; void forgetStart();   // the home screen as it last looked, shown at the next start until the real one is there   // locked: Windows shows its lock screen
     Ear ear{ *this };   // where extensions tell Peek something
     PrivateRoom room{ *this }; PrivateTabs priv{ *this }; Shortcuts shortcuts{ *this }; PrintBox printBox{ *this }; Call call{ *this }; TeachPane teach{ *this }; Makeovers looks{ *this }; Tools tools{ *this }; Engine& engineFor(const Tab& t); Extensions& extFor(const Tab& t);   // private tabs have an engine and extensions of their own
     bool quiet = false;   // an agent is moving things: no window comes to the front

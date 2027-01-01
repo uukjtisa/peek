@@ -4,13 +4,14 @@
 #include "ui/canvas.h"
 #include <functional>
 
-enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Star, Sound, AllTabs, Add, Extension, Agent, AgentStop, Pin, Lead, Face, More, Minimise, Maximise, Close };
+enum class Part { None, Drag, Group, Back, Forward, Reload, Tab, CloseTab, Star, Sound, AllTabs, Add, Extension, Agent, AgentStop, Gauge, Lead, Face, More, Minimise, Maximise, Close };
 struct BarTab { const void* id = nullptr; std::wstring title, address, url; bool asleep = false, loading = false, insecure = false; int sound = 0;   /* 1 playing, 2 muted */ bool pinned = false, priv = false, bolt = false, canStar = false, starred = false, beside = false, secret = false; bool apart = false;   /* split with a tab elsewhere in the row */ int join = 0;   /* a split: 1 its left half, 2 its right */ Picture icon; };
 struct BarGroup { int id = 0, color = 0, first = 0, count = 0; std::wstring name; bool folded = false; };   // `first` and `count`: its tabs, side by side
 struct BarExtension { std::wstring name, badge; Picture icon; wchar_t glyph = 0; bool on = false; float ring = -1; };   // a glyph replaces the picture
 struct BarModel {
     std::vector<BarTab> tabs; std::vector<BarGroup> groups; int active = 0; std::vector<BarExtension> extensions;
     bool canBack = false, canForward = false, phone = false, pinned = false, maximised = false;
+    int gauge = -1;   // how much memory Peek uses, 0 to 100. -1: not in the bar
     int lead = 0;   // 1: the main window, 2: a side window, 0: the only one
     std::wstring agentShort; bool agentLeft = false;   // the small pill: only a name and a square. agentLeft: beside Reload
     std::wstring agent; int agentState = 0, agents = 0;   // who is at work, and how: 1 working, 2 waiting, 3 full control
@@ -20,6 +21,7 @@ inline std::function<std::wstring(const wchar_t*)> keysOf;                 // wh
 std::wstring withKeys(const std::wstring& tip, const wchar_t* act);          // "New tab (Ctrl+T)"
 class Bar {
 public:
+    bool has(Part p) const { auto* s = span(p, 0); return s && s->w > 0; }
     bool covers = false;                                   // it is drawn over the page (bar hidden, or full screen)
     bool carries = false;                                  // a floating window: its tab is the handle that moves it
     std::function<void(Part, int)> press;             // int: tab or extension index
